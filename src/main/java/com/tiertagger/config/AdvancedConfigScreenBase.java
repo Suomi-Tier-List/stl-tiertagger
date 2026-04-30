@@ -130,25 +130,21 @@ public class AdvancedConfigScreenBase extends Screen {
     }
 
     private void initFooterButtons() {
-        int footerY = getFooterTop() + 13;
-        int innerLeft = getFooterLeft() + getBarPadding();
-        int innerWidth = getFooterWidth() - getBarPadding() * 2;
-        int gap = getLayoutTier() == LayoutTier.NARROW ? 8 : 10;
-
-        int doneWidth = Math.min(110, Math.max(88, innerWidth / 2 - gap / 2));
-        int cancelWidth = Math.min(96, Math.max(82, innerWidth - doneWidth - gap));
-        int totalWidth = doneWidth + cancelWidth + gap;
-        int startX = innerLeft + Math.max(0, innerWidth - totalWidth);
+        int btnWidth = 96;
+        int gap = 8;
+        int totalBtnWidth = btnWidth * 2 + gap;
+        int startX = getFooterLeft() + getFooterWidth() - totalBtnWidth - getBarPadding();
+        int footerY = getFooterTop() + (FOOTER_HEIGHT - 20) / 2;
 
         ButtonWidget cancel = ButtonWidget.builder(Text.literal("Peruuta"),
-                ignored -> MinecraftClient.getInstance().setScreen(parent)
-        ).dimensions(startX, footerY, cancelWidth, 20).build();
+                ignored -> MinecraftClient.getInstance().setScreen(parent))
+                .dimensions(startX, footerY, btnWidth, 20).build();
         addDrawableChild(cancel);
 
         ButtonWidget done = ButtonWidget.builder(Text.literal("Tallenna"), ignored -> {
             saveAllSettings();
             close();
-        }).dimensions(startX + cancelWidth + gap, footerY, doneWidth, 20).build();
+        }).dimensions(startX + btnWidth + gap, footerY, btnWidth, 20).build();
         addDrawableChild(done);
     }
 
@@ -255,19 +251,14 @@ public class AdvancedConfigScreenBase extends Screen {
     }
 
     private void renderScrollbar(DrawContext context) {
-        if (!isScrollable()) {
-            return;
-        }
+        if (!isScrollable()) return;
 
         int trackX1 = getScrollbarX();
         int trackX2 = trackX1 + SCROLLBAR_WIDTH;
-        int trackY1 = getContentViewportTop();
-        int trackY2 = getContentViewportBottom();
-        context.fill(trackX1, trackY1, trackX2, trackY2, 0x40101010);
-
         int thumbHeight = getScrollbarThumbHeight();
         int thumbY = getScrollbarThumbY();
-        context.fill(trackX1, thumbY, trackX2, thumbY + thumbHeight, draggingScrollbar ? OverlayTheme.ACCENT : 0xAA8F7A60);
+        int thumbColor = draggingScrollbar ? OverlayTheme.ACCENT : 0x66C59B62;
+        context.fill(trackX1, thumbY, trackX2, thumbY + thumbHeight, thumbColor);
     }
 
     public void drawCard(DrawContext context, int x, int y, int width, int height, boolean accent) {
