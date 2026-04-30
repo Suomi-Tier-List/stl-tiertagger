@@ -363,12 +363,11 @@ public final class RankService {
         aggregateKits.computeIfAbsent(playerName.toLowerCase(Locale.ROOT), k -> new LinkedHashMap<>())
                 .put(canonicalKit, tierCode);
         // Keep whichever tier has the lowest score (best) seen across all refreshes this session
-        String incomingBase = tierCode.startsWith("R") ? tierCode.substring(1) : tierCode;
-        int incomingScore = tierScore(incomingBase);
         nameToKitPeaks.computeIfAbsent(playerName.toLowerCase(Locale.ROOT), k -> new ConcurrentHashMap<>())
                 .merge(canonicalKit, tierCode, (existing, incoming) -> {
                     String existingBase = existing.startsWith("R") ? existing.substring(1) : existing;
-                    return tierScore(existingBase) <= incomingScore ? existing : incoming;
+                    String incomingBase = incoming.startsWith("R") ? incoming.substring(1) : incoming;
+                    return tierScore(existingBase) <= tierScore(incomingBase) ? existing : incoming;
                 });
     }
 
@@ -423,7 +422,7 @@ public final class RankService {
     public Map<String, String> getPeakKitTiersForName(String name) {
         if (name == null) return Map.of();
         Map<String, String> m = nameToKitPeaks.get(name.toLowerCase(Locale.ROOT));
-        return m == null ? Map.of() : m;
+        return m == null ? Map.of() : Map.copyOf(m);
     }
 
     private static String decodeTabName(String enc) {
