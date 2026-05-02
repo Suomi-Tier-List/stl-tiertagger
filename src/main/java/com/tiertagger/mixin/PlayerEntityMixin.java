@@ -103,7 +103,7 @@ public abstract class PlayerEntityMixin {
         if (showCustom && customText != null && !customText.isBlank())
             result.append(Text.literal(" ")).append(Text.literal(customText));
 
-        TierTaggerClient.nametagCache.put(cacheKey, result);
+        TierTaggerClient.nametagCache.put(cacheKey, result.copy());
         cir.setReturnValue(result);
     }
 
