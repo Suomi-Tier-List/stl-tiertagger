@@ -73,6 +73,10 @@ public class ColorsTab {
             createField(HT_CODES[i], layout.htFieldX(), parent.contentY(blockTop + 12) - 4);
             createField(LT_CODES[i], layout.ltFieldX(), parent.contentY(blockTop + 28) - 4);
         }
+        int extraBaseLogicalY = layout.firstRowY() + HT_CODES.length * layout.rowGap() + 12;
+        for (int i = 0; i < EXTRA_CODES.length; i++) {
+            createField(EXTRA_CODES[i], layout.htFieldX(), parent.contentY(extraBaseLogicalY + i * 28) - 4);
+        }
     }
 
     private void createField(String code, int x, int y) {

@@ -112,7 +112,7 @@ public class AdvancedTab {
 
         AdvancedConfigScreen.SettingRowLayout clearCacheRow = parent.layoutAdaptiveSettingRow(
                 layout.actionsX, layout.actionsWidth, layout.actionsY,
-                layout.resetOffset + ROW_SPACING, layout.actionControlWidth
+                layout.clearCacheOffset, layout.actionControlWidth
         );
         ButtonWidget clearCache = ButtonWidget.builder(Text.literal("Tyhjennä välimuisti"), ignored -> {
             com.tiertagger.TierTaggerClient.clearNametagCache();
@@ -173,7 +173,7 @@ public class AdvancedTab {
 
         AdvancedConfigScreen.SettingRowLayout clearCacheRow = parent.layoutAdaptiveSettingRow(
                 layout.actionsX, layout.actionsWidth, layout.actionsY,
-                layout.resetOffset + ROW_SPACING, layout.actionControlWidth
+                layout.clearCacheOffset, layout.actionControlWidth
         );
         context.drawTextWithShadow(parent.getTextRenderer(), "Nimikylttien v\u00E4limuisti",
                 clearCacheRow.labelX(), clearCacheRow.labelY(), parent.getPrimaryTextColor());
@@ -223,8 +223,9 @@ public class AdvancedTab {
         boolean stackedActions = parent.useStackedSettingRowLayout(actionsWidth, actionControlWidth);
         int refreshNowOffset = FIRST_ROW_OFFSET;
         int resetOffset = stackedActions ? refreshNowOffset + parent.getStackedRowHeight() + 10 : FIRST_ROW_OFFSET + ROW_SPACING;
-        int actionsHeight = stackedActions ? resetOffset + parent.getStackedRowHeight() + 40 : ACTIONS_CARD_HEIGHT;
-        int dangerOffset = stackedActions ? resetOffset + parent.getStackedRowHeight() * 2 + 26 : 170;
+        int clearCacheOffset = stackedActions ? resetOffset + parent.getStackedRowHeight() + 10 : resetOffset + ROW_SPACING;
+        int actionsHeight = stackedActions ? clearCacheOffset + parent.getStackedRowHeight() + 40 : ACTIONS_CARD_HEIGHT;
+        int dangerOffset = stackedActions ? clearCacheOffset + parent.getStackedRowHeight() + 16 : 170;
         return new Layout(
                 parent.getContentX(),
                 0,
@@ -235,6 +236,7 @@ public class AdvancedTab {
                 actionControlWidth,
                 refreshNowOffset,
                 resetOffset,
+                clearCacheOffset,
                 actionsHeight,
                 dangerOffset
         );
@@ -254,6 +256,7 @@ public class AdvancedTab {
             int actionControlWidth,
             int refreshNowOffset,
             int resetOffset,
+            int clearCacheOffset,
             int actionsHeight,
             int dangerOffset
     ) {
