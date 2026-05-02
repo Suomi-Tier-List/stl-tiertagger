@@ -85,8 +85,13 @@ public final class PlayerSkinCache {
             mc.execute(() -> {
                 try {
                     Identifier id = Identifier.of("tiertagger", "skin_bust_" + key);
-                    mc.getTextureManager().registerTexture(id, new NativeImageBackedTexture(() -> "tiertagger_bust_" + key, image));
-                    cache.put(key, id);
+                    NativeImageBackedTexture tex = new NativeImageBackedTexture(() -> "tiertagger_bust_" + key, image);
+                    try {
+                        mc.getTextureManager().registerTexture(id, tex);
+                        cache.put(key, id);
+                    } catch (Exception e) {
+                        tex.close();
+                    }
                 } finally {
                     pending.remove(key);
                 }
