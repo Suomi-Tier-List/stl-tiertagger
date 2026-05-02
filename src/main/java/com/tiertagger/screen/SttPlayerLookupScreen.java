@@ -1,0 +1,321 @@
+package com.tiertagger.screen;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+import org.jetbrains.annotations.Nullable;
+
+import com.tiertagger.config.ConfigManager;
+import com.tiertagger.net.RankService;
+import com.tiertagger.ui.OverlayTheme;
+import com.tiertagger.util.GameProfileCompat;
+
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.gui.widget.ButtonWidget;
+import net.minecraft.client.gui.widget.PlayerSkinWidget;
+import net.minecraft.client.network.PlayerListEntry;
+import net.minecraft.component.type.ProfileComponent;
+import net.minecraft.text.Text;
+
+public class SttPlayerLookupScreen extends Screen {
+    private static final int TIER_CHIP_SIZE = 22;
+    private static final int TIER_ROW_HEIGHT = 28;
+    private static final int TIER_ROW_GAP = 12;
+    private static final int SKIN_WIDTH = 160;
+    private static final int SKIN_HEIGHT = 300;
+    private static final int COLUMN_GAP = 48;
+    private static final int CLOSE_BUTTON_WIDTH = 50;
+    private static final int CLOSE_BUTTON_HEIGHT = 20;
+
+    private final ResultData data;
+    private PlayerSkinWidget skinWidget;
+
+    public SttPlayerLookupScreen(ResultData data) {
+        super(Text.literal("Suomi Tier Tagger - STT Haku"));
+        this.data = data;
+    }
+
+    @Override
+    protected void init() {
+        addDrawableChild(ButtonWidget.builder(Text.literal("Sulje"), button -> close())
+                .dimensions(this.width - CLOSE_BUTTON_WIDTH - 10, 10, CLOSE_BUTTON_WIDTH, CLOSE_BUTTON_HEIGHT)
+                .build());
+        if (client != null && !data.playerName().isBlank()) {
+            ProfileComponent profile = ProfileComponent.ofDynamic(data.playerName());
+            skinWidget = new PlayerSkinWidget(
+                    SKIN_WIDTH,
+                    SKIN_HEIGHT,
+                    client.getLoadedEntityModels(),
+                    () -> client.getPlayerSkinCache().getSupplier(profile).get().getTextures()
+            );
+            Layout layout = layout();
+            skinWidget.setPosition(layout.skinX(), layout.skinY());
+            addDrawableChild(skinWidget);
+        }
+    }
+
+    public static ResultData buildResult(MinecraftClient client, String rawPlayerName) {
+        String playerName = rawPlayerName == null ? "" : rawPlayerName.trim();
+        RankService rankService = RankService.getInstance();
+        Map<String, String> directKitTiers = rankService.getAllKitTiersForName(playerName);
+        RankService.OverallBest overallBest = rankService.getOverallBestForName(playerName);
+        Map<String, String> leaderboardKitTiers = rankService.getAllLeaderboardKitTiersForName(playerName);
+        Map<String, String> peakTiers = rankService.getPeakKitTiersForName(playerName);
+
+        List<KitTierEntry> orderedEntries = new ArrayList<>();
+        for (String kit : canonicalKitOrder()) {
+            String tier = firstNonBlank(
+                    directKitTiers.get(kit),
+                    leaderboardKitTiers.get(kit),
+                    overallBest != null && kit.equals(overallBest.kit) ? overallBest.tierCode : null
+            );
+            orderedEntries.add(new KitTierEntry(kit, tier));
+        }
+
+        String overallTier = overallBest != null ? overallBest.tierCode : null;
+        String bestKit = overallBest != null ? overallBest.kit : null;
+        if (overallTier == null || bestKit == null) {
+            KitTierEntry bestFromKits = findBestKitTier(orderedEntries);
+            if (bestFromKits != null) {
+                overallTier = bestFromKits.tierCode();
+                bestKit = bestFromKits.kit();
+            }
+        }
+
+        PlayerListEntry playerEntry = findPlayerEntry(client, playerName);
+        String resolvedPlayerName = playerEntry != null
+                ? firstNonBlank(GameProfileCompat.getName(playerEntry.getProfile()), playerName)
+                : playerName;
+        String displayName = firstNonBlank(resolvedPlayerName, playerName);
+
+        boolean notFound = overallTier == null && orderedEntries.stream().noneMatch(KitTierEntry::hasTier);
+        return new ResultData(
+                displayName,
+                notFound,
+                overallTier,
+                bestKit,
+                List.copyOf(orderedEntries),
+                Map.copyOf(peakTiers)
+        );
+    }
+
+    @Override
+    public void close() {
+        if (client != null) {
+            client.setScreen(null);
+        }
+    }
+
+    @Override
+    public boolean shouldPause() {
+        return false;
+    }
+
+    @Override
+    public void renderBackground(DrawContext context, int mouseX, int mouseY, float delta) {
+        // This screen draws its own overlay and does not use the vanilla blur path.
+    }
+
+    @Override
+    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+        Layout layout = layout();
+        OverlayTheme.drawScrim(context, this.width, this.height);
+        drawPlayerName(context, layout);
+        drawTierRows(context, layout);
+        super.render(context, mouseX, mouseY, delta);
+    }
+
+    private Layout layout() {
+        int infoColumnWidth = 160;
+        int totalWidth = SKIN_WIDTH + COLUMN_GAP + infoColumnWidth;
+
+        int blockX = (this.width - totalWidth) / 2;
+        int blockY = (this.height - SKIN_HEIGHT) / 2;
+
+        int infoX = blockX + SKIN_WIDTH + COLUMN_GAP;
+        int nameY = blockY + 4;
+        int dividerY = nameY + 18;
+        int firstTierRowY = dividerY + 10;
+
+        return new Layout(
+                blockX,
+                blockY,
+                infoX,
+                nameY,
+                dividerY,
+                firstTierRowY,
+                infoColumnWidth
+        );
+    }
+
+    private void drawPlayerName(DrawContext context, Layout layout) {
+        String name = data.playerName().isBlank() ? "Unknown Player" : data.playerName();
+        drawScaledText(context, name, layout.infoX(), layout.nameY(), 1.5f, OverlayTheme.TEXT_PRIMARY);
+        context.fill(layout.infoX(), layout.dividerY(), layout.infoX() + layout.infoColumnWidth(), layout.dividerY() + 1, OverlayTheme.SHELL_EDGE_SOFT);
+    }
+
+    private void drawTierRows(DrawContext context, Layout layout) {
+        List<KitTierEntry> kits = data.kitTiers();
+        for (int i = 0; i < kits.size(); i++) {
+            int rowY = layout.firstTierRowY() + i * TIER_ROW_HEIGHT;
+            drawTierRow(context, layout.infoX(), rowY, kits.get(i));
+        }
+    }
+
+    private void drawTierRow(DrawContext context, int x, int y, KitTierEntry entry) {
+        boolean hasTier = entry.hasTier();
+        int tierColor = hasTier
+                ? toArgb(ConfigManager.colorFor(stripRetiredPrefix(entry.tierCode())))
+                : OverlayTheme.TEXT_MUTED;
+        String tierText = hasTier ? entry.tierCode() : "—";
+
+        int textY = y + (TIER_ROW_HEIGHT - this.textRenderer.fontHeight) / 2;
+        int glyphCenterY = textY + this.textRenderer.fontHeight / 2;
+        drawKitGlyphCentered(context, x + TIER_CHIP_SIZE / 2, glyphCenterY, glyphForKit(entry.kit()), 0xFFFFFFFF);
+
+        int textX = x + TIER_CHIP_SIZE + TIER_ROW_GAP;
+        context.drawTextWithShadow(this.textRenderer, tierText, textX, textY, tierColor);
+
+        if (hasTier) {
+            String peak = data.peakTiers().get(entry.kit());
+            if (peak != null && !peak.isBlank()) {
+                String basePeak    = stripRetiredPrefix(peak);
+                String baseCurrent = stripRetiredPrefix(entry.tierCode());
+                if (tierScore(basePeak) < tierScore(baseCurrent)) {
+                    int peakColor  = toArgb(ConfigManager.colorFor("PEAK_INDICATOR"));
+                    String peakLabel = " ↑" + peak;
+                    int peakX = textX + this.textRenderer.getWidth(tierText) + 2;
+                    context.drawTextWithShadow(this.textRenderer, peakLabel, peakX, textY, peakColor);
+                }
+            }
+        }
+    }
+
+    private void drawKitGlyphCentered(DrawContext context, int centerX, int midY, char glyph, int color) {
+        net.minecraft.text.Text iconText = net.minecraft.text.Text.literal(String.valueOf(glyph))
+                .setStyle(net.minecraft.text.Style.EMPTY.withFont(
+                        net.minecraft.util.Identifier.of("minecraft", "tiertagger-icons-sm")));
+        int glyphWidth = this.textRenderer.getWidth(iconText);
+        int glyphX = centerX - glyphWidth / 2;
+        context.drawText(this.textRenderer, iconText, glyphX, midY - this.textRenderer.fontHeight / 2, color, false);
+    }
+
+    private void drawScaledText(DrawContext context, String text, int x, int y, float scale, int color) {
+        var matrices = context.getMatrices();
+        matrices.pushMatrix();
+        matrices.scale(scale, scale);
+        int scaledX = Math.round(x / scale);
+        int scaledY = Math.round(y / scale);
+        context.drawTextWithShadow(this.textRenderer, text, scaledX, scaledY, color);
+        matrices.popMatrix();
+    }
+
+    private static int toArgb(int rgb) {
+        return 0xFF000000 | (rgb & 0x00FFFFFF);
+    }
+
+    private static String stripRetiredPrefix(String tierCode) {
+        if (tierCode == null || tierCode.isBlank()) return tierCode;
+        return tierCode.startsWith("R") ? tierCode.substring(1) : tierCode;
+    }
+
+    private static @Nullable KitTierEntry findBestKitTier(List<KitTierEntry> entries) {
+        KitTierEntry best = null;
+        int bestScore = Integer.MAX_VALUE;
+        for (KitTierEntry entry : entries) {
+            if (!entry.hasTier()) continue;
+            int score = tierScore(stripRetiredPrefix(entry.tierCode()));
+            if (score < bestScore) {
+                best = entry;
+                bestScore = score;
+            }
+        }
+        return best;
+    }
+
+    private static int tierScore(String tierCode) {
+        if (tierCode == null) return Integer.MAX_VALUE;
+        return switch (tierCode.toUpperCase(Locale.ROOT)) {
+            case "HT1" -> 1;
+            case "LT1" -> 2;
+            case "HT2" -> 3;
+            case "LT2" -> 4;
+            case "HT3" -> 5;
+            case "LT3" -> 6;
+            case "HT4" -> 7;
+            case "LT4" -> 8;
+            case "HT5" -> 9;
+            case "LT5" -> 10;
+            default -> Integer.MAX_VALUE;
+        };
+    }
+
+    private static String[] canonicalKitOrder() {
+        return new String[]{"Sword", "Axe", "NethPot", "UHC", "DiaPot", "Crystal", "SMP", "Mace"};
+    }
+
+    private static @Nullable String firstNonBlank(@Nullable String... values) {
+        for (String value : values) {
+            if (value != null && !value.isBlank()) return value;
+        }
+        return null;
+    }
+
+    private static @Nullable PlayerListEntry findPlayerEntry(MinecraftClient client, String playerName) {
+        if (client == null || client.getNetworkHandler() == null || playerName == null || playerName.isBlank()) {
+            return null;
+        }
+        for (PlayerListEntry entry : client.getNetworkHandler().getPlayerList()) {
+            String profileName = GameProfileCompat.getName(entry.getProfile());
+            if (profileName != null && profileName.equalsIgnoreCase(playerName)) return entry;
+        }
+        return null;
+    }
+
+    private static char glyphForKit(String canonicalKit) {
+        return switch (canonicalKit) {
+            case "Sword"   -> '';
+            case "Axe"     -> '';
+            case "NethPot" -> '';
+            case "UHC"     -> '';
+            case "DiaPot"  -> '';
+            case "Crystal" -> '';
+            case "SMP"     -> '';
+            case "Mace"    -> '';
+            default        -> '';
+        };
+    }
+
+    private record Layout(
+            int skinX,
+            int skinY,
+            int infoX,
+            int nameY,
+            int dividerY,
+            int firstTierRowY,
+            int infoColumnWidth
+    ) {}
+
+    public record ResultData(
+            String playerName,
+            boolean notFound,
+            @Nullable String overallTierCode,
+            @Nullable String bestKit,
+            List<KitTierEntry> kitTiers,
+            Map<String, String> peakTiers
+    ) {
+        public boolean hasAnyTierData() {
+            return kitTiers.stream().anyMatch(KitTierEntry::hasTier);
+        }
+    }
+
+    public record KitTierEntry(String kit, @Nullable String tierCode) {
+        public boolean hasTier() {
+            return tierCode != null && !tierCode.isBlank();
+        }
+    }
+}
