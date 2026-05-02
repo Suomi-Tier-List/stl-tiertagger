@@ -179,7 +179,7 @@ public class TierTaggerClient implements ClientModInitializer {
                 }
             }
 
-            while (cycleSlotAKey != null && cycleSlotAKey.wasPressed()) {
+            if (cycleSlotAKey != null && cycleSlotAKey.wasPressed()) {
                 ConfigManager.SlotPosition next = cyclePosition(ConfigManager.getSlotAPosition());
                 ConfigManager.setSlotAPosition(next);
                 clearNametagCache();
@@ -188,7 +188,7 @@ public class TierTaggerClient implements ClientModInitializer {
                             net.minecraft.text.Text.literal("TierTagger: Slot A → " + next.name()));
             }
 
-            while (cycleSlotBKey != null && cycleSlotBKey.wasPressed()) {
+            if (cycleSlotBKey != null && cycleSlotBKey.wasPressed()) {
                 ConfigManager.SlotPosition next = cyclePosition(ConfigManager.getSlotBPosition());
                 ConfigManager.setSlotBPosition(next);
                 clearNametagCache();

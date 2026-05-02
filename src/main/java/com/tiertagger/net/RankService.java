@@ -46,6 +46,7 @@ public final class RankService {
     private volatile String leaderboardEndpoint = null;
     private volatile String nameplateTextEndpoint = null;
     private volatile long refreshMillis = DEFAULT_REFRESH_MILLIS;
+    private volatile boolean started = false;
 
     private RankService() {}
 
@@ -85,7 +86,10 @@ public final class RankService {
     public void start() {
         loadFromConfig();
         exec.execute(this::refresh);
-        exec.scheduleAtFixedRate(this::refresh, refreshMillis, refreshMillis, TimeUnit.MILLISECONDS);
+        if (!started) {
+            started = true;
+            exec.scheduleAtFixedRate(this::refresh, refreshMillis, refreshMillis, TimeUnit.MILLISECONDS);
+        }
     }
 
     public String getBestLabelForName(String name) {
