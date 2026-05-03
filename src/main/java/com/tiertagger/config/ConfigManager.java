@@ -12,7 +12,10 @@ import java.io.Writer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.*;
+import java.util.LinkedHashMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
 
 public final class ConfigManager {
     public enum SlotPosition { LEFT, RIGHT, OFF }
@@ -20,7 +23,6 @@ public final class ConfigManager {
 
     private static final String FILE_NAME = "tiertagger.json";
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
-    private static final String OLD_SHEET_ID = "1bQgr8SyJbMo9HznU2ng-idhES28ynZgSJ1fI6ZkTt1Q";
     private static final int CURRENT_CONFIG_VERSION = 7;
     private static ConfigData cached;
 
@@ -205,8 +207,6 @@ public final class ConfigManager {
 
     private static boolean needsWriteBack(ConfigData before, ConfigData after) {
         if (before == null) return true;
-        if (!Objects.equals(before.sheetId, after.sheetId)) return true;
-        if (!Objects.equals(before.kitTabs, after.kitTabs)) return true;
         if (before.refreshMinutes != after.refreshMinutes) return true;
         if (Double.compare(before.drawDistanceBlocks, after.drawDistanceBlocks) != 0) return true;
         if (!Objects.equals(before.yOffset, after.yOffset)) return true;
@@ -214,7 +214,6 @@ public final class ConfigManager {
         if (!Objects.equals(before.showSelf, after.showSelf)) return true;
         if (!Objects.equals(before.tierColors, after.tierColors)) return true;
         if (!Objects.equals(before.selectedKit, after.selectedKit)) return true;
-        if (!Objects.equals(before.leaderboardTab, after.leaderboardTab)) return true;
         if (!Objects.equals(before.configVersion, after.configVersion)) return true;
         if (!Objects.equals(before.disabled, after.disabled)) return true;
         if (!Objects.equals(before.autoUpdate, after.autoUpdate)) return true;
@@ -229,9 +228,6 @@ public final class ConfigManager {
         if (in == null) return defaults();
         ConfigData def = defaults();
         ConfigData d = new ConfigData();
-        // Migrate old sheet ID -> new default
-        d.sheetId = (in.sheetId == null || in.sheetId.isBlank() || OLD_SHEET_ID.equals(in.sheetId)) ? def.sheetId : in.sheetId;
-        d.kitTabs = (in.kitTabs == null || in.kitTabs.isEmpty()) ? def.kitTabs : in.kitTabs;
         d.refreshMinutes = in.refreshMinutes <= 0 ? def.refreshMinutes : in.refreshMinutes;
         d.drawDistanceBlocks = in.drawDistanceBlocks <= 0 ? def.drawDistanceBlocks : in.drawDistanceBlocks;
         d.yOffset = in.yOffset == null ? def.yOffset : in.yOffset;
@@ -250,7 +246,6 @@ public final class ConfigManager {
         d.tierColors = resolvedColors;
         
         d.selectedKit = (in.selectedKit == null || in.selectedKit.isBlank()) ? def.selectedKit : in.selectedKit;
-        d.leaderboardTab = (in.leaderboardTab == null || in.leaderboardTab.isBlank()) ? def.leaderboardTab : in.leaderboardTab;
         d.configVersion = (in.configVersion == null || in.configVersion < CURRENT_CONFIG_VERSION) ? CURRENT_CONFIG_VERSION : in.configVersion;
         d.disabled = in.disabled == null ? def.disabled : in.disabled;
         d.autoUpdate = in.autoUpdate == null ? def.autoUpdate : in.autoUpdate;
@@ -263,29 +258,6 @@ public final class ConfigManager {
 
     private static ConfigData defaults() {
         ConfigData d = new ConfigData();
-        d.sheetId = "1DffW3V7NLXyvgm8pdgT4FrItol2Gnp3gj_R5AVNYvgo";
-        d.kitTabs = List.of(
-                "⚔️ Beast",
-                "🪓 Axe",
-                "🍖 NethPot",
-                "🍎 UHC",
-                "🍷 DiaPot",
-                "🌄 Crystal",
-                "🛡️ SMP",
-                "🔨Mace"
-        );
-        // Normalize legacy Mace tab only ("🔨 Mace" -> "🔨Mace"), leave others intact
-        if (d.kitTabs != null) {
-            java.util.ArrayList<String> fixed = new java.util.ArrayList<>();
-            for (String tab : d.kitTabs) {
-                if (tab == null) continue;
-                String t = tab.trim();
-                if ("🔨 Mace".equals(t)) t = "🔨Mace";
-                fixed.add(t);
-            }
-            d.kitTabs = java.util.List.copyOf(fixed);
-        }
-        d.leaderboardTab = "🏆 Leaderboard";
         d.refreshMinutes = 5;
         d.drawDistanceBlocks = 64.0;
         d.yOffset = 0.5;
@@ -332,10 +304,6 @@ public final class ConfigManager {
     }
 
     public static final class ConfigData {
-        @SerializedName("sheetId")
-        public String sheetId;
-        @SerializedName("kitTabs")
-        public List<String> kitTabs;
         @SerializedName("refreshMinutes")
         public int refreshMinutes;
         @SerializedName("drawDistanceBlocks")
@@ -350,8 +318,6 @@ public final class ConfigManager {
         public Map<String, String> tierColors;
         @SerializedName("selectedKit")
         public String selectedKit;
-        @SerializedName("leaderboardTab")
-        public String leaderboardTab;
         @SerializedName("configVersion")
         public Integer configVersion;
         @SerializedName("disabled")

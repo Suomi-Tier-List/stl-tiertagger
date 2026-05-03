@@ -77,7 +77,7 @@ public class AdvancedTab {
         ButtonWidget refreshNow = ButtonWidget.builder(Text.literal("P\u00E4ivit\u00E4"), ignored -> {
             RankService.getInstance().start();
             if (parent.getClient() != null && parent.getClient().player != null) {
-                parent.getClient().player.sendMessage(Text.literal("TierTagger: p\u00E4ivitet\u00E4\u00E4n dataa..."), false);
+                parent.getClient().player.sendMessage(Text.literal("SuomiTierTagger: p\u00E4ivitet\u00E4\u00E4n dataa..."), false);
             }
         }).dimensions(
                 refreshNowRow.controlX(),
@@ -106,7 +106,7 @@ public class AdvancedTab {
             com.tiertagger.TierTaggerClient.clearNametagCache();
             if (parent.getClient() != null && parent.getClient().player != null)
                 parent.getClient().player.sendMessage(
-                        net.minecraft.text.Text.literal("TierTagger: nimikylttien välimuisti tyhjennetty"), false);
+                        net.minecraft.text.Text.literal("SuomiTierTagger: nimikylttien välimuisti tyhjennetty"), false);
         }).dimensions(
                 clearCacheRow.controlX(), clearCacheRow.controlY(),
                 clearCacheRow.controlWidth(), clearCacheRow.controlHeight()

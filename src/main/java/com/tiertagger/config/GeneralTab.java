@@ -2,11 +2,10 @@ package com.tiertagger.config;
 
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.widget.ButtonWidget;
-import net.minecraft.client.gui.widget.TextFieldWidget;
 import net.minecraft.text.Text;
 
 public class GeneralTab {
-    private static final int PRIMARY_CARD_HEIGHT = 244;
+    private static final int PRIMARY_CARD_HEIGHT = 206;
     private static final int SECONDARY_CARD_HEIGHT = 60;
     private static final int PRIMARY_ROW_OFFSET = 50;
     private static final int SECONDARY_ROW_OFFSET = 24;
@@ -14,14 +13,12 @@ public class GeneralTab {
 
     private final AdvancedConfigScreen parent;
 
-    private TextFieldWidget drawDistanceField;
     private ButtonWidget showSelfButton;
     private ButtonWidget enabledButton;
     private net.minecraft.client.gui.widget.ButtonWidget separatorButton;
     private net.minecraft.client.gui.widget.ButtonWidget peakButton;
     private net.minecraft.client.gui.widget.ButtonWidget slotAButton;
 
-    private double tempDrawDistance;
     private boolean tempShowSelf;
     private boolean tempEnabled;
     private ConfigManager.SeparatorMode tempSeparatorMode;
@@ -35,7 +32,6 @@ public class GeneralTab {
 
     public void reloadFromConfig() {
         var cfg = ConfigManager.get();
-        tempDrawDistance = cfg.drawDistanceBlocks;
         tempShowSelf = cfg.showSelf == null || cfg.showSelf;
         tempEnabled = !ConfigManager.isDisabled();
         tempSeparatorMode = ConfigManager.getSeparatorMode();
@@ -49,9 +45,6 @@ public class GeneralTab {
         AdvancedConfigScreen.SettingRowLayout enabledRow = parent.layoutSettingRow(
                 layout.primaryX, layout.primaryWidth, layout.primaryY, PRIMARY_ROW_OFFSET, controlWidth
         );
-        AdvancedConfigScreen.SettingRowLayout distanceRow = parent.layoutSettingRow(
-                layout.primaryX, layout.primaryWidth, layout.primaryY, PRIMARY_ROW_OFFSET + ROW_SPACING, controlWidth
-        );
 
         enabledButton = ButtonWidget.builder(stateLabel(tempEnabled, "Päällä", "Pois"), button -> {
             tempEnabled = !tempEnabled;
@@ -59,33 +52,12 @@ public class GeneralTab {
         }).dimensions(enabledRow.controlX(), enabledRow.controlY(), enabledRow.controlWidth(), enabledRow.controlHeight()).build();
         parent.addChild(enabledButton);
 
-        drawDistanceField = new TextFieldWidget(
-                parent.getTextRenderer(),
-                distanceRow.controlX(),
-                distanceRow.controlY(),
-                distanceRow.controlWidth(),
-                distanceRow.controlHeight(),
-                Text.literal("Piirtoeтäisyys")
-        );
-        drawDistanceField.setMaxLength(6);
-        drawDistanceField.setText(trimmedNumber(tempDrawDistance));
-        drawDistanceField.setChangedListener(value -> {
-            try {
-                double parsed = Double.parseDouble(value);
-                if (parsed > 0 && parsed <= 512) {
-                    tempDrawDistance = parsed;
-                }
-            } catch (NumberFormatException ignored) {
-            }
-        });
-        parent.addChild(drawDistanceField);
-
         AdvancedConfigScreen.SettingRowLayout separatorRow = parent.layoutSettingRow(
-                layout.primaryX, layout.primaryWidth, layout.primaryY, PRIMARY_ROW_OFFSET + ROW_SPACING * 2, controlWidth);
+                layout.primaryX, layout.primaryWidth, layout.primaryY, PRIMARY_ROW_OFFSET + ROW_SPACING, controlWidth);
         AdvancedConfigScreen.SettingRowLayout peakRow = parent.layoutSettingRow(
-                layout.primaryX, layout.primaryWidth, layout.primaryY, PRIMARY_ROW_OFFSET + ROW_SPACING * 3, controlWidth);
+                layout.primaryX, layout.primaryWidth, layout.primaryY, PRIMARY_ROW_OFFSET + ROW_SPACING * 2, controlWidth);
         AdvancedConfigScreen.SettingRowLayout slotARow = parent.layoutSettingRow(
-                layout.primaryX, layout.primaryWidth, layout.primaryY, PRIMARY_ROW_OFFSET + ROW_SPACING * 4, controlWidth);
+                layout.primaryX, layout.primaryWidth, layout.primaryY, PRIMARY_ROW_OFFSET + ROW_SPACING * 3, controlWidth);
 
         separatorButton = ButtonWidget.builder(Text.literal(separatorModeLabel(tempSeparatorMode)), button -> {
             tempSeparatorMode = cycleSeparatorMode(tempSeparatorMode);
@@ -101,9 +73,9 @@ public class GeneralTab {
         }).dimensions(peakRow.controlX(), peakRow.controlY(), peakRow.controlWidth(), peakRow.controlHeight()).build();
         parent.addChild(peakButton);
 
-        slotAButton = ButtonWidget.builder(Text.literal(tempSlotA.name()), button -> {
+        slotAButton = ButtonWidget.builder(Text.literal(slotPositionLabel(tempSlotA)), button -> {
             tempSlotA = cyclePosition(tempSlotA);
-            button.setMessage(Text.literal(tempSlotA.name()));
+            button.setMessage(Text.literal(slotPositionLabel(tempSlotA)));
             com.tiertagger.TierTaggerClient.clearNametagCache();
         }).dimensions(slotARow.controlX(), slotARow.controlY(), slotARow.controlWidth(), slotARow.controlHeight()).build();
         parent.addChild(slotAButton);
@@ -124,9 +96,6 @@ public class GeneralTab {
         AdvancedConfigScreen.SettingRowLayout enabledRow = parent.layoutSettingRow(
                 layout.primaryX, layout.primaryWidth, layout.primaryY, PRIMARY_ROW_OFFSET, parent.getControlWidth()
         );
-        AdvancedConfigScreen.SettingRowLayout distanceRow = parent.layoutSettingRow(
-                layout.primaryX, layout.primaryWidth, layout.primaryY, PRIMARY_ROW_OFFSET + ROW_SPACING, parent.getControlWidth()
-        );
         AdvancedConfigScreen.SettingRowLayout selfRow = parent.layoutAdaptiveSettingRow(
                 layout.secondaryX, layout.secondaryWidth, layout.secondaryY, SECONDARY_ROW_OFFSET, parent.getControlWidth()
         );
@@ -135,25 +104,23 @@ public class GeneralTab {
         int secondaryY = parent.contentY(layout.secondaryY);
 
         parent.drawCard(context, layout.primaryX, primaryY, layout.primaryWidth, PRIMARY_CARD_HEIGHT, true);
-        parent.drawCardTitle(context, "Perusasetukset", "Yleisimmät valinnat samassa paikassa.", layout.primaryX + pad, primaryY + 12);
+        parent.drawCardTitle(context, "Perusasetukset", "Yleisimmät asetukset.", layout.primaryX + pad, primaryY + 12);
         context.drawTextWithShadow(parent.getTextRenderer(), "Modin tila", enabledRow.labelX(), enabledRow.labelY(), parent.getPrimaryTextColor());
-        parent.drawMutedText(context, "Ottaa tier-tagit käyttöön tai pois käytöstä.", enabledRow.labelX(), enabledRow.helpY());
-        context.drawTextWithShadow(parent.getTextRenderer(), "Piirtoeтäisyys", distanceRow.labelX(), distanceRow.labelY(), parent.getPrimaryTextColor());
-        parent.drawMutedText(context, "Viimeisin kelvollinen arvo säilyy.", distanceRow.labelX(), distanceRow.helpY());
+        parent.drawMutedText(context, "Ottaa tier taggerin käyttöön tai pois käytöstä.", enabledRow.labelX(), enabledRow.helpY());
 
         AdvancedConfigScreen.SettingRowLayout separatorRow = parent.layoutSettingRow(
-                layout.primaryX, layout.primaryWidth, layout.primaryY, PRIMARY_ROW_OFFSET + ROW_SPACING * 2, parent.getControlWidth());
+                layout.primaryX, layout.primaryWidth, layout.primaryY, PRIMARY_ROW_OFFSET + ROW_SPACING, parent.getControlWidth());
         AdvancedConfigScreen.SettingRowLayout peakRow = parent.layoutSettingRow(
-                layout.primaryX, layout.primaryWidth, layout.primaryY, PRIMARY_ROW_OFFSET + ROW_SPACING * 3, parent.getControlWidth());
+                layout.primaryX, layout.primaryWidth, layout.primaryY, PRIMARY_ROW_OFFSET + ROW_SPACING * 2, parent.getControlWidth());
         AdvancedConfigScreen.SettingRowLayout slotARow = parent.layoutSettingRow(
-                layout.primaryX, layout.primaryWidth, layout.primaryY, PRIMARY_ROW_OFFSET + ROW_SPACING * 4, parent.getControlWidth());
+                layout.primaryX, layout.primaryWidth, layout.primaryY, PRIMARY_ROW_OFFSET + ROW_SPACING * 3, parent.getControlWidth());
 
         context.drawTextWithShadow(parent.getTextRenderer(), "Erotin väri", separatorRow.labelX(), separatorRow.labelY(), parent.getPrimaryTextColor());
-        parent.drawMutedText(context, "Adaptiivinen = tierväri, Staattinen = harmaa.", separatorRow.labelX(), separatorRow.helpY());
-        context.drawTextWithShadow(parent.getTextRenderer(), "Näytä huipputieri", peakRow.labelX(), peakRow.labelY(), parent.getPrimaryTextColor());
-        parent.drawMutedText(context, "Lisää paras koskaan nähty tieri nimikylttiin.", peakRow.labelX(), peakRow.helpY());
-        context.drawTextWithShadow(parent.getTextRenderer(), "Slot A sijainti", slotARow.labelX(), slotARow.labelY(), parent.getPrimaryTextColor());
-        parent.drawMutedText(context, "Valitun kitin tieri: LEFT / RIGHT / OFF.", slotARow.labelX(), slotARow.helpY());
+        parent.drawMutedText(context, "Adaptiivinen, Staattinen, Pois", separatorRow.labelX(), separatorRow.helpY());
+        context.drawTextWithShadow(parent.getTextRenderer(), "Näytä peak tieri", peakRow.labelX(), peakRow.labelY(), parent.getPrimaryTextColor());
+        parent.drawMutedText(context, "Näyttää pelaajan peak tierin nimikyltissä.", peakRow.labelX(), peakRow.helpY());
+        context.drawTextWithShadow(parent.getTextRenderer(), "Sijainti", slotARow.labelX(), slotARow.labelY(), parent.getPrimaryTextColor());
+        parent.drawMutedText(context, "Tierin sijainti: Vasen tai Oikea.", slotARow.labelX(), slotARow.helpY());
 
         parent.drawCard(context, layout.secondaryX, secondaryY, layout.secondaryWidth, layout.secondaryHeight, false);
         context.drawTextWithShadow(parent.getTextRenderer(), "Näytä oma nimikyltti", selfRow.labelX(), selfRow.labelY(), parent.getPrimaryTextColor());
@@ -162,7 +129,6 @@ public class GeneralTab {
 
     public void save() {
         var cfg = ConfigManager.get();
-        cfg.drawDistanceBlocks = tempDrawDistance;
         cfg.showSelf = tempShowSelf;
         ConfigManager.setDisabled(!tempEnabled);
         ConfigManager.setSeparatorMode(tempSeparatorMode);
@@ -216,18 +182,17 @@ public class GeneralTab {
         return Text.literal(enabled ? onText : offText);
     }
 
-    private String trimmedNumber(double value) {
-        if (value == (long) value) {
-            return Long.toString((long) value);
-        }
-        return Double.toString(value);
-    }
-
     private ConfigManager.SlotPosition cyclePosition(ConfigManager.SlotPosition current) {
         return switch (current) {
-            case LEFT  -> ConfigManager.SlotPosition.RIGHT;
-            case RIGHT -> ConfigManager.SlotPosition.OFF;
-            case OFF   -> ConfigManager.SlotPosition.LEFT;
+            case LEFT, OFF -> ConfigManager.SlotPosition.RIGHT;
+            case RIGHT     -> ConfigManager.SlotPosition.LEFT;
+        };
+    }
+
+    private String slotPositionLabel(ConfigManager.SlotPosition pos) {
+        return switch (pos) {
+            case LEFT, OFF -> "Vasen";
+            case RIGHT     -> "Oikea";
         };
     }
 

@@ -35,7 +35,7 @@ public class ColorPickerScreen extends Screen {
 
     private NativeImageBackedTexture hueBarTexture;
     private NativeImageBackedTexture svTexture;
-    private float lastSvHue = -1f;
+    private float lastSvHue = Float.NaN;
 
     private static final Identifier HUE_BAR_ID = Identifier.of("tiertagger", "color_picker_hue");
     private static final Identifier SV_ID = Identifier.of("tiertagger", "color_picker_sv");
@@ -66,8 +66,7 @@ public class ColorPickerScreen extends Screen {
         svX = centerX - svW / 2;
         svY = centerY - svH / 2;
 
-        buildHueBarTexture();
-        buildSvTexture();
+        // Textures built lazily in render() to ensure GPU context is ready
 
         this.addDrawableChild(ButtonWidget.builder(Text.literal("OK"), b -> {
             String hex = toHex(hsvToRgb(hue, sat, val));
@@ -84,7 +83,7 @@ public class ColorPickerScreen extends Screen {
         NativeImage img = new NativeImage(NativeImage.Format.RGBA, hueW, hueH, false);
         for (int i = 0; i < hueH; i++) {
             float h = 360f * i / (hueH - 1);
-            int abgr = toAbgr(hsvToRgb(h, 1f, 1f));
+            int abgr = toNativeImageArgb(hsvToRgb(h, 1f, 1f));
             for (int x = 0; x < hueW; x++) {
                 img.setColorArgb(x, i, abgr);
             }
@@ -100,7 +99,7 @@ public class ColorPickerScreen extends Screen {
             float v = 1f - (float) y / (svH - 1);
             for (int x = 0; x < svW; x++) {
                 float s = (float) x / (svW - 1);
-                img.setColorArgb(x, y, toAbgr(hsvToRgb(hue, s, v)));
+                img.setColorArgb(x, y, toNativeImageArgb(hsvToRgb(hue, s, v)));
             }
         }
         if (svTexture != null) svTexture.close();
@@ -110,11 +109,8 @@ public class ColorPickerScreen extends Screen {
     }
 
     // NativeImage pixel format is ABGR, not ARGB
-    private static int toAbgr(int rgb) {
-        int r = (rgb >> 16) & 0xFF;
-        int g = (rgb >> 8) & 0xFF;
-        int b = rgb & 0xFF;
-        return (0xFF << 24) | (b << 16) | (g << 8) | r;
+    private static int toNativeImageArgb(int rgb) {
+        return 0xFF000000 | (rgb & 0xFFFFFF);
     }
 
     @Override
@@ -128,8 +124,9 @@ public class ColorPickerScreen extends Screen {
         ctx.fill(tx - 6, 14, tx + tw + 6, 32, 0xAA000000);
         ctx.drawTextWithShadow(this.textRenderer, title, tx, 20, 0xFFFFFFFF);
 
-        // Rebuild SV texture only when hue changes
-        if (lastSvHue != hue) {
+        // Build hue bar once; rebuild SV texture when hue changes
+        if (hueBarTexture == null) buildHueBarTexture();
+        if (Float.isNaN(lastSvHue) || lastSvHue != hue) {
             buildSvTexture();
         }
 

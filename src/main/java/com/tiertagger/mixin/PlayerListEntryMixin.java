@@ -5,7 +5,6 @@ import com.tiertagger.config.ConfigManager;
 import com.tiertagger.net.RankService;
 import com.tiertagger.util.TierUtils;
 import com.tiertagger.util.GameProfileCompat;
-import net.minecraft.client.gui.hud.PlayerListHud;
 import net.minecraft.client.network.PlayerListEntry;
 import net.minecraft.text.MutableText;
 import net.minecraft.text.Style;
@@ -18,28 +17,30 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import java.util.Map;
 
-@Mixin(PlayerListHud.class)
-public abstract class PlayerListHudMixin {
+@Mixin(PlayerListEntry.class)
+public abstract class PlayerListEntryMixin {
 
-    @Inject(method = "getPlayerName", at = @At("RETURN"), cancellable = true)
-    private void tiertagger$appendTierToTabList(PlayerListEntry entry, CallbackInfoReturnable<Text> cir) {
+    @Inject(method = "getDisplayName", at = @At("RETURN"), cancellable = true)
+    private void tiertagger$appendTierToTabList(CallbackInfoReturnable<Text> cir) {
         if (ConfigManager.isDisabled()) return;
         Text original = cir.getReturnValue();
-        if (original == null) return;
 
-        String name = GameProfileCompat.getName(entry.getProfile());
-        if (name == null || name.isBlank()) name = original.getString();
+        PlayerListEntry self = (PlayerListEntry) (Object) this;
+        String name = GameProfileCompat.getName(self.getProfile());
+        if (name == null || name.isBlank()) {
+            if (original != null) name = original.getString();
+        }
         if (name == null || name.isBlank()) return;
 
-        String cacheKey = "tab:" + name.toLowerCase(java.util.Locale.ROOT);
+        String cacheKey = "tab:" + name.toLowerCase(java.util.Locale.ROOT) + ":" + ConfigManager.get().selectedKit;
         Text hit = TierTaggerClient.nametagCache.get(cacheKey);
         if (hit != null) { cir.setReturnValue(hit); return; }
 
         RankService rankService = RankService.getInstance();
-        var kits                   = rankService.getAllKitTiersForName(name);
-        var overallFromLeaderboard = rankService.getOverallBestForName(name);
-        var peaks                  = rankService.getPeakKitTiersForName(name);
-        boolean hasTierData        = (kits != null && !kits.isEmpty()) || overallFromLeaderboard != null;
+        var kits    = rankService.getAllKitTiersForName(name);
+        var lbKits  = rankService.getAllLeaderboardKitTiersForName(name);
+        var peaks   = rankService.getPeakKitTiersForName(name);
+        boolean hasTierData = (kits != null && !kits.isEmpty()) || (lbKits != null && !lbKits.isEmpty());
         if (!hasTierData) return;
 
         var cfg = ConfigManager.get();
@@ -51,18 +52,36 @@ public abstract class PlayerListHudMixin {
         if (slotAPos != ConfigManager.SlotPosition.OFF) {
             String canonical = canonicalKitName(cfg.selectedKit);
             if ("All".equalsIgnoreCase(canonical)) {
-                if (overallFromLeaderboard != null && overallFromLeaderboard.tierCode != null && !overallFromLeaderboard.tierCode.isBlank()) {
-                    slotAKit  = overallFromLeaderboard.kit;
-                    slotATier = overallFromLeaderboard.tierCode;
-                } else if (kits != null && !kits.isEmpty()) {
-                    String[] best = pickBestKit(kits);
-                    if (best != null) { slotAKit = best[0]; slotATier = best[1]; }
+                // Per kit: if no current tier, use lb tier (any). If current tier exists,
+                // only use lb when showPeak is on AND lb base is strictly better.
+                Map<String, String> pool = new java.util.LinkedHashMap<>();
+                java.util.Set<String> allKits = new java.util.HashSet<>();
+                if (kits != null) allKits.addAll(kits.keySet());
+                allKits.addAll(lbKits.keySet());
+                for (String kit : allKits) {
+                    String currentTier = (kits != null) ? kits.get(kit) : null;
+                    String lbTier = lbKits.get(kit);
+                    if (currentTier == null) {
+                        if (lbTier != null) pool.put(kit, lbTier);
+                    } else if (showPeak && lbTier != null) {
+                        String lbBase  = lbTier.startsWith("R")      ? lbTier.substring(1)      : lbTier;
+                        String curBase = currentTier.startsWith("R") ? currentTier.substring(1) : currentTier;
+                        pool.put(kit, TierUtils.tierScore(lbBase) < TierUtils.tierScore(curBase) ? lbTier : currentTier);
+                    } else {
+                        pool.put(kit, currentTier);
+                    }
                 }
-            } else if (kits != null) {
+                String[] best = pickBestKit(pool);
+                if (best != null) { slotAKit = best[0]; slotATier = best[1]; }
+            } else {
+                // Specific kit: current tier from sheet, fallback to leaderboard tier
                 slotAKit  = canonical;
-                slotATier = kits.get(canonical);
+                slotATier = (kits != null) ? kits.get(canonical) : null;
+                if (slotATier == null) slotATier = lbKits.get(canonical);
             }
         }
+
+        Text baseName = (original != null) ? original : Text.literal(name);
 
         MutableText slotA = buildSlotText(slotAKit, slotATier, peaks, showPeak, sepMode,
                 slotAPos == ConfigManager.SlotPosition.LEFT ? "left" : "right");
@@ -70,7 +89,7 @@ public abstract class PlayerListHudMixin {
 
         MutableText result = Text.empty();
         if (slotAPos == ConfigManager.SlotPosition.LEFT)  result.append(slotA);
-        result.append(original);
+        result.append(baseName);
         if (slotAPos == ConfigManager.SlotPosition.RIGHT) result.append(slotA);
 
         TierTaggerClient.putNametagCache(cacheKey, result.copy());
@@ -85,9 +104,13 @@ public abstract class PlayerListHudMixin {
         String sep   = " | ";
 
         MutableText t = Text.empty();
-        if (sepMode != ConfigManager.SeparatorMode.OFF && "right".equals(separatorSide)) {
-            int sepRgb = sepMode == ConfigManager.SeparatorMode.ADAPTIVE ? tierRgb : ConfigManager.colorFor("SEPARATOR_STATIC");
-            t.append(Text.literal(sep).setStyle(Style.EMPTY.withColor(TextColor.fromRgb(sepRgb))));
+        if ("right".equals(separatorSide)) {
+            if (sepMode != ConfigManager.SeparatorMode.OFF) {
+                int sepRgb = sepMode == ConfigManager.SeparatorMode.ADAPTIVE ? tierRgb : ConfigManager.colorFor("SEPARATOR_STATIC");
+                t.append(Text.literal(sep).setStyle(Style.EMPTY.withColor(TextColor.fromRgb(sepRgb))));
+            } else {
+                t.append(Text.literal(" "));
+            }
         }
 
         if (kit != null) {
@@ -113,9 +136,13 @@ public abstract class PlayerListHudMixin {
         int displayRgb = ConfigManager.colorFor(displayBase);
         t.append(Text.literal(displayTier).setStyle(Style.EMPTY.withColor(TextColor.fromRgb(displayRgb))));
 
-        if (sepMode != ConfigManager.SeparatorMode.OFF && "left".equals(separatorSide)) {
-            int sepRgb = sepMode == ConfigManager.SeparatorMode.ADAPTIVE ? tierRgb : ConfigManager.colorFor("SEPARATOR_STATIC");
-            t.append(Text.literal(sep).setStyle(Style.EMPTY.withColor(TextColor.fromRgb(sepRgb))));
+        if ("left".equals(separatorSide)) {
+            if (sepMode != ConfigManager.SeparatorMode.OFF) {
+                int sepRgb = sepMode == ConfigManager.SeparatorMode.ADAPTIVE ? tierRgb : ConfigManager.colorFor("SEPARATOR_STATIC");
+                t.append(Text.literal(sep).setStyle(Style.EMPTY.withColor(TextColor.fromRgb(sepRgb))));
+            } else {
+                t.append(Text.literal(" "));
+            }
         }
 
         return t;
@@ -124,14 +151,14 @@ public abstract class PlayerListHudMixin {
     private String iconForCanonicalKit(String kit) {
         if (kit == null) return null;
         return switch (kit) {
-            case "Axe"     -> "";
-            case "Mace"    -> "";
-            case "NethPot" -> "";
-            case "DiaPot"  -> "";
-            case "SMP"     -> "";
-            case "Sword"   -> "";
-            case "UHC"     -> "";
-            case "Crystal" -> "";
+            case "Axe"     -> "";
+            case "Mace"    -> "";
+            case "NethPot" -> "";
+            case "DiaPot"  -> "";
+            case "SMP"     -> "";
+            case "Sword"   -> "";
+            case "UHC"     -> "";
+            case "Crystal" -> "";
             default -> null;
         };
     }

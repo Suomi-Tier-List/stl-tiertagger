@@ -15,6 +15,7 @@ import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.Screen;
@@ -78,6 +79,8 @@ public class TierTaggerClient implements ClientModInitializer {
 
         ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) -> ScreenMouseEventsCompat.attach(screen));
 
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> clearNametagCache());
+
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> {
             dispatcher.register(ClientCommandManager.literal("stt")
                     .then(ClientCommandManager.argument("player", StringArgumentType.greedyString())
@@ -104,7 +107,7 @@ public class TierTaggerClient implements ClientModInitializer {
                             clearNametagCache();
                             if (MC != null && MC.inGameHud != null)
                                 MC.inGameHud.getChatHud().addMessage(
-                                        net.minecraft.text.Text.literal("TierTagger: päivitetään dataa..."));
+                                        net.minecraft.text.Text.literal("SuomiTierTagger: päivitetään dataa..."));
                             return 1;
                         })
                     )
@@ -123,46 +126,12 @@ public class TierTaggerClient implements ClientModInitializer {
                     )
                     .executes(ctx -> {
                         if (MC != null && MC.inGameHud != null) {
-                            MC.inGameHud.getChatHud().addMessage(net.minecraft.text.Text.literal("Usage: /stt <playername>"));
+                            MC.inGameHud.getChatHud().addMessage(net.minecraft.text.Text.literal("Käyttöohje: /stt <pelaajannimi>"));
                         }
                         return 1;
                     })
             );
 
-            dispatcher.register(ClientCommandManager.literal("suomitiertagger")
-                    .then(ClientCommandManager.literal("kit")
-                            .then(ClientCommandManager.argument("name", StringArgumentType.greedyString())
-                                    .suggests((ctx, builder) -> {
-                                        var choices = java.util.List.of("Disabled", "All", "Beast", "Axe", "NethPot", "UHC", "DiaPot", "Crystal", "SMP", "Mace");
-                                        return CommandSource.suggestMatching(choices, builder);
-                                    })
-                                    .executes(ctx -> {
-                                        String raw = StringArgumentType.getString(ctx, "name");
-                                        String canonical = canonicalizeKitInput(raw);
-                                        if (canonical == null && !"Disabled".equalsIgnoreCase(raw)) {
-                                            if (MC != null && MC.inGameHud != null) {
-                                                MC.inGameHud.getChatHud().addMessage(net.minecraft.text.Text.literal("TierTagger: unknown kit '" + raw + "'. Use one of: Disabled, All, Beast, Axe, NethPot, UHC, DiaPot, Crystal, SMP, Mace"));
-                                            }
-                                            return 0;
-                                        }
-                                        if ("Disabled".equalsIgnoreCase(raw)) {
-                                            ConfigManager.setDisabled(true);
-                                            ConfigManager.setSelectedKit("All");
-                                            if (MC != null && MC.inGameHud != null) {
-                                                MC.inGameHud.getChatHud().addMessage(net.minecraft.text.Text.literal("TierTagger: mod disabled"));
-                                            }
-                                        } else {
-                                            ConfigManager.setDisabled(false);
-                                            ConfigManager.setSelectedKit(canonical);
-                                            if (MC != null && MC.inGameHud != null) {
-                                                MC.inGameHud.getChatHud().addMessage(net.minecraft.text.Text.literal("TierTagger: selected kit set to: " + canonical));
-                                            }
-                                        }
-                                        return 1;
-                                    })
-                            )
-                    )
-            );
         });
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {

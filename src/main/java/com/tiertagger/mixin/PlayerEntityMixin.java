@@ -40,36 +40,48 @@ public abstract class PlayerEntityMixin {
         if (name == null || name.isBlank()) return;
 
         // Cache hit
-        String cacheKey = name.toLowerCase(java.util.Locale.ROOT);
+        String cacheKey = name.toLowerCase(java.util.Locale.ROOT) + ":" + com.tiertagger.config.ConfigManager.get().selectedKit;
         Text hit = TierTaggerClient.nametagCache.get(cacheKey);
         if (hit != null) { cir.setReturnValue(hit); return; }
 
         RankService rankService = RankService.getInstance();
-        var kits                     = rankService.getAllKitTiersForName(name);
-        var overallFromLeaderboard   = rankService.getOverallBestForName(name);
-        var peaks                    = rankService.getPeakKitTiersForName(name);
-        boolean hasTierData          = (kits != null && !kits.isEmpty()) || overallFromLeaderboard != null;
+        var kits   = rankService.getAllKitTiersForName(name);
+        var lbKits = rankService.getAllLeaderboardKitTiersForName(name);
+        var peaks  = rankService.getPeakKitTiersForName(name);
+        boolean hasTierData = (kits != null && !kits.isEmpty()) || (lbKits != null && !lbKits.isEmpty());
         if (!hasTierData) return;
 
         ConfigManager.SlotPosition slotAPos = ConfigManager.getSlotAPosition();
         ConfigManager.SeparatorMode sepMode  = ConfigManager.getSeparatorMode();
         boolean showPeak                     = ConfigManager.isShowPeakInNametag();
 
-        // Resolve Slot A (selected kit / All)
         String slotAKit = null, slotATier = null;
-        if (hasTierData && slotAPos != ConfigManager.SlotPosition.OFF) {
+        if (slotAPos != ConfigManager.SlotPosition.OFF) {
             String canonical = canonicalKitName(cfg.selectedKit);
             if ("All".equalsIgnoreCase(canonical)) {
-                if (overallFromLeaderboard != null && overallFromLeaderboard.tierCode != null && !overallFromLeaderboard.tierCode.isBlank()) {
-                    slotAKit  = overallFromLeaderboard.kit;
-                    slotATier = overallFromLeaderboard.tierCode;
-                } else if (kits != null && !kits.isEmpty()) {
-                    String[] best = pickBestKit(kits);
-                    if (best != null) { slotAKit = best[0]; slotATier = best[1]; }
+                Map<String, String> pool = new java.util.LinkedHashMap<>();
+                java.util.Set<String> allKits = new java.util.HashSet<>();
+                if (kits != null) allKits.addAll(kits.keySet());
+                allKits.addAll(lbKits.keySet());
+                for (String kit : allKits) {
+                    String currentTier = (kits != null) ? kits.get(kit) : null;
+                    String lbTier = lbKits.get(kit);
+                    if (currentTier == null) {
+                        if (lbTier != null) pool.put(kit, lbTier);
+                    } else if (showPeak && lbTier != null) {
+                        String lbBase  = lbTier.startsWith("R")      ? lbTier.substring(1)      : lbTier;
+                        String curBase = currentTier.startsWith("R") ? currentTier.substring(1) : currentTier;
+                        pool.put(kit, TierUtils.tierScore(lbBase) < TierUtils.tierScore(curBase) ? lbTier : currentTier);
+                    } else {
+                        pool.put(kit, currentTier);
+                    }
                 }
-            } else if (kits != null) {
+                String[] best = pickBestKit(pool);
+                if (best != null) { slotAKit = best[0]; slotATier = best[1]; }
+            } else {
                 slotAKit  = canonical;
-                slotATier = kits.get(canonical);
+                slotATier = (kits != null) ? kits.get(canonical) : null;
+                if (slotATier == null) slotATier = lbKits.get(canonical);
             }
         }
 
@@ -93,9 +105,13 @@ public abstract class PlayerEntityMixin {
         String sep    = " | ";
 
         MutableText t = Text.empty();
-        if (sepMode != ConfigManager.SeparatorMode.OFF && "right".equals(separatorSide)) {
-            int sepRgb = sepMode == ConfigManager.SeparatorMode.ADAPTIVE ? tierRgb : ConfigManager.colorFor("SEPARATOR_STATIC");
-            t.append(Text.literal(sep).setStyle(Style.EMPTY.withColor(TextColor.fromRgb(sepRgb))));
+        if ("right".equals(separatorSide)) {
+            if (sepMode != ConfigManager.SeparatorMode.OFF) {
+                int sepRgb = sepMode == ConfigManager.SeparatorMode.ADAPTIVE ? tierRgb : ConfigManager.colorFor("SEPARATOR_STATIC");
+                t.append(Text.literal(sep).setStyle(Style.EMPTY.withColor(TextColor.fromRgb(sepRgb))));
+            } else {
+                t.append(Text.literal(" "));
+            }
         }
 
         if (kit != null) {
@@ -120,9 +136,13 @@ public abstract class PlayerEntityMixin {
         int displayRgb = ConfigManager.colorFor(displayBase);
         t.append(Text.literal(displayTier).setStyle(Style.EMPTY.withColor(TextColor.fromRgb(displayRgb))));
 
-        if (sepMode != ConfigManager.SeparatorMode.OFF && "left".equals(separatorSide)) {
-            int sepRgb = sepMode == ConfigManager.SeparatorMode.ADAPTIVE ? tierRgb : ConfigManager.colorFor("SEPARATOR_STATIC");
-            t.append(Text.literal(sep).setStyle(Style.EMPTY.withColor(TextColor.fromRgb(sepRgb))));
+        if ("left".equals(separatorSide)) {
+            if (sepMode != ConfigManager.SeparatorMode.OFF) {
+                int sepRgb = sepMode == ConfigManager.SeparatorMode.ADAPTIVE ? tierRgb : ConfigManager.colorFor("SEPARATOR_STATIC");
+                t.append(Text.literal(sep).setStyle(Style.EMPTY.withColor(TextColor.fromRgb(sepRgb))));
+            } else {
+                t.append(Text.literal(" "));
+            }
         }
 
         return t;

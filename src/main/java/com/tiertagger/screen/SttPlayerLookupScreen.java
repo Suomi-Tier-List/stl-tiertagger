@@ -175,8 +175,19 @@ public class SttPlayerLookupScreen extends Screen {
         String tierText = hasTier ? entry.tierCode() : "—";
 
         int textY = y + (TIER_ROW_HEIGHT - this.textRenderer.fontHeight) / 2;
-        int glyphCenterY = textY + this.textRenderer.fontHeight / 2;
-        drawKitGlyphCentered(context, x + TIER_CHIP_SIZE / 2, glyphCenterY, glyphForKit(entry.kit()), 0xFFFFFFFF);
+        int boxSize = TIER_CHIP_SIZE;
+        int boxX = x;
+        int boxY = y + (TIER_ROW_HEIGHT - boxSize) / 2;
+        // fill
+        context.fill(boxX, boxY, boxX + boxSize, boxY + boxSize, 0x66000000);
+        // border: top, bottom, left, right
+        context.fill(boxX, boxY, boxX + boxSize, boxY + 1, 0xFF444444);
+        context.fill(boxX, boxY + boxSize - 1, boxX + boxSize, boxY + boxSize, 0xFF444444);
+        context.fill(boxX, boxY, boxX + 1, boxY + boxSize, 0xFF444444);
+        context.fill(boxX + boxSize - 1, boxY, boxX + boxSize, boxY + boxSize, 0xFF444444);
+        int glyphCenterX = boxX + boxSize / 2;
+        int glyphCenterY = boxY + boxSize / 2;
+        drawKitGlyphCentered(context, glyphCenterX, glyphCenterY, glyphForKit(entry.kit()), 0xFFFFFFFF);
 
         int textX = x + TIER_CHIP_SIZE + TIER_ROW_GAP;
         context.drawTextWithShadow(this.textRenderer, tierText, textX, textY, tierColor);
@@ -198,13 +209,21 @@ public class SttPlayerLookupScreen extends Screen {
 
     private static final int ICON_FONT_HEIGHT = 16;
 
+    private static final float ICON_SCALE = 0.75f;
+
     private void drawKitGlyphCentered(DrawContext context, int centerX, int midY, char glyph, int color) {
         net.minecraft.text.Text iconText = net.minecraft.text.Text.literal(String.valueOf(glyph))
                 .setStyle(net.minecraft.text.Style.EMPTY.withFont(
                         new net.minecraft.text.StyleSpriteSource.Font(net.minecraft.util.Identifier.of("minecraft", "tiertagger-icons"))));
         int glyphWidth = this.textRenderer.getWidth(iconText);
-        int glyphX = centerX - glyphWidth / 2;
-        context.drawText(this.textRenderer, iconText, glyphX, midY - ICON_FONT_HEIGHT / 2, color, false);
+        int scaledHalfW = Math.round(glyphWidth * ICON_SCALE / 2);
+        int scaledHalfH = Math.round(ICON_FONT_HEIGHT * ICON_SCALE / 2);
+        var matrices = context.getMatrices();
+        matrices.pushMatrix();
+        matrices.translate(centerX - scaledHalfW, midY - scaledHalfH);
+        matrices.scale(ICON_SCALE, ICON_SCALE);
+        context.drawText(this.textRenderer, iconText, 0, 0, color, false);
+        matrices.popMatrix();
     }
 
     private void drawScaledText(DrawContext context, String text, int x, int y, float scale, int color) {

@@ -12,7 +12,7 @@ public class ColorsTab {
     private static final String[] HT_CODES = {"HT1", "HT2", "HT3", "HT4", "HT5"};
     private static final String[] LT_CODES = {"LT1", "LT2", "LT3", "LT4", "LT5"};
     private static final String[] EXTRA_CODES  = {"SEPARATOR_STATIC", "PEAK_INDICATOR"};
-    private static final String[] EXTRA_LABELS = {"Erotin (staattinen)", "Huipputieri"};
+    private static final String[] EXTRA_LABELS = {"Erotin", "Peak tieri"};
     private static final int FIELD_WIDTH = 86;
     private static final int PREVIEW_SIZE = 18;
     private static final int GROUP_WIDTH = FIELD_WIDTH + 10 + PREVIEW_SIZE;

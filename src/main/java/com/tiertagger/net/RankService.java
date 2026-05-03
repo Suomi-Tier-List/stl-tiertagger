@@ -20,6 +20,11 @@ import java.util.concurrent.*;
  */
 public final class RankService {
     private static final long DEFAULT_REFRESH_MILLIS = Duration.ofMinutes(5).toMillis();
+    private static final String SHEET_ID = "1DffW3V7NLXyvgm8pdgT4FrItol2Gnp3gj_R5AVNYvgo";
+    private static final List<String> KIT_TABS = List.of(
+            "⚔️ Beast", "🪓 Axe", "🍖 NethPot", "🍎 UHC", "🍷 DiaPot", "🌄 Crystal", "🛡️ SMP", "🔨Mace"
+    );
+    private static final String LEADERBOARD_TAB = "🏆 Leaderboard";
     private static final String NAMEPLATE_TEXT_TAB = "NimiAPI";
 
     private static final RankService INSTANCE = new RankService();
@@ -60,19 +65,15 @@ public final class RankService {
         var cfg = ConfigManager.get();
         this.refreshMillis = Duration.ofMinutes(cfg.refreshMinutes).toMillis();
         List<String> eps = new ArrayList<>();
-        for (String rawTab : cfg.kitTabs) {
+        for (String rawTab : KIT_TABS) {
             String tab = normalizeTabName(rawTab);
-            String url = "https://opensheet.elk.sh/" + cfg.sheetId + "/" + encodeTab(tab);
+            String url = "https://opensheet.elk.sh/" + SHEET_ID + "/" + encodeTab(tab);
             eps.add(url);
         }
         this.kitEndpoints = eps;
-        if (cfg.leaderboardTab != null && !cfg.leaderboardTab.isBlank()) {
-            String lbTab = normalizeTabName(cfg.leaderboardTab);
-            this.leaderboardEndpoint = "https://opensheet.elk.sh/" + cfg.sheetId + "/" + encodeTab(lbTab);
-        } else {
-            this.leaderboardEndpoint = null;
-        }
-        this.nameplateTextEndpoint = "https://opensheet.elk.sh/" + cfg.sheetId + "/" + encodeTab(NAMEPLATE_TEXT_TAB);
+        String lbTab = normalizeTabName(LEADERBOARD_TAB);
+        this.leaderboardEndpoint = "https://opensheet.elk.sh/" + SHEET_ID + "/" + encodeTab(lbTab);
+        this.nameplateTextEndpoint = "https://opensheet.elk.sh/" + SHEET_ID + "/" + encodeTab(NAMEPLATE_TEXT_TAB);
     }
 
     private static String normalizeTabName(String tab) {

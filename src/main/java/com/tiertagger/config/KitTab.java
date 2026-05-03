@@ -55,7 +55,7 @@ public class KitTab {
         int pad = parent.getCardPadding();
 
         parent.drawCard(context, parent.getContentX(), cardY, parent.getContentWidth(), layout.cardHeight, true);
-        parent.drawCardTitle(context, "Kittivalinta", "Valitse, mihin kittiin nimikyltti painottuu.", parent.getContentX() + pad, cardY + 14);
+        parent.drawCardTitle(context, "Kittivalinta", "Valitse, mitä kittiä nimikylttissä näytetään.", parent.getContentX() + pad, cardY + 14);
 
         ButtonWidget selectedButton = getSelectedButton();
         if (selectedButton != null) {
@@ -101,20 +101,8 @@ public class KitTab {
     private void rebuildOptions() {
         options.clear();
         options.add("All");
-
-        var cfg = ConfigManager.get();
-        for (String tab : cfg.kitTabs) {
-            String name = TierUtils.canonicalKit(tab);
-            if (name != null && !options.contains(name)) {
-                options.add(name);
-            }
-        }
-
-        String[] canonical = new String[]{"Sword", "Axe", "NethPot", "UHC", "DiaPot", "Crystal", "SMP", "Mace"};
-        for (String kit : canonical) {
-            if (!options.contains(kit)) {
-                options.add(kit);
-            }
+        for (String kit : new String[]{"Sword", "Axe", "NethPot", "UHC", "DiaPot", "Crystal", "SMP", "Mace"}) {
+            options.add(kit);
         }
     }
 
