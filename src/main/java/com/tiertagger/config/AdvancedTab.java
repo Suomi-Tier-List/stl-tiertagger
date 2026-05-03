@@ -16,11 +16,9 @@ public class AdvancedTab {
 
     private TextFieldWidget refreshField;
     private ButtonWidget autoUpdateButton;
-    private ButtonWidget customDecorationsButton;
 
     private int tempRefreshMinutes;
     private boolean tempAutoUpdate;
-    private boolean tempShowCustomDecorations;
 
     public AdvancedTab(AdvancedConfigScreen parent) {
         this.parent = parent;
@@ -31,7 +29,6 @@ public class AdvancedTab {
         var cfg = ConfigManager.get();
         tempRefreshMinutes = cfg.refreshMinutes;
         tempAutoUpdate = ConfigManager.isAutoUpdateEnabled();
-        tempShowCustomDecorations = ConfigManager.isShowCustomDecorationsEnabled();
     }
 
     public void init() {
@@ -42,9 +39,6 @@ public class AdvancedTab {
         );
         AdvancedConfigScreen.SettingRowLayout autoRow = parent.layoutSettingRow(
                 layout.settingsX, layout.settingsWidth, layout.settingsY, FIRST_ROW_OFFSET + ROW_SPACING, controlWidth
-        );
-        AdvancedConfigScreen.SettingRowLayout decorationsRow = parent.layoutSettingRow(
-                layout.settingsX, layout.settingsWidth, layout.settingsY, FIRST_ROW_OFFSET + ROW_SPACING * 2, controlWidth
         );
         AdvancedConfigScreen.SettingRowLayout refreshNowRow = parent.layoutAdaptiveSettingRow(
                 layout.actionsX, layout.actionsWidth, layout.actionsY, layout.refreshNowOffset, layout.actionControlWidth
@@ -79,12 +73,6 @@ public class AdvancedTab {
             button.setMessage(stateLabel(tempAutoUpdate, "P\u00E4\u00E4ll\u00E4", "Pois"));
         }).dimensions(autoRow.controlX(), autoRow.controlY(), autoRow.controlWidth(), autoRow.controlHeight()).build();
         parent.addChild(autoUpdateButton);
-
-        customDecorationsButton = ButtonWidget.builder(stateLabel(tempShowCustomDecorations, "P\u00E4\u00E4ll\u00E4", "Pois"), button -> {
-            tempShowCustomDecorations = !tempShowCustomDecorations;
-            button.setMessage(stateLabel(tempShowCustomDecorations, "P\u00E4\u00E4ll\u00E4", "Pois"));
-        }).dimensions(decorationsRow.controlX(), decorationsRow.controlY(), decorationsRow.controlWidth(), decorationsRow.controlHeight()).build();
-        parent.addChild(customDecorationsButton);
 
         ButtonWidget refreshNow = ButtonWidget.builder(Text.literal("P\u00E4ivit\u00E4"), ignored -> {
             RankService.getInstance().start();
@@ -136,9 +124,6 @@ public class AdvancedTab {
         AdvancedConfigScreen.SettingRowLayout autoRow = parent.layoutSettingRow(
                 layout.settingsX, layout.settingsWidth, layout.settingsY, FIRST_ROW_OFFSET + ROW_SPACING, controlWidth
         );
-        AdvancedConfigScreen.SettingRowLayout decorationsRow = parent.layoutSettingRow(
-                layout.settingsX, layout.settingsWidth, layout.settingsY, FIRST_ROW_OFFSET + ROW_SPACING * 2, controlWidth
-        );
         AdvancedConfigScreen.SettingRowLayout refreshNowRow = parent.layoutAdaptiveSettingRow(
                 layout.actionsX, layout.actionsWidth, layout.actionsY, layout.refreshNowOffset, layout.actionControlWidth
         );
@@ -161,9 +146,6 @@ public class AdvancedTab {
         parent.drawMutedText(context, "Virheellinen sy\u00F6te ei korvaa nykyist\u00E4 arvoa.", refreshRow.labelX(), refreshRow.helpY());
         context.drawTextWithShadow(parent.getTextRenderer(), "Automaattiset p\u00E4ivitykset", autoRow.labelX(), autoRow.labelY(), parent.getPrimaryTextColor());
         parent.drawMutedText(context, "Hakee uudet tiedot taustalla.", autoRow.labelX(), autoRow.helpY());
-        context.drawTextWithShadow(parent.getTextRenderer(), "N\u00E4yt\u00E4 custom-koristeet", decorationsRow.labelX(), decorationsRow.labelY(), parent.getPrimaryTextColor());
-        parent.drawMutedText(context, "Piilottaa suffixit ja kuvat. Tierit ja ikonit s\u00E4ilyv\u00E4t.", decorationsRow.labelX(), decorationsRow.helpY());
-
         parent.drawCard(context, layout.actionsX, actionsY, layout.actionsWidth, layout.actionsHeight, false);
         parent.drawCardTitle(context, "Toiminnot", "P\u00E4ivit\u00E4 data tai palauta asetukset.", layout.actionsX + pad, actionsY + 12);
         context.drawTextWithShadow(parent.getTextRenderer(), "P\u00E4ivit\u00E4 tiedot nyt", refreshNowRow.labelX(), refreshNowRow.labelY(), parent.getPrimaryTextColor());
@@ -180,14 +162,12 @@ public class AdvancedTab {
         parent.drawMutedText(context, "Pakottaa nimitagien uudelleenlaskennan.",
                 clearCacheRow.labelX(), clearCacheRow.helpY());
 
-        parent.drawDangerText(context, "Palautus ottaa custom-koristeet takaisin k\u00E4ytt\u00F6\u00F6n.", layout.actionsX + pad, actionsY + layout.dangerOffset);
     }
 
     public void save() {
         var cfg = ConfigManager.get();
         cfg.refreshMinutes = tempRefreshMinutes;
         cfg.autoUpdate = tempAutoUpdate;
-        cfg.showCustomDecorations = tempShowCustomDecorations;
     }
 
     public int getContentHeight() {
@@ -202,6 +182,7 @@ public class AdvancedTab {
         if (parent.isNarrowLayout()) {
             int actionControlWidth = Math.min(104, Math.max(86, fullWidth - parent.getCardPadding() * 2 - 96));
             int resetOffset = FIRST_ROW_OFFSET + ROW_SPACING;
+            int clearCacheOffset = resetOffset + ROW_SPACING;
             return new Layout(
                     parent.getContentX(),
                     0,
@@ -212,6 +193,7 @@ public class AdvancedTab {
                     actionControlWidth,
                     FIRST_ROW_OFFSET,
                     resetOffset,
+                    clearCacheOffset,
                     ACTIONS_CARD_HEIGHT,
                     170
             );

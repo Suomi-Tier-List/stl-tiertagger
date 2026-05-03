@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "id": "suomitiertagger",
+  "version": "${version}",
+  "name": "SuomiTierTagger",
+  "description": "Näyttää tietoja Minecraft-pelaajien päiden vieressä Suomi Tier Listan nettisivuilta (versio ${minecraft_version}).",
+  "authors": ["Pikajuna"],
+  "contact": {"Discord": "Pikajuna"},
+  "license": "MIT",
+  "environment": "*",
+  "icon": "assets/suomitiertagger/icon.png",
+  "entrypoints": {
+    "main": ["com.tiertagger.TierTaggerMod"],
+    "client": ["com.tiertagger.TierTaggerClient"]
+  },
+  "mixins": [
+    "tiertagger.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "fabric-api": "*",
+    "minecraft": "${minecraft_version}"
+  }
+}

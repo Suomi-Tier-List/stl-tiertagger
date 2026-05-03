@@ -1,22 +1,23 @@
 package com.tiertagger.config;
 
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
+
 import com.tiertagger.ui.OverlayTheme;
+
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.Element;
 import net.minecraft.client.gui.Drawable;
+import net.minecraft.client.gui.Element;
 import net.minecraft.client.gui.Selectable;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.client.gui.widget.ClickableWidget;
 import net.minecraft.text.Text;
 import net.minecraft.util.math.MathHelper;
-
-import java.util.ArrayList;
-import java.util.EnumMap;
-import java.util.List;
-import java.util.Map;
 
 public class AdvancedConfigScreenBase extends Screen {
     private static final int TOPBAR_HEIGHT = 44;
@@ -117,7 +118,7 @@ public class AdvancedConfigScreenBase extends Screen {
         int buttonWidth = Math.max(68, (availableWidth - gap * (count - 1)) / count);
         int totalWidth = buttonWidth * count + gap * (count - 1);
         int startX = left + Math.max(0, (availableWidth - totalWidth) / 2);
-        int y = getTabStripTop() + TOPBAR_HEIGHT - 18 - 4;
+        int y = getTabStripTop() + TOPBAR_HEIGHT - 18 - 7;
 
         for (int i = 0; i < count; i++) {
             Tab tab = Tab.values()[i];

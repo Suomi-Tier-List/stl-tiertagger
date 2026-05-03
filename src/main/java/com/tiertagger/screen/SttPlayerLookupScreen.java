@@ -195,13 +195,15 @@ public class SttPlayerLookupScreen extends Screen {
         }
     }
 
+    private static final int ICON_FONT_HEIGHT = 16;
+
     private void drawKitGlyphCentered(DrawContext context, int centerX, int midY, char glyph, int color) {
         net.minecraft.text.Text iconText = net.minecraft.text.Text.literal(String.valueOf(glyph))
                 .setStyle(net.minecraft.text.Style.EMPTY.withFont(
-                        net.minecraft.util.Identifier.of("minecraft", "tiertagger-icons-sm")));
+                        new net.minecraft.text.StyleSpriteSource.Font(net.minecraft.util.Identifier.of("minecraft", "tiertagger-icons"))));
         int glyphWidth = this.textRenderer.getWidth(iconText);
         int glyphX = centerX - glyphWidth / 2;
-        context.drawText(this.textRenderer, iconText, glyphX, midY - this.textRenderer.fontHeight / 2, color, false);
+        context.drawText(this.textRenderer, iconText, glyphX, midY - ICON_FONT_HEIGHT / 2, color, false);
     }
 
     private void drawScaledText(DrawContext context, String text, int x, int y, float scale, int color) {

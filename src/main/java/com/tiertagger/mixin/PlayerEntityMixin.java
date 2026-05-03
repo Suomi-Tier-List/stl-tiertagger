@@ -49,15 +49,12 @@ public abstract class PlayerEntityMixin {
         var kits                     = rankService.getAllKitTiersForName(name);
         var overallFromLeaderboard   = rankService.getOverallBestForName(name);
         var peaks                    = rankService.getPeakKitTiersForName(name);
-        boolean showCustom           = ConfigManager.isShowCustomDecorationsEnabled();
-        String customText            = showCustom ? rankService.getCustomNameplateDisplayTextForName(name) : null;
         boolean hasTierData          = (kits != null && !kits.isEmpty()) || overallFromLeaderboard != null;
-        if (!hasTierData && (customText == null || customText.isBlank())) return;
+        if (!hasTierData) return;
 
         ConfigManager.SlotPosition slotAPos = ConfigManager.getSlotAPosition();
-        ConfigManager.SlotPosition slotBPos = ConfigManager.getSlotBPosition();
-        boolean adaptiveSep                 = ConfigManager.isSeparatorAdaptive();
-        boolean showPeak                    = ConfigManager.isShowPeakInNametag();
+        ConfigManager.SeparatorMode sepMode  = ConfigManager.getSeparatorMode();
+        boolean showPeak                     = ConfigManager.isShowPeakInNametag();
 
         // Resolve Slot A (selected kit / All)
         String slotAKit = null, slotATier = null;
@@ -77,68 +74,57 @@ public abstract class PlayerEntityMixin {
             }
         }
 
-        // Resolve Slot B (overall/leaderboard, only when different from Slot A)
-        String slotBKit = null, slotBTier = null;
-        if (hasTierData && slotBPos != ConfigManager.SlotPosition.OFF && overallFromLeaderboard != null) {
-            boolean sameAsA = slotAKit != null && slotAKit.equals(overallFromLeaderboard.kit)
-                    && slotATier != null && slotATier.equals(overallFromLeaderboard.tierCode);
-            if (!sameAsA) {
-                slotBKit  = overallFromLeaderboard.kit;
-                slotBTier = overallFromLeaderboard.tierCode;
-            }
-        }
-
         MutableText result = Text.empty();
-        MutableText slotA = buildSlotText(slotAKit, slotATier, peaks, showPeak, adaptiveSep,
+        MutableText slotA = buildSlotText(slotAKit, slotATier, peaks, showPeak, sepMode,
                 slotAPos == ConfigManager.SlotPosition.LEFT ? "left" : "right");
-        MutableText slotB = buildSlotText(slotBKit, slotBTier, peaks, showPeak, adaptiveSep,
-                slotBPos == ConfigManager.SlotPosition.LEFT ? "left" : "right");
 
         if (slotAPos == ConfigManager.SlotPosition.LEFT  && slotA != null) result.append(slotA);
-        if (slotBPos == ConfigManager.SlotPosition.LEFT  && slotB != null) result.append(slotB);
         result.append(original);
         if (slotAPos == ConfigManager.SlotPosition.RIGHT && slotA != null) result.append(slotA);
-        if (slotBPos == ConfigManager.SlotPosition.RIGHT && slotB != null) result.append(slotB);
-
-        if (showCustom && customText != null && !customText.isBlank())
-            result.append(Text.literal(" ")).append(Text.literal(customText));
 
         TierTaggerClient.nametagCache.put(cacheKey, result.copy());
         cir.setReturnValue(result);
     }
 
     private MutableText buildSlotText(String kit, String tier, Map<String, String> peaks,
-                                       boolean showPeak, boolean adaptiveSep, String separatorSide) {
+                                       boolean showPeak, ConfigManager.SeparatorMode sepMode, String separatorSide) {
         if (tier == null || tier.isBlank()) return null;
         String base   = tier.startsWith("R") ? tier.substring(1) : tier;
         int tierRgb   = ConfigManager.colorFor(base);
-        int sepRgb    = adaptiveSep ? tierRgb : ConfigManager.colorFor("SEPARATOR_STATIC");
         String sep    = " | ";
 
         MutableText t = Text.empty();
-        if ("right".equals(separatorSide))
+        if (sepMode != ConfigManager.SeparatorMode.OFF && "right".equals(separatorSide)) {
+            int sepRgb = sepMode == ConfigManager.SeparatorMode.ADAPTIVE ? tierRgb : ConfigManager.colorFor("SEPARATOR_STATIC");
             t.append(Text.literal(sep).setStyle(Style.EMPTY.withColor(TextColor.fromRgb(sepRgb))));
+        }
 
         if (kit != null) {
             String icon = iconForCanonicalKit(kit);
-            if (icon != null) t.append(Text.literal(icon + " "));
+            if (icon != null) {
+                net.minecraft.util.Identifier iconFont = net.minecraft.util.Identifier.of("minecraft", "tiertagger-icons-sm");
+                t.append(Text.literal(icon).setStyle(Style.EMPTY.withFont(new net.minecraft.text.StyleSpriteSource.Font(iconFont))));
+                t.append(Text.literal(" "));
+            }
         }
-        t.append(Text.literal(tier).setStyle(Style.EMPTY.withColor(TextColor.fromRgb(tierRgb))));
-
+        String displayTier = tier;
         if (showPeak && kit != null && peaks != null) {
             String peak = peaks.get(kit);
             if (peak != null && !peak.isBlank()) {
                 String peakBase = peak.startsWith("R") ? peak.substring(1) : peak;
                 if (tierScore(peakBase) < tierScore(base)) {
-                    int peakRgb = ConfigManager.colorFor("PEAK_INDICATOR");
-                    t.append(Text.literal(" ↑" + peak)
-                            .setStyle(Style.EMPTY.withColor(TextColor.fromRgb(peakRgb))));
+                    displayTier = peak;
                 }
             }
         }
+        String displayBase = displayTier.startsWith("R") ? displayTier.substring(1) : displayTier;
+        int displayRgb = ConfigManager.colorFor(displayBase);
+        t.append(Text.literal(displayTier).setStyle(Style.EMPTY.withColor(TextColor.fromRgb(displayRgb))));
 
-        if ("left".equals(separatorSide))
+        if (sepMode != ConfigManager.SeparatorMode.OFF && "left".equals(separatorSide)) {
+            int sepRgb = sepMode == ConfigManager.SeparatorMode.ADAPTIVE ? tierRgb : ConfigManager.colorFor("SEPARATOR_STATIC");
             t.append(Text.literal(sep).setStyle(Style.EMPTY.withColor(TextColor.fromRgb(sepRgb))));
+        }
 
         return t;
     }

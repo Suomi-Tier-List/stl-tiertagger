@@ -425,8 +425,54 @@ public final class RankService {
 
     public Map<String, String> getPeakKitTiersForName(String name) {
         if (name == null) return Map.of();
-        Map<String, String> m = nameToKitPeaks.get(name.toLowerCase(Locale.ROOT));
-        return m == null ? Map.of() : Map.copyOf(m);
+        String key = name.toLowerCase(Locale.ROOT);
+
+        Map<String, String> current     = nameToKits.getOrDefault(key, Map.of());
+        Map<String, String> leaderboard = nameToLeaderboardKits.getOrDefault(key, Map.of());
+        Map<String, String> session     = nameToKitPeaks.getOrDefault(key, Map.of());
+
+        Set<String> allKits = new HashSet<>();
+        allKits.addAll(current.keySet());
+        allKits.addAll(leaderboard.keySet());
+        allKits.addAll(session.keySet());
+
+        Map<String, String> peaks = new HashMap<>();
+        for (String kit : allKits) {
+            String cur = current.get(kit);
+            String curBase = cur != null && cur.startsWith("R") ? cur.substring(1) : cur;
+            int curScore = curBase != null ? tierScore(curBase) : Integer.MAX_VALUE;
+
+            String bestPeak = null;
+            int bestScore = Integer.MAX_VALUE;
+
+            // R-prefix on current tier = retired, the R-tier itself is the historical peak
+            if (cur != null && cur.startsWith("R")) {
+                bestPeak = cur;
+                bestScore = tierScore(curBase);
+            }
+
+            // Leaderboard tier is always treated as a peak candidate
+            String lb = leaderboard.get(kit);
+            if (lb != null) {
+                String lbBase = lb.startsWith("R") ? lb.substring(1) : lb;
+                int lbScore = tierScore(lbBase);
+                if (lbScore < bestScore) { bestPeak = lb; bestScore = lbScore; }
+            }
+
+            // Session-accumulated best across refreshes
+            String sess = session.get(kit);
+            if (sess != null) {
+                String sessBase = sess.startsWith("R") ? sess.substring(1) : sess;
+                int sessScore = tierScore(sessBase);
+                if (sessScore < bestScore) { bestPeak = sess; bestScore = sessScore; }
+            }
+
+            // Only surface the peak when it is strictly better than the current non-R tier
+            if (bestPeak != null && bestScore < curScore) {
+                peaks.put(kit, bestPeak);
+            }
+        }
+        return Map.copyOf(peaks);
     }
 
     private static String decodeTabName(String enc) {

@@ -16,11 +16,12 @@ import java.util.*;
 
 public final class ConfigManager {
     public enum SlotPosition { LEFT, RIGHT, OFF }
+    public enum SeparatorMode { ADAPTIVE, STATIC, OFF }
 
     private static final String FILE_NAME = "tiertagger.json";
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final String OLD_SHEET_ID = "1bQgr8SyJbMo9HznU2ng-idhES28ynZgSJ1fI6ZkTt1Q";
-    private static final int CURRENT_CONFIG_VERSION = 6;
+    private static final int CURRENT_CONFIG_VERSION = 7;
     private static ConfigData cached;
 
     private ConfigManager() {}
@@ -88,39 +89,38 @@ public final class ConfigManager {
         return v == null || v;
     }
     
-    public static synchronized void setShowCustomDecorations(boolean enabled) {
-        ConfigData d = get();
-        d.showCustomDecorations = enabled;
-        persist(d);
-    }
-
-    public static synchronized boolean isShowCustomDecorationsEnabled() {
-        Boolean v = get().showCustomDecorations;
-        return v == null || v;
-    }
-
     public static synchronized SlotPosition getSlotAPosition() {
         return parseSlotPosition(get().slotAPosition, SlotPosition.LEFT);
-    }
-
-    public static synchronized SlotPosition getSlotBPosition() {
-        return parseSlotPosition(get().slotBPosition, SlotPosition.OFF);
     }
 
     public static synchronized void setSlotAPosition(SlotPosition pos) {
         ConfigData d = get(); d.slotAPosition = pos.name(); persist(d);
     }
 
-    public static synchronized void setSlotBPosition(SlotPosition pos) {
-        ConfigData d = get(); d.slotBPosition = pos.name(); persist(d);
+    public static synchronized SeparatorMode getSeparatorMode() {
+        ConfigData d = get();
+        if (d.separatorMode != null) {
+            try { return SeparatorMode.valueOf(d.separatorMode.toUpperCase(Locale.ROOT)); }
+            catch (IllegalArgumentException ignored) {}
+        }
+        // Migrate from old boolean field
+        if (Boolean.TRUE.equals(d.separatorAdaptiveColor)) return SeparatorMode.ADAPTIVE;
+        return SeparatorMode.STATIC;
+    }
+
+    public static synchronized void setSeparatorMode(SeparatorMode mode) {
+        ConfigData d = get();
+        d.separatorMode = mode.name();
+        d.separatorAdaptiveColor = (mode == SeparatorMode.ADAPTIVE);
+        persist(d);
     }
 
     public static synchronized boolean isSeparatorAdaptive() {
-        return Boolean.TRUE.equals(get().separatorAdaptiveColor);
+        return getSeparatorMode() == SeparatorMode.ADAPTIVE;
     }
 
     public static synchronized void setSeparatorAdaptive(boolean adaptive) {
-        ConfigData d = get(); d.separatorAdaptiveColor = adaptive; persist(d);
+        setSeparatorMode(adaptive ? SeparatorMode.ADAPTIVE : SeparatorMode.STATIC);
     }
 
     public static synchronized boolean isShowPeakInNametag() {
@@ -218,10 +218,9 @@ public final class ConfigManager {
         if (!Objects.equals(before.configVersion, after.configVersion)) return true;
         if (!Objects.equals(before.disabled, after.disabled)) return true;
         if (!Objects.equals(before.autoUpdate, after.autoUpdate)) return true;
-        if (!Objects.equals(before.showCustomDecorations, after.showCustomDecorations)) return true;
         if (!Objects.equals(before.slotAPosition,          after.slotAPosition))          return true;
-        if (!Objects.equals(before.slotBPosition,          after.slotBPosition))          return true;
         if (!Objects.equals(before.separatorAdaptiveColor, after.separatorAdaptiveColor)) return true;
+        if (!Objects.equals(before.separatorMode,          after.separatorMode))          return true;
         if (!Objects.equals(before.showPeakInNametag,      after.showPeakInNametag))      return true;
         return false;
     }
@@ -255,10 +254,9 @@ public final class ConfigManager {
         d.configVersion = (in.configVersion == null || in.configVersion < CURRENT_CONFIG_VERSION) ? CURRENT_CONFIG_VERSION : in.configVersion;
         d.disabled = in.disabled == null ? def.disabled : in.disabled;
         d.autoUpdate = in.autoUpdate == null ? def.autoUpdate : in.autoUpdate;
-        d.showCustomDecorations = in.showCustomDecorations == null ? def.showCustomDecorations : in.showCustomDecorations;
         d.slotAPosition           = (in.slotAPosition == null)           ? def.slotAPosition           : in.slotAPosition;
-        d.slotBPosition           = (in.slotBPosition == null)           ? def.slotBPosition           : in.slotBPosition;
         d.separatorAdaptiveColor  = (in.separatorAdaptiveColor == null)  ? def.separatorAdaptiveColor  : in.separatorAdaptiveColor;
+        d.separatorMode           = (in.separatorMode == null)           ? def.separatorMode           : in.separatorMode;
         d.showPeakInNametag       = (in.showPeakInNametag == null)       ? def.showPeakInNametag       : in.showPeakInNametag;
         return d;
     }
@@ -297,10 +295,9 @@ public final class ConfigManager {
         d.configVersion = CURRENT_CONFIG_VERSION;
         d.disabled = false;
         d.autoUpdate = true;
-        d.showCustomDecorations = true;
         d.slotAPosition = "LEFT";
-        d.slotBPosition = "OFF";
         d.separatorAdaptiveColor = false;
+        d.separatorMode = "STATIC";
         d.showPeakInNametag = false;
         Map<String, String> colors = new LinkedHashMap<>();
         colors.put("HT1", "#990000"); // T1: 153-0-0 (dark red)
@@ -361,17 +358,15 @@ public final class ConfigManager {
         public Boolean disabled;
         @SerializedName("autoUpdate")
         public Boolean autoUpdate;
-        @SerializedName("showCustomDecorations")
-        public Boolean showCustomDecorations;
 
         @SerializedName("slotAPosition")
         public String slotAPosition;
 
-        @SerializedName("slotBPosition")
-        public String slotBPosition;
-
         @SerializedName("separatorAdaptiveColor")
         public Boolean separatorAdaptiveColor;
+
+        @SerializedName("separatorMode")
+        public String separatorMode;
 
         @SerializedName("showPeakInNametag")
         public Boolean showPeakInNametag;

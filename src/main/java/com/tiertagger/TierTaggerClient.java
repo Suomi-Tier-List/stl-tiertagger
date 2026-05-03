@@ -40,8 +40,6 @@ public class TierTaggerClient implements ClientModInitializer {
     }
 
     private KeyBinding openMenuKey;
-    private KeyBinding cycleSlotAKey;
-    private KeyBinding cycleSlotBKey;
     private Screen queuedScreen;
 
     @Override
@@ -66,19 +64,8 @@ public class TierTaggerClient implements ClientModInitializer {
         openMenuKey = KeyBindingHelper.registerKeyBinding(KeyBindingCompat.createKeyBinding(
                 "key.suomitiertagger.open_menu",
                 InputUtil.Type.KEYSYM,
-                GLFW.GLFW_KEY_K
-        ));
-
-        cycleSlotAKey = KeyBindingHelper.registerKeyBinding(KeyBindingCompat.createKeyBinding(
-                "key.tiertagger.cycle_slot_a",
-                InputUtil.Type.KEYSYM,
-                GLFW.GLFW_KEY_LEFT_BRACKET   // [ = 91
-        ));
-
-        cycleSlotBKey = KeyBindingHelper.registerKeyBinding(KeyBindingCompat.createKeyBinding(
-                "key.tiertagger.cycle_slot_b",
-                InputUtil.Type.KEYSYM,
-                GLFW.GLFW_KEY_RIGHT_BRACKET  // ] = 93
+                GLFW.GLFW_KEY_K,
+                "key.categories.suomitiertagger"
         ));
 
         ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) -> ScreenMouseEventsCompat.attach(screen));
@@ -117,10 +104,8 @@ public class TierTaggerClient implements ClientModInitializer {
                         .executes(ctx -> {
                             if (MC != null && MC.inGameHud != null) {
                                 ConfigManager.SlotPosition a = ConfigManager.getSlotAPosition();
-                                ConfigManager.SlotPosition b = ConfigManager.getSlotBPosition();
                                 MC.inGameHud.getChatHud().addMessage(net.minecraft.text.Text.literal(
                                         "TierTagger | Slot A: " + a.name() +
-                                        " | Slot B: " + b.name() +
                                         " | Erotin: " + (ConfigManager.isSeparatorAdaptive() ? "adaptiivinen" : "staattinen") +
                                         " | Huippu: " + (ConfigManager.isShowPeakInNametag() ? "päällä" : "pois")
                                 ));
@@ -179,23 +164,6 @@ public class TierTaggerClient implements ClientModInitializer {
                 }
             }
 
-            if (cycleSlotAKey != null && cycleSlotAKey.wasPressed()) {
-                ConfigManager.SlotPosition next = cyclePosition(ConfigManager.getSlotAPosition());
-                ConfigManager.setSlotAPosition(next);
-                clearNametagCache();
-                if (MC != null && MC.inGameHud != null)
-                    MC.inGameHud.getChatHud().addMessage(
-                            net.minecraft.text.Text.literal("TierTagger: Slot A → " + next.name()));
-            }
-
-            if (cycleSlotBKey != null && cycleSlotBKey.wasPressed()) {
-                ConfigManager.SlotPosition next = cyclePosition(ConfigManager.getSlotBPosition());
-                ConfigManager.setSlotBPosition(next);
-                clearNametagCache();
-                if (MC != null && MC.inGameHud != null)
-                    MC.inGameHud.getChatHud().addMessage(
-                            net.minecraft.text.Text.literal("TierTagger: Slot B → " + next.name()));
-            }
 
             if (queuedScreen != null) {
                 client.setScreen(queuedScreen);
@@ -232,13 +200,6 @@ public class TierTaggerClient implements ClientModInitializer {
         queuedScreen = new SttPlayerLookupScreen(result);
     }
 
-    private static ConfigManager.SlotPosition cyclePosition(ConfigManager.SlotPosition current) {
-        return switch (current) {
-            case LEFT  -> ConfigManager.SlotPosition.RIGHT;
-            case RIGHT -> ConfigManager.SlotPosition.OFF;
-            case OFF   -> ConfigManager.SlotPosition.LEFT;
-        };
-    }
 
     private static @Nullable String resolveSttPlayerName(String playerName) {
         if (playerName == null) {

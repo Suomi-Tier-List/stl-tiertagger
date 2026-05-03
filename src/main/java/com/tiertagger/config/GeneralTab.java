@@ -20,15 +20,13 @@ public class GeneralTab {
     private net.minecraft.client.gui.widget.ButtonWidget separatorButton;
     private net.minecraft.client.gui.widget.ButtonWidget peakButton;
     private net.minecraft.client.gui.widget.ButtonWidget slotAButton;
-    private net.minecraft.client.gui.widget.ButtonWidget slotBButton;
 
     private double tempDrawDistance;
     private boolean tempShowSelf;
     private boolean tempEnabled;
-    private boolean tempSeparatorAdaptive;
+    private ConfigManager.SeparatorMode tempSeparatorMode;
     private boolean tempShowPeak;
     private ConfigManager.SlotPosition tempSlotA;
-    private ConfigManager.SlotPosition tempSlotB;
 
     public GeneralTab(AdvancedConfigScreen parent) {
         this.parent = parent;
@@ -40,10 +38,9 @@ public class GeneralTab {
         tempDrawDistance = cfg.drawDistanceBlocks;
         tempShowSelf = cfg.showSelf == null || cfg.showSelf;
         tempEnabled = !ConfigManager.isDisabled();
-        tempSeparatorAdaptive = ConfigManager.isSeparatorAdaptive();
+        tempSeparatorMode = ConfigManager.getSeparatorMode();
         tempShowPeak          = ConfigManager.isShowPeakInNametag();
         tempSlotA             = ConfigManager.getSlotAPosition();
-        tempSlotB             = ConfigManager.getSlotBPosition();
     }
 
     public void init() {
@@ -89,12 +86,10 @@ public class GeneralTab {
                 layout.primaryX, layout.primaryWidth, layout.primaryY, PRIMARY_ROW_OFFSET + ROW_SPACING * 3, controlWidth);
         AdvancedConfigScreen.SettingRowLayout slotARow = parent.layoutSettingRow(
                 layout.primaryX, layout.primaryWidth, layout.primaryY, PRIMARY_ROW_OFFSET + ROW_SPACING * 4, controlWidth);
-        AdvancedConfigScreen.SettingRowLayout slotBRow = parent.layoutSettingRow(
-                layout.primaryX, layout.primaryWidth, layout.primaryY, PRIMARY_ROW_OFFSET + ROW_SPACING * 5, controlWidth);
 
-        separatorButton = ButtonWidget.builder(stateLabel(tempSeparatorAdaptive, "Adaptiivinen", "Staattinen"), button -> {
-            tempSeparatorAdaptive = !tempSeparatorAdaptive;
-            button.setMessage(stateLabel(tempSeparatorAdaptive, "Adaptiivinen", "Staattinen"));
+        separatorButton = ButtonWidget.builder(Text.literal(separatorModeLabel(tempSeparatorMode)), button -> {
+            tempSeparatorMode = cycleSeparatorMode(tempSeparatorMode);
+            button.setMessage(Text.literal(separatorModeLabel(tempSeparatorMode)));
             com.tiertagger.TierTaggerClient.clearNametagCache();
         }).dimensions(separatorRow.controlX(), separatorRow.controlY(), separatorRow.controlWidth(), separatorRow.controlHeight()).build();
         parent.addChild(separatorButton);
@@ -112,13 +107,6 @@ public class GeneralTab {
             com.tiertagger.TierTaggerClient.clearNametagCache();
         }).dimensions(slotARow.controlX(), slotARow.controlY(), slotARow.controlWidth(), slotARow.controlHeight()).build();
         parent.addChild(slotAButton);
-
-        slotBButton = ButtonWidget.builder(Text.literal(tempSlotB.name()), button -> {
-            tempSlotB = cyclePosition(tempSlotB);
-            button.setMessage(Text.literal(tempSlotB.name()));
-            com.tiertagger.TierTaggerClient.clearNametagCache();
-        }).dimensions(slotBRow.controlX(), slotBRow.controlY(), slotBRow.controlWidth(), slotBRow.controlHeight()).build();
-        parent.addChild(slotBButton);
 
         AdvancedConfigScreen.SettingRowLayout selfRow = parent.layoutAdaptiveSettingRow(
                 layout.secondaryX, layout.secondaryWidth, layout.secondaryY, SECONDARY_ROW_OFFSET, controlWidth
@@ -159,8 +147,6 @@ public class GeneralTab {
                 layout.primaryX, layout.primaryWidth, layout.primaryY, PRIMARY_ROW_OFFSET + ROW_SPACING * 3, parent.getControlWidth());
         AdvancedConfigScreen.SettingRowLayout slotARow = parent.layoutSettingRow(
                 layout.primaryX, layout.primaryWidth, layout.primaryY, PRIMARY_ROW_OFFSET + ROW_SPACING * 4, parent.getControlWidth());
-        AdvancedConfigScreen.SettingRowLayout slotBRow = parent.layoutSettingRow(
-                layout.primaryX, layout.primaryWidth, layout.primaryY, PRIMARY_ROW_OFFSET + ROW_SPACING * 5, parent.getControlWidth());
 
         context.drawTextWithShadow(parent.getTextRenderer(), "Erotin väri", separatorRow.labelX(), separatorRow.labelY(), parent.getPrimaryTextColor());
         parent.drawMutedText(context, "Adaptiivinen = tierväri, Staattinen = harmaa.", separatorRow.labelX(), separatorRow.helpY());
@@ -168,8 +154,6 @@ public class GeneralTab {
         parent.drawMutedText(context, "Lisää paras koskaan nähty tieri nimikylttiin.", peakRow.labelX(), peakRow.helpY());
         context.drawTextWithShadow(parent.getTextRenderer(), "Slot A sijainti", slotARow.labelX(), slotARow.labelY(), parent.getPrimaryTextColor());
         parent.drawMutedText(context, "Valitun kitin tieri: LEFT / RIGHT / OFF.", slotARow.labelX(), slotARow.helpY());
-        context.drawTextWithShadow(parent.getTextRenderer(), "Slot B sijainti", slotBRow.labelX(), slotBRow.labelY(), parent.getPrimaryTextColor());
-        parent.drawMutedText(context, "Paras kokonaistieri: LEFT / RIGHT / OFF.", slotBRow.labelX(), slotBRow.helpY());
 
         parent.drawCard(context, layout.secondaryX, secondaryY, layout.secondaryWidth, layout.secondaryHeight, false);
         context.drawTextWithShadow(parent.getTextRenderer(), "Näytä oma nimikyltti", selfRow.labelX(), selfRow.labelY(), parent.getPrimaryTextColor());
@@ -181,10 +165,9 @@ public class GeneralTab {
         cfg.drawDistanceBlocks = tempDrawDistance;
         cfg.showSelf = tempShowSelf;
         ConfigManager.setDisabled(!tempEnabled);
-        ConfigManager.setSeparatorAdaptive(tempSeparatorAdaptive);
+        ConfigManager.setSeparatorMode(tempSeparatorMode);
         ConfigManager.setShowPeakInNametag(tempShowPeak);
         ConfigManager.setSlotAPosition(tempSlotA);
-        ConfigManager.setSlotBPosition(tempSlotB);
         com.tiertagger.TierTaggerClient.clearNametagCache();
     }
 
@@ -245,6 +228,22 @@ public class GeneralTab {
             case LEFT  -> ConfigManager.SlotPosition.RIGHT;
             case RIGHT -> ConfigManager.SlotPosition.OFF;
             case OFF   -> ConfigManager.SlotPosition.LEFT;
+        };
+    }
+
+    private ConfigManager.SeparatorMode cycleSeparatorMode(ConfigManager.SeparatorMode current) {
+        return switch (current) {
+            case ADAPTIVE -> ConfigManager.SeparatorMode.STATIC;
+            case STATIC   -> ConfigManager.SeparatorMode.OFF;
+            case OFF      -> ConfigManager.SeparatorMode.ADAPTIVE;
+        };
+    }
+
+    private String separatorModeLabel(ConfigManager.SeparatorMode mode) {
+        return switch (mode) {
+            case ADAPTIVE -> "Adaptiivinen";
+            case STATIC   -> "Staattinen";
+            case OFF      -> "Pois";
         };
     }
 
