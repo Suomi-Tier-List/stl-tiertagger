@@ -2,7 +2,7 @@
   "providers": [
     {
       "type": "bitmap",
-      "file": "suomitiertagger:mctiers/axe.png",
+      "file": "suomitiertagger:stt/axe.png",
       "ascent": 8,
       "height": 16,
       "chars": [
@@ -11,7 +11,7 @@
     },
     {
       "type": "bitmap",
-      "file": "suomitiertagger:mctiers/mace.png",
+      "file": "suomitiertagger:stt/mace.png",
       "ascent": 8,
       "height": 16,
       "chars": [
@@ -20,7 +20,7 @@
     },
     {
       "type": "bitmap",
-      "file": "suomitiertagger:mctiers/nethop.png",
+      "file": "suomitiertagger:stt/nethop.png",
       "ascent": 8,
       "height": 16,
       "chars": [
@@ -29,7 +29,7 @@
     },
     {
       "type": "bitmap",
-      "file": "suomitiertagger:mctiers/pot.png",
+      "file": "suomitiertagger:stt/pot.png",
       "ascent": 8,
       "height": 16,
       "chars": [
@@ -38,7 +38,7 @@
     },
     {
       "type": "bitmap",
-      "file": "suomitiertagger:mctiers/smp.png",
+      "file": "suomitiertagger:stt/smp.png",
       "ascent": 8,
       "height": 16,
       "chars": [
@@ -47,7 +47,7 @@
     },
     {
       "type": "bitmap",
-      "file": "suomitiertagger:mctiers/sword.png",
+      "file": "suomitiertagger:stt/sword.png",
       "ascent": 8,
       "height": 16,
       "chars": [
@@ -56,7 +56,7 @@
     },
     {
       "type": "bitmap",
-      "file": "suomitiertagger:mctiers/uhc.png",
+      "file": "suomitiertagger:stt/uhc.png",
       "ascent": 8,
       "height": 16,
       "chars": [
@@ -65,7 +65,7 @@
     },
     {
       "type": "bitmap",
-      "file": "suomitiertagger:mctiers/vanilla.png",
+      "file": "suomitiertagger:stt/vanilla.png",
       "ascent": 8,
       "height": 16,
       "chars": [

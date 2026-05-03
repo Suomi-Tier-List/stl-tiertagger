@@ -8,7 +8,7 @@ import com.tiertagger.screen.SttPlayerLookupScreen;
 import com.tiertagger.update.UpdateAvailableScreen;
 import com.tiertagger.update.UpdateChecker;
 import com.tiertagger.util.GameProfileCompat;
-import com.tiertagger.util.KeyBindingCompat;
+import net.minecraft.util.Identifier;
 import com.tiertagger.util.ScreenMouseEventsCompat;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
@@ -61,11 +61,11 @@ public class TierTaggerClient implements ClientModInitializer {
             t.printStackTrace();
         }
 
-        openMenuKey = KeyBindingHelper.registerKeyBinding(KeyBindingCompat.createKeyBinding(
+        openMenuKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
                 "key.suomitiertagger.open_menu",
                 InputUtil.Type.KEYSYM,
                 GLFW.GLFW_KEY_K,
-                "key.categories.suomitiertagger"
+                new KeyBinding.Category(Identifier.of("suomitiertagger", "suomitiertagger"))
         ));
 
         ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) -> ScreenMouseEventsCompat.attach(screen));
