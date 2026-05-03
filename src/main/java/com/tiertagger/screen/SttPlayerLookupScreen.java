@@ -9,6 +9,7 @@ import org.jetbrains.annotations.Nullable;
 
 import com.tiertagger.config.ConfigManager;
 import com.tiertagger.net.RankService;
+import com.tiertagger.util.TierUtils;
 import com.tiertagger.ui.OverlayTheme;
 import com.tiertagger.util.GameProfileCompat;
 
@@ -36,7 +37,7 @@ public class SttPlayerLookupScreen extends Screen {
 
     public SttPlayerLookupScreen(ResultData data) {
         super(Text.literal("Suomi Tier Tagger - STT Haku"));
-        this.data = data;
+        this.data = java.util.Objects.requireNonNull(data, "data");
     }
 
     @Override
@@ -90,7 +91,7 @@ public class SttPlayerLookupScreen extends Screen {
         String resolvedPlayerName = playerEntry != null
                 ? firstNonBlank(GameProfileCompat.getName(playerEntry.getProfile()), playerName)
                 : playerName;
-        String displayName = firstNonBlank(resolvedPlayerName, playerName);
+        String displayName = firstNonBlank(resolvedPlayerName, playerName, "");
 
         boolean notFound = overallTier == null && orderedEntries.stream().noneMatch(KitTierEntry::hasTier);
         return new ResultData(
@@ -185,7 +186,7 @@ public class SttPlayerLookupScreen extends Screen {
             if (peak != null && !peak.isBlank()) {
                 String basePeak    = stripRetiredPrefix(peak);
                 String baseCurrent = stripRetiredPrefix(entry.tierCode());
-                if (tierScore(basePeak) < tierScore(baseCurrent)) {
+                if (TierUtils.tierScore(basePeak) < TierUtils.tierScore(baseCurrent)) {
                     int peakColor  = toArgb(ConfigManager.colorFor("PEAK_INDICATOR"));
                     String peakLabel = " ↑" + peak;
                     int peakX = textX + this.textRenderer.getWidth(tierText) + 2;
@@ -230,30 +231,13 @@ public class SttPlayerLookupScreen extends Screen {
         int bestScore = Integer.MAX_VALUE;
         for (KitTierEntry entry : entries) {
             if (!entry.hasTier()) continue;
-            int score = tierScore(stripRetiredPrefix(entry.tierCode()));
+            int score = TierUtils.tierScore(stripRetiredPrefix(entry.tierCode()));
             if (score < bestScore) {
                 best = entry;
                 bestScore = score;
             }
         }
         return best;
-    }
-
-    private static int tierScore(String tierCode) {
-        if (tierCode == null) return Integer.MAX_VALUE;
-        return switch (tierCode.toUpperCase(Locale.ROOT)) {
-            case "HT1" -> 1;
-            case "LT1" -> 2;
-            case "HT2" -> 3;
-            case "LT2" -> 4;
-            case "HT3" -> 5;
-            case "LT3" -> 6;
-            case "HT4" -> 7;
-            case "LT4" -> 8;
-            case "HT5" -> 9;
-            case "LT5" -> 10;
-            default -> Integer.MAX_VALUE;
-        };
     }
 
     private static String[] canonicalKitOrder() {

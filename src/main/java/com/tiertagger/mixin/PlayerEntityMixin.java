@@ -3,6 +3,7 @@ package com.tiertagger.mixin;
 import com.tiertagger.TierTaggerClient;
 import com.tiertagger.config.ConfigManager;
 import com.tiertagger.net.RankService;
+import com.tiertagger.util.TierUtils;
 import com.tiertagger.util.GameProfileCompat;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.entity.player.PlayerEntity;
@@ -31,8 +32,6 @@ public abstract class PlayerEntityMixin {
         if (client != null && client.player != null) {
             PlayerEntity self = (PlayerEntity) (Object) this;
             if (self.getUuid().equals(client.player.getUuid()) && cfg.showSelf != null && !cfg.showSelf) return;
-            double d = cfg.drawDistanceBlocks;
-            if (self.squaredDistanceTo(client.player) > d * d) return;
         }
 
         PlayerEntity self = (PlayerEntity) (Object) this;
@@ -82,7 +81,7 @@ public abstract class PlayerEntityMixin {
         result.append(original);
         if (slotAPos == ConfigManager.SlotPosition.RIGHT && slotA != null) result.append(slotA);
 
-        TierTaggerClient.nametagCache.put(cacheKey, result.copy());
+        TierTaggerClient.putNametagCache(cacheKey, result.copy());
         cir.setReturnValue(result);
     }
 
@@ -112,7 +111,7 @@ public abstract class PlayerEntityMixin {
             String peak = peaks.get(kit);
             if (peak != null && !peak.isBlank()) {
                 String peakBase = peak.startsWith("R") ? peak.substring(1) : peak;
-                if (tierScore(peakBase) < tierScore(base)) {
+                if (TierUtils.tierScore(peakBase) < TierUtils.tierScore(base)) {
                     displayTier = peak;
                 }
             }
@@ -164,27 +163,10 @@ public abstract class PlayerEntityMixin {
         String bestKit = null; String bestTier = null; int bestScore = Integer.MAX_VALUE;
         for (var e : kits.entrySet()) {
             String b = e.getValue().startsWith("R") ? e.getValue().substring(1) : e.getValue();
-            int s = tierScore(b);
+            int s = TierUtils.tierScore(b);
             if (s < bestScore) { bestScore = s; bestKit = e.getKey(); bestTier = e.getValue(); }
         }
         return bestKit != null ? new String[]{bestKit, bestTier} : null;
     }
 
-    private static int tierScore(String tier) {
-        if (tier == null) return Integer.MAX_VALUE;
-        String t = tier.toUpperCase(java.util.Locale.ROOT);
-        return switch (t) {
-            case "HT1" -> 1;
-            case "LT1" -> 2;
-            case "HT2" -> 3;
-            case "LT2" -> 4;
-            case "HT3" -> 5;
-            case "LT3" -> 6;
-            case "HT4" -> 7;
-            case "LT4" -> 8;
-            case "HT5" -> 9;
-            case "LT5" -> 10;
-            default -> Integer.MAX_VALUE;
-        };
-    }
 }

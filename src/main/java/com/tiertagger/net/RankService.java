@@ -2,6 +2,7 @@ package com.tiertagger.net;
 
 import com.google.gson.*;
 import com.tiertagger.config.ConfigManager;
+import com.tiertagger.util.TierUtils;
 
 import java.io.IOException;
 import java.net.URI;
@@ -214,7 +215,7 @@ public final class RankService {
         JsonArray arr = root.getAsJsonArray();
         
         String decodedKitName = decodeTabName(kitNameEncoded);
-        String kitCanonical = canonicalKit(decodedKitName);
+        String kitCanonical = TierUtils.canonicalKit(decodedKitName);
 
         for (JsonElement el : arr) {
             if (!el.isJsonObject()) continue;
@@ -353,7 +354,7 @@ public final class RankService {
 
     private void putBest(Map<String, Best> aggregate, String playerName, String tierCode, String kitNameEncoded) {
         if (playerName == null || playerName.isBlank() || tierCode == null) return;
-        int score = tierScore(tierCode);
+        int score = TierUtils.tierScore(tierCode);
         if (score == Integer.MAX_VALUE) return;
         String key = playerName.toLowerCase(Locale.ROOT);
         Best existing = aggregate.get(key);
@@ -371,7 +372,7 @@ public final class RankService {
                 .merge(canonicalKit, tierCode, (existing, incoming) -> {
                     String existingBase = existing.startsWith("R") ? existing.substring(1) : existing;
                     String incomingBase = incoming.startsWith("R") ? incoming.substring(1) : incoming;
-                    return tierScore(existingBase) <= tierScore(incomingBase) ? existing : incoming;
+                    return TierUtils.tierScore(existingBase) <= TierUtils.tierScore(incomingBase) ? existing : incoming;
                 });
     }
 
@@ -387,23 +388,6 @@ public final class RankService {
             return m.group(1).toUpperCase(Locale.ROOT) + m.group(2);
         }
         return null;
-    }
-
-    private int tierScore(String tier) {
-        if (tier == null) return Integer.MAX_VALUE;
-        return switch (tier.toUpperCase(Locale.ROOT)) {
-            case "HT1" -> 1;
-            case "LT1" -> 2;
-            case "HT2" -> 3;
-            case "LT2" -> 4;
-            case "HT3" -> 5;
-            case "LT3" -> 6;
-            case "HT4" -> 7;
-            case "LT4" -> 8;
-            case "HT5" -> 9;
-            case "LT5" -> 10;
-            default -> Integer.MAX_VALUE;
-        };
     }
 
     public String getOverallTierForName(String name) {
@@ -440,7 +424,7 @@ public final class RankService {
         for (String kit : allKits) {
             String cur = current.get(kit);
             String curBase = cur != null && cur.startsWith("R") ? cur.substring(1) : cur;
-            int curScore = curBase != null ? tierScore(curBase) : Integer.MAX_VALUE;
+            int curScore = curBase != null ? TierUtils.tierScore(curBase) : Integer.MAX_VALUE;
 
             String bestPeak = null;
             int bestScore = Integer.MAX_VALUE;
@@ -448,14 +432,14 @@ public final class RankService {
             // R-prefix on current tier = retired, the R-tier itself is the historical peak
             if (cur != null && cur.startsWith("R")) {
                 bestPeak = cur;
-                bestScore = tierScore(curBase);
+                bestScore = TierUtils.tierScore(curBase);
             }
 
             // Leaderboard tier is always treated as a peak candidate
             String lb = leaderboard.get(kit);
             if (lb != null) {
                 String lbBase = lb.startsWith("R") ? lb.substring(1) : lb;
-                int lbScore = tierScore(lbBase);
+                int lbScore = TierUtils.tierScore(lbBase);
                 if (lbScore < bestScore) { bestPeak = lb; bestScore = lbScore; }
             }
 
@@ -463,7 +447,7 @@ public final class RankService {
             String sess = session.get(kit);
             if (sess != null) {
                 String sessBase = sess.startsWith("R") ? sess.substring(1) : sess;
-                int sessScore = tierScore(sessBase);
+                int sessScore = TierUtils.tierScore(sessBase);
                 if (sessScore < bestScore) { bestPeak = sess; bestScore = sessScore; }
             }
 
@@ -525,7 +509,7 @@ public final class RankService {
                 String up = v.trim().toUpperCase(Locale.ROOT);
                 if (!up.matches("R?[HL]T[1-5]")) continue;
                 String base = up.startsWith("R") ? up.substring(1) : up; // drop R
-                int sc = tierScore(base);
+                int sc = TierUtils.tierScore(base);
                 String kit = leaderboardIndexToKit(i);
                 
                 
@@ -588,31 +572,6 @@ public final class RankService {
             case "Mace" -> 8;
             default -> 999;
         };
-    }
-
-    private static String canonicalKit(String displayTabName) {
-        if (displayTabName == null) return null;
-        String s = displayTabName;
-        // Strip leading emoji and extra spaces
-        int i = 0;
-        while (i < s.length() && !Character.isLetterOrDigit(s.charAt(i))) i++;
-        s = s.substring(i).trim();
-        
-        // Handle common variations and ensure consistent naming
-        String lower = s.toLowerCase(Locale.ROOT);
-        // In-game rename only: treat the Beast sheet/tab as the Sword kit
-        if (lower.contains("beast") || lower.contains("sword")) return "Sword";
-        if (lower.contains("axe")) return "Axe";
-        if (lower.contains("neth")) return "NethPot";
-        if (lower.contains("dia") && lower.contains("pot")) return "DiaPot";
-        if (lower.contains("uhc")) return "UHC";
-        if (lower.contains("crystal")) return "Crystal";
-        if (lower.contains("smp")) return "SMP";
-        if (lower.contains("mace")) return "Mace";
-        
-        
-        // Return original cleaned string if no match
-        return s;
     }
 
     private static final class Best {

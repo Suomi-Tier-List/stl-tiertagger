@@ -1,5 +1,6 @@
 package com.tiertagger.config;
 
+import com.tiertagger.util.TierUtils;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.text.Text;
@@ -21,7 +22,7 @@ public class KitTab {
     public void reloadFromConfig() {
         rebuildOptions();
         var cfg = ConfigManager.get();
-        String current = cfg.selectedKit != null ? canonicalKitName(cfg.selectedKit) : "All";
+        String current = cfg.selectedKit != null ? TierUtils.canonicalKit(cfg.selectedKit) : "All";
         int index = options.indexOf(current);
         selectedIndex = index >= 0 ? index : 0;
     }
@@ -103,7 +104,7 @@ public class KitTab {
 
         var cfg = ConfigManager.get();
         for (String tab : cfg.kitTabs) {
-            String name = canonicalKitName(tab);
+            String name = TierUtils.canonicalKit(tab);
             if (name != null && !options.contains(name)) {
                 options.add(name);
             }
@@ -130,22 +131,6 @@ public class KitTab {
 
     private String displayOption(String value) {
         return "All".equalsIgnoreCase(value) ? "Kaikki" : value;
-    }
-
-    private static String canonicalKitName(String value) {
-        if (value == null) {
-            return null;
-        }
-        String text = value;
-        int i = 0;
-        while (i < text.length() && !Character.isLetterOrDigit(text.charAt(i))) {
-            i++;
-        }
-        text = text.substring(i).trim();
-        if (text.equalsIgnoreCase("Beast")) {
-            return "Sword";
-        }
-        return text;
     }
 
     private record Layout(int columns, int buttonWidth, int gridX, int gridY, int cardHeight) {
