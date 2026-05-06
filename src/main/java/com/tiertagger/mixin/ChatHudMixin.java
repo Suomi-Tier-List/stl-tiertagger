@@ -22,7 +22,7 @@ import java.util.regex.Pattern;
 @Mixin(ChatHud.class)
 public abstract class ChatHudMixin {
 
-    private static final Pattern NAME_PATTERN = Pattern.compile("^<([A-Za-z0-9_]{1,16})>");
+    private static final Pattern NAME_PATTERN = Pattern.compile("<([A-Za-z0-9_]{1,16})>");
 
     @ModifyVariable(method = "addMessage(Lnet/minecraft/text/Text;Lnet/minecraft/network/message/MessageSignatureData;Lnet/minecraft/client/gui/hud/MessageIndicator;)V",
             at = @At("HEAD"), argsOnly = true)

@@ -539,21 +539,20 @@ public final class RankService {
         // Columns are typically: 0:A,1:B(name), 2+:C.. mapped as below
         // Note: Made more flexible to handle different column orders
         return switch (index) {
-            case 2 -> "Sword";  // Sometimes starts at column 2
-            case 3 -> "Sword";
-            case 4 -> "Axe";
-            case 5 -> "NethPot";
-            case 6 -> "UHC";
-            case 7 -> "DiaPot";
-            case 8 -> "Crystal";
-            case 9 -> "SMP";
-            case 10 -> "Mace";
-            case 11 -> "Mace";  // Alternative position for Mace
-            case 12 -> "Mace";  // Even more alternative position for Mace
+            case 2 -> TierUtils.KIT_SWORD;  // Sometimes starts at column 2
+            case 3 -> TierUtils.KIT_SWORD;
+            case 4 -> TierUtils.KIT_AXE;
+            case 5 -> TierUtils.KIT_NETHPOT;
+            case 6 -> TierUtils.KIT_UHC;
+            case 7 -> TierUtils.KIT_DIAPOT;
+            case 8 -> TierUtils.KIT_CRYSTAL;
+            case 9 -> TierUtils.KIT_SMP;
+            case 10 -> TierUtils.KIT_MACE;
+            case 11 -> TierUtils.KIT_MACE;  // Alternative position for Mace
+            case 12 -> TierUtils.KIT_MACE;  // Even more alternative position for Mace
             default -> {
-                // Try to map other positions to Mace as fallback for newer columns
                 if (index >= 10) {
-                    yield "Mace";
+                    yield TierUtils.KIT_MACE;
                 }
                 yield null;
             }
@@ -563,14 +562,14 @@ public final class RankService {
     private static int kitPriority(String kit) {
         if (kit == null) return Integer.MAX_VALUE;
         return switch (kit) {
-            case "Sword" -> 1;
-            case "Axe" -> 2;
-            case "NethPot" -> 3;
-            case "UHC" -> 4;
-            case "DiaPot" -> 5;
-            case "Crystal" -> 6;
-            case "SMP" -> 7;
-            case "Mace" -> 8;
+            case TierUtils.KIT_SWORD   -> 1;
+            case TierUtils.KIT_AXE     -> 2;
+            case TierUtils.KIT_NETHPOT -> 3;
+            case TierUtils.KIT_UHC     -> 4;
+            case TierUtils.KIT_DIAPOT  -> 5;
+            case TierUtils.KIT_CRYSTAL -> 6;
+            case TierUtils.KIT_SMP     -> 7;
+            case TierUtils.KIT_MACE    -> 8;
             default -> 999;
         };
     }

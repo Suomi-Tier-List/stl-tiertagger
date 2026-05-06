@@ -5,7 +5,7 @@ import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.text.Text;
 
 public class GeneralTab {
-    private static final int PRIMARY_CARD_HEIGHT = 206;
+    private static final int PRIMARY_CARD_HEIGHT = 244;
     private static final int SECONDARY_CARD_HEIGHT = 60;
     private static final int PRIMARY_ROW_OFFSET = 50;
     private static final int SECONDARY_ROW_OFFSET = 24;
@@ -18,12 +18,14 @@ public class GeneralTab {
     private net.minecraft.client.gui.widget.ButtonWidget separatorButton;
     private net.minecraft.client.gui.widget.ButtonWidget peakButton;
     private net.minecraft.client.gui.widget.ButtonWidget slotAButton;
+    private net.minecraft.client.gui.widget.ButtonWidget showTabTiersButton;
 
     private boolean tempShowSelf;
     private boolean tempEnabled;
     private ConfigManager.SeparatorMode tempSeparatorMode;
     private boolean tempShowPeak;
     private ConfigManager.SlotPosition tempSlotA;
+    private boolean tempShowTabTiers;
 
     public GeneralTab(AdvancedConfigScreen parent) {
         this.parent = parent;
@@ -37,6 +39,7 @@ public class GeneralTab {
         tempSeparatorMode = ConfigManager.getSeparatorMode();
         tempShowPeak          = ConfigManager.isShowPeakInNametag();
         tempSlotA             = ConfigManager.getSlotAPosition();
+        tempShowTabTiers      = ConfigManager.isShowTabTiers();
     }
 
     public void init() {
@@ -80,6 +83,15 @@ public class GeneralTab {
         }).dimensions(slotARow.controlX(), slotARow.controlY(), slotARow.controlWidth(), slotARow.controlHeight()).build();
         parent.addChild(slotAButton);
 
+        AdvancedConfigScreen.SettingRowLayout showTabTiersRow = parent.layoutSettingRow(
+                layout.primaryX, layout.primaryWidth, layout.primaryY, PRIMARY_ROW_OFFSET + ROW_SPACING * 4, controlWidth);
+        showTabTiersButton = ButtonWidget.builder(stateLabel(tempShowTabTiers, "Päällä", "Pois"), button -> {
+            tempShowTabTiers = !tempShowTabTiers;
+            button.setMessage(stateLabel(tempShowTabTiers, "Päällä", "Pois"));
+            com.tiertagger.TierTaggerClient.clearNametagCache();
+        }).dimensions(showTabTiersRow.controlX(), showTabTiersRow.controlY(), showTabTiersRow.controlWidth(), showTabTiersRow.controlHeight()).build();
+        parent.addChild(showTabTiersButton);
+
         AdvancedConfigScreen.SettingRowLayout selfRow = parent.layoutAdaptiveSettingRow(
                 layout.secondaryX, layout.secondaryWidth, layout.secondaryY, SECONDARY_ROW_OFFSET, controlWidth
         );
@@ -122,6 +134,11 @@ public class GeneralTab {
         context.drawTextWithShadow(parent.getTextRenderer(), "Sijainti", slotARow.labelX(), slotARow.labelY(), parent.getPrimaryTextColor());
         parent.drawMutedText(context, "Tierin sijainti: Vasen tai Oikea.", slotARow.labelX(), slotARow.helpY());
 
+        AdvancedConfigScreen.SettingRowLayout showTabTiersRow = parent.layoutSettingRow(
+                layout.primaryX, layout.primaryWidth, layout.primaryY, PRIMARY_ROW_OFFSET + ROW_SPACING * 4, parent.getControlWidth());
+        context.drawTextWithShadow(parent.getTextRenderer(), "Tabin tierit", showTabTiersRow.labelX(), showTabTiersRow.labelY(), parent.getPrimaryTextColor());
+        parent.drawMutedText(context, "Näyttää tierit tab-listassa.", showTabTiersRow.labelX(), showTabTiersRow.helpY());
+
         parent.drawCard(context, layout.secondaryX, secondaryY, layout.secondaryWidth, layout.secondaryHeight, false);
         context.drawTextWithShadow(parent.getTextRenderer(), "Näytä oma nimikyltti", selfRow.labelX(), selfRow.labelY(), parent.getPrimaryTextColor());
         parent.drawMutedText(context, "Vaikuttaa vain omaan näkymääsi.", selfRow.labelX(), selfRow.helpY());
@@ -134,6 +151,7 @@ public class GeneralTab {
         ConfigManager.setSeparatorMode(tempSeparatorMode);
         ConfigManager.setShowPeakInNametag(tempShowPeak);
         ConfigManager.setSlotAPosition(tempSlotA);
+        ConfigManager.setShowTabTiers(tempShowTabTiers);
         com.tiertagger.TierTaggerClient.clearNametagCache();
     }
 

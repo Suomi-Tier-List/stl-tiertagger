@@ -23,6 +23,7 @@ public abstract class PlayerListEntryMixin {
     @Inject(method = "getDisplayName", at = @At("RETURN"), cancellable = true)
     private void tiertagger$appendTierToTabList(CallbackInfoReturnable<Text> cir) {
         if (ConfigManager.isDisabled()) return;
+        if (!ConfigManager.isShowTabTiers()) return;
         Text original = cir.getReturnValue();
 
         PlayerListEntry self = (PlayerListEntry) (Object) this;

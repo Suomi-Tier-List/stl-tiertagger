@@ -5,6 +5,15 @@ import java.util.Locale;
 public final class TierUtils {
     private TierUtils() {}
 
+    public static final String KIT_SWORD   = "Sword";
+    public static final String KIT_AXE     = "Axe";
+    public static final String KIT_NETHPOT = "NethPot";
+    public static final String KIT_UHC     = "UHC";
+    public static final String KIT_DIAPOT  = "DiaPot";
+    public static final String KIT_CRYSTAL = "Crystal";
+    public static final String KIT_SMP     = "SMP";
+    public static final String KIT_MACE    = "Mace";
+
     public static int tierScore(String tier) {
         if (tier == null) return Integer.MAX_VALUE;
         return switch (tier.toUpperCase(Locale.ROOT)) {
@@ -30,14 +39,14 @@ public final class TierUtils {
         while (i < s.length() && !Character.isLetterOrDigit(s.charAt(i))) i++;
         s = s.substring(i).trim();
         String lower = s.toLowerCase(Locale.ROOT);
-        if (lower.contains("beast") || lower.contains("sword")) return "Sword";
-        if (lower.contains("axe")) return "Axe";
-        if (lower.contains("neth")) return "NethPot";
-        if (lower.contains("dia") && lower.contains("pot")) return "DiaPot";
-        if (lower.contains("uhc")) return "UHC";
-        if (lower.contains("crystal")) return "Crystal";
-        if (lower.contains("smp")) return "SMP";
-        if (lower.contains("mace")) return "Mace";
+        if (lower.contains("beast") || lower.contains("sword")) return KIT_SWORD;
+        if (lower.contains("axe")) return KIT_AXE;
+        if (lower.contains("neth")) return KIT_NETHPOT;
+        if (lower.contains("dia") && lower.contains("pot")) return KIT_DIAPOT;
+        if (lower.contains("uhc")) return KIT_UHC;
+        if (lower.contains("crystal")) return KIT_CRYSTAL;
+        if (lower.contains("smp")) return KIT_SMP;
+        if (lower.contains("mace")) return KIT_MACE;
         return s;
     }
 }

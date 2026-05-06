@@ -1,0 +1,23 @@
+# Build output
+build/
+bin/
+
+# Gradle cache & wrapper downloads
+.gradle/
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# Run directory (Minecraft instance created by Loom)
+run/
+
+# Superpowers / misc
+.superpowers/
+muistio.txt
+docs/
+
+# OS
+Thumbs.db
+.DS_Store

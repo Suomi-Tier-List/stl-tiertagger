@@ -35,16 +35,18 @@ public class TierTaggerClient implements ClientModInitializer {
 
     private static final int NAMETAG_CACHE_MAX = 500;
     public static final Map<String, net.minecraft.text.Text> nametagCache =
-            new java.util.concurrent.ConcurrentHashMap<>();
+            java.util.Collections.synchronizedMap(new java.util.LinkedHashMap<>(16, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(java.util.Map.Entry<String, net.minecraft.text.Text> eldest) {
+                    return size() > NAMETAG_CACHE_MAX;
+                }
+            });
 
     public static void clearNametagCache() {
         nametagCache.clear();
     }
 
     public static void putNametagCache(String key, net.minecraft.text.Text value) {
-        if (nametagCache.size() >= NAMETAG_CACHE_MAX) {
-            nametagCache.clear();
-        }
         nametagCache.put(key, value);
     }
 

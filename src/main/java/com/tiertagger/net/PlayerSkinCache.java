@@ -23,6 +23,7 @@ public final class PlayerSkinCache {
 
     private static final Map<String, Identifier> cache = new ConcurrentHashMap<>();
     private static final Map<String, Boolean> pending = new ConcurrentHashMap<>();
+    private static final java.util.Set<String> evictedWhileLoading = ConcurrentHashMap.newKeySet();
 
     private PlayerSkinCache() {}
 
@@ -46,7 +47,10 @@ public final class PlayerSkinCache {
         if (playerName == null) return;
         String key = playerName.toLowerCase();
         Identifier id = cache.remove(key);
-        pending.remove(key);
+        if (pending.remove(key) != null) {
+            // Still loading — mark so async callback frees the image instead of registering it
+            evictedWhileLoading.add(key);
+        }
         if (id != null) {
             MinecraftClient mc = MinecraftClient.getInstance();
             if (mc != null) {
@@ -79,11 +83,19 @@ public final class PlayerSkinCache {
             }
             return null;
         }).thenAccept(image -> {
-            if (image == null) { pending.remove(key); return; }
+            if (image == null) {
+                evictedWhileLoading.remove(key);
+                pending.remove(key);
+                return;
+            }
             MinecraftClient mc = MinecraftClient.getInstance();
             if (mc == null) { image.close(); pending.remove(key); return; }
             mc.execute(() -> {
                 try {
+                    if (evictedWhileLoading.remove(key)) {
+                        image.close();
+                        return;
+                    }
                     Identifier id = Identifier.of("tiertagger", "skin_bust_" + key);
                     NativeImageBackedTexture tex = new NativeImageBackedTexture(() -> "tiertagger_bust_" + key, image);
                     try {

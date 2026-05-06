@@ -104,11 +104,23 @@ public class UpdateAvailableScreen extends Screen {
                 HttpResponse<Path> resp = http.send(req, HttpResponse.BodyHandlers.ofFile(target));
                 int code = resp.statusCode();
                 if (code / 100 == 2) {
-                    MinecraftClient.getInstance().execute(() -> {
-                        statusMessage = "Lataus valmis. Käynnistä Minecraft uudelleen ja poista vanha suomitiertagger-jar mods-kansiosta manuaalisesti.";
-                        downloading = false;
-                        showPostDownloadButtons();
-                    });
+                    java.util.OptionalLong contentLength = resp.headers().firstValueAsLong("content-length");
+                    long written = java.nio.file.Files.size(target);
+                    if (contentLength.isPresent() && contentLength.getAsLong() != written) {
+                        try { java.nio.file.Files.deleteIfExists(target); } catch (Exception ignored) {}
+                        MinecraftClient.getInstance().execute(() -> {
+                            statusMessage = "Lataus epäonnistui: tiedosto epätäydellinen";
+                            downloading = false;
+                            if (ignoreButton != null) { ignoreButton.visible = true; ignoreButton.active = true; }
+                            if (updateButton != null) { updateButton.visible = true; updateButton.active = true; }
+                        });
+                    } else {
+                        MinecraftClient.getInstance().execute(() -> {
+                            statusMessage = "Lataus valmis. Käynnistä Minecraft uudelleen ja poista vanha suomitiertagger-jar mods-kansiosta manuaalisesti.";
+                            downloading = false;
+                            showPostDownloadButtons();
+                        });
+                    }
                 } else {
                     // Clean up the tiny/invalid file so it doesn't look like a broken mod.
                     try {

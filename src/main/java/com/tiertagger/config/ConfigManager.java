@@ -133,6 +133,15 @@ public final class ConfigManager {
         ConfigData d = get(); d.showPeakInNametag = show; persist(d);
     }
 
+    public static synchronized boolean isShowTabTiers() {
+        Boolean v = get().showTabTiers;
+        return v == null || v;
+    }
+
+    public static synchronized void setShowTabTiers(boolean show) {
+        ConfigData d = get(); d.showTabTiers = show; persist(d);
+    }
+
     private static SlotPosition parseSlotPosition(String s, SlotPosition fallback) {
         if (s == null) return fallback;
         try { return SlotPosition.valueOf(s.toUpperCase(Locale.ROOT)); }
@@ -336,5 +345,8 @@ public final class ConfigManager {
 
         @SerializedName("showPeakInNametag")
         public Boolean showPeakInNametag;
+
+        @SerializedName("showTabTiers")
+        public Boolean showTabTiers;
     }
 }
