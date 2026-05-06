@@ -17,6 +17,15 @@ public final class GameProfileCompat {
         return null;
     }
 
+    public static java.util.UUID getUuid(Object gameProfile) {
+        if (gameProfile == null) return null;
+        Object v = invoke(gameProfile, "id");
+        if (v instanceof java.util.UUID u) return u;
+        v = invoke(gameProfile, "getId");
+        if (v instanceof java.util.UUID u) return u;
+        return null;
+    }
+
     private static Object invoke(Object target, String methodName) {
         if (target == null) return null;
         try {

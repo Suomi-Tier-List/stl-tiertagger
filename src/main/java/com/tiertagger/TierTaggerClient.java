@@ -24,8 +24,11 @@ import org.lwjgl.glfw.GLFW;
 
 import org.jetbrains.annotations.Nullable;
 
+import com.tiertagger.net.PlayerSkinCache;
+
 import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
 
 public class TierTaggerClient implements ClientModInitializer {
     private static final Minecraft MC = Minecraft.getInstance();
@@ -167,8 +170,32 @@ public class TierTaggerClient implements ClientModInitializer {
 
     private void displayPlayerTiers(String playerName) {
         if (MC == null) return;
-        SttPlayerLookupScreen.ResultData result = SttPlayerLookupScreen.buildResult(MC, resolveSttPlayerName(playerName));
-        queuedScreen = new SttPlayerLookupScreen(result);
+        String resolved = resolveSttPlayerName(playerName);
+
+        // If player is online, UUID is already known — open screen immediately
+        if (MC.getConnection() != null && resolved != null) {
+            String lower = resolved.toLowerCase(Locale.ROOT);
+            for (PlayerInfo entry : MC.getConnection().getOnlinePlayers()) {
+                String profileName = GameProfileCompat.getName(entry.getProfile());
+                if (profileName != null && profileName.toLowerCase(Locale.ROOT).equals(lower)) {
+                    UUID uuid = GameProfileCompat.getUuid(entry.getProfile());
+                    queuedScreen = new SttPlayerLookupScreen(SttPlayerLookupScreen.buildResult(MC, resolved, uuid));
+                    return;
+                }
+            }
+        }
+
+        // Player offline — fetch UUID from Mojang, then open screen on game thread
+        final String finalResolved = resolved;
+        PlayerSkinCache.resolveUuidAsync(finalResolved).thenAccept(uuid ->
+                MC.execute(() -> queuedScreen = new SttPlayerLookupScreen(
+                        SttPlayerLookupScreen.buildResult(MC, finalResolved, uuid)))
+        ).exceptionally(ex -> {
+            System.err.println("[TierTagger] UUID resolve error for '" + finalResolved + "': " + ex);
+            MC.execute(() -> queuedScreen = new SttPlayerLookupScreen(
+                    SttPlayerLookupScreen.buildResult(MC, finalResolved, null)));
+            return null;
+        });
     }
 
 

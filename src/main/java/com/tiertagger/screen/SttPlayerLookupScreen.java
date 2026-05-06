@@ -8,6 +8,7 @@ import java.util.Map;
 import org.jetbrains.annotations.Nullable;
 
 import com.tiertagger.config.ConfigManager;
+import com.tiertagger.net.PlayerSkinCache;
 import com.tiertagger.net.RankService;
 import com.tiertagger.util.TierUtils;
 import com.tiertagger.ui.OverlayTheme;
@@ -34,6 +35,7 @@ public class SttPlayerLookupScreen extends Screen {
 
     private final ResultData data;
     private PlayerSkinWidget skinWidget;
+    private volatile boolean awaitingOfflineSkin = false;
 
     public SttPlayerLookupScreen(ResultData data) {
         super(Component.literal("Suomi Tier Tagger - STT Haku"));
@@ -46,21 +48,28 @@ public class SttPlayerLookupScreen extends Screen {
                 .bounds(this.width - CLOSE_BUTTON_WIDTH - 10, 10, CLOSE_BUTTON_WIDTH, CLOSE_BUTTON_HEIGHT)
                 .build());
         if (minecraft != null && !data.playerName().isBlank()) {
-            ResolvableProfile profile = ResolvableProfile.createUnresolved(data.playerName());
-            skinWidget = new PlayerSkinWidget(
-                    SKIN_WIDTH,
-                    SKIN_HEIGHT,
-                    minecraft.getEntityModels(),
-                    minecraft.getSkinManager().createLookup(profile.partialProfile(), true)
-            );
-            Layout layout = layout();
-            skinWidget.setX(layout.skinX());
-            skinWidget.setY(layout.skinY());
-            addRenderableWidget(skinWidget);
+            PlayerInfo onlineEntry = findPlayerEntry(minecraft, data.playerName());
+            if (onlineEntry != null) {
+                ResolvableProfile profile = ResolvableProfile.createResolved(onlineEntry.getProfile());
+                addSkinWidget(minecraft, profile);
+            } else if (data.resolvedUuid() != null) {
+                awaitingOfflineSkin = true;
+                java.util.UUID uuid = data.resolvedUuid();
+                PlayerSkinCache.resolveFullProfileAsync(uuid).thenAccept(resolved -> {
+                    minecraft.execute(() -> {
+                        if (minecraft.screen != this) return;
+                        awaitingOfflineSkin = false;
+                        com.mojang.authlib.GameProfile gp = resolved != null
+                                ? resolved
+                                : new com.mojang.authlib.GameProfile(uuid, data.playerName());
+                        addSkinWidget(minecraft, ResolvableProfile.createResolved(gp));
+                    });
+                });
+            }
         }
     }
 
-    public static ResultData buildResult(Minecraft client, String rawPlayerName) {
+    public static ResultData buildResult(Minecraft client, String rawPlayerName, @Nullable java.util.UUID resolvedUuid) {
         String playerName = rawPlayerName == null ? "" : rawPlayerName.trim();
         RankService rankService = RankService.getInstance();
         Map<String, String> directKitTiers = rankService.getAllKitTiersForName(playerName);
@@ -101,7 +110,8 @@ public class SttPlayerLookupScreen extends Screen {
                 overallTier,
                 bestKit,
                 List.copyOf(orderedEntries),
-                Map.copyOf(peakTiers)
+                Map.copyOf(peakTiers),
+                resolvedUuid
         );
     }
 
@@ -117,10 +127,27 @@ public class SttPlayerLookupScreen extends Screen {
         return false;
     }
 
+    private void addSkinWidget(Minecraft mc, ResolvableProfile profile) {
+        skinWidget = new PlayerSkinWidget(
+                SKIN_WIDTH,
+                SKIN_HEIGHT,
+                mc.getEntityModels(),
+                mc.getSkinManager().createLookup(profile.partialProfile(), false)
+        );
+        Layout layout = layout();
+        skinWidget.setX(layout.skinX());
+        skinWidget.setY(layout.skinY());
+        addRenderableWidget(skinWidget);
+    }
+
     @Override
     public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
         Layout layout = layout();
         OverlayTheme.drawScrim(context, this.width, this.height);
+        if (awaitingOfflineSkin) {
+            context.text(this.font, Component.literal("Loading skin..."),
+                    layout.skinX() + 8, layout.skinY() + SKIN_HEIGHT / 2, OverlayTheme.TEXT_MUTED);
+        }
         drawPlayerName(context, layout);
         drawTierRows(context, layout);
         super.extractRenderState(context, mouseX, mouseY, delta);
@@ -294,7 +321,8 @@ public class SttPlayerLookupScreen extends Screen {
             @Nullable String overallTierCode,
             @Nullable String bestKit,
             List<KitTierEntry> kitTiers,
-            Map<String, String> peakTiers
+            Map<String, String> peakTiers,
+            @Nullable java.util.UUID resolvedUuid
     ) {
         public boolean hasAnyTierData() {
             return kitTiers.stream().anyMatch(KitTierEntry::hasTier);
