@@ -79,6 +79,7 @@ public class TierTaggerClient implements ClientModInitializer {
         ));
 
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> clearNametagCache());
+        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> clearNametagCache());
 
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> {
             dispatcher.register(ClientCommands.literal("stt")
