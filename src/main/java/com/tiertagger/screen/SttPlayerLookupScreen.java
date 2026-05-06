@@ -239,7 +239,14 @@ public class SttPlayerLookupScreen extends Screen {
         net.minecraft.network.chat.Component iconText = net.minecraft.network.chat.Component.literal(String.valueOf(glyph))
                 .setStyle(net.minecraft.network.chat.Style.EMPTY.withFont(new net.minecraft.network.chat.FontDescription.Resource(iconFont)));
         int glyphWidth = this.font.width(iconText);
-        context.text(this.font, iconText, centerX - glyphWidth / 2, midY - this.font.lineHeight / 2, color);
+        int scaledHalfW = Math.round(glyphWidth * ICON_SCALE / 2);
+        int scaledHalfH = Math.round(ICON_FONT_HEIGHT * ICON_SCALE / 2);
+        org.joml.Matrix3x2fStack mat = context.pose();
+        mat.pushMatrix();
+        mat.translate(centerX - scaledHalfW, midY - scaledHalfH);
+        mat.scale(ICON_SCALE, ICON_SCALE);
+        context.text(this.font, iconText, 0, 0, color);
+        mat.popMatrix();
     }
 
     private void drawScaledText(GuiGraphicsExtractor context, String text, int x, int y, float scale, int color) {
