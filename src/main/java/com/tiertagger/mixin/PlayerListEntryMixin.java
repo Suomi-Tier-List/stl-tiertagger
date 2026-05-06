@@ -5,11 +5,11 @@ import com.tiertagger.config.ConfigManager;
 import com.tiertagger.net.RankService;
 import com.tiertagger.util.TierUtils;
 import com.tiertagger.util.GameProfileCompat;
-import net.minecraft.client.network.PlayerListEntry;
-import net.minecraft.text.MutableText;
-import net.minecraft.text.Style;
-import net.minecraft.text.Text;
-import net.minecraft.text.TextColor;
+import net.minecraft.client.multiplayer.PlayerInfo;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.chat.Style;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.TextColor;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -17,16 +17,20 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import java.util.Map;
 
-@Mixin(PlayerListEntry.class)
+// TODO(Ravel): can not resolve target class PlayerInfo
+// TODO(Ravel): can not resolve target class PlayerInfo
+@Mixin(PlayerInfo.class)
 public abstract class PlayerListEntryMixin {
 
-    @Inject(method = "getDisplayName", at = @At("RETURN"), cancellable = true)
-    private void tiertagger$appendTierToTabList(CallbackInfoReturnable<Text> cir) {
+    // TODO(Ravel): no target class
+// TODO(Ravel): no target class
+    @Inject(method = "getTabListDisplayName", at = @At("RETURN"), cancellable = true)
+    private void tiertagger$appendTierToTabList(CallbackInfoReturnable<Component> cir) {
         if (ConfigManager.isDisabled()) return;
         if (!ConfigManager.isShowTabTiers()) return;
-        Text original = cir.getReturnValue();
+        Component original = cir.getReturnValue();
 
-        PlayerListEntry self = (PlayerListEntry) (Object) this;
+        PlayerInfo self = (PlayerInfo) (Object) this;
         String name = GameProfileCompat.getName(self.getProfile());
         if (name == null || name.isBlank()) {
             if (original != null) name = original.getString();
@@ -34,7 +38,7 @@ public abstract class PlayerListEntryMixin {
         if (name == null || name.isBlank()) return;
 
         String cacheKey = "tab:" + name.toLowerCase(java.util.Locale.ROOT) + ":" + ConfigManager.get().selectedKit;
-        Text hit = TierTaggerClient.nametagCache.get(cacheKey);
+        Component hit = TierTaggerClient.nametagCache.get(cacheKey);
         if (hit != null) { cir.setReturnValue(hit); return; }
 
         RankService rankService = RankService.getInstance();
@@ -82,13 +86,13 @@ public abstract class PlayerListEntryMixin {
             }
         }
 
-        Text baseName = (original != null) ? original : Text.literal(name);
+        Component baseName = (original != null) ? original : Component.literal(name);
 
-        MutableText slotA = buildSlotText(slotAKit, slotATier, peaks, showPeak, sepMode,
+        MutableComponent slotA = buildSlotText(slotAKit, slotATier, peaks, showPeak, sepMode,
                 slotAPos == ConfigManager.SlotPosition.LEFT ? "left" : "right");
         if (slotA == null) return;
 
-        MutableText result = Text.empty();
+        MutableComponent result = Component.empty();
         if (slotAPos == ConfigManager.SlotPosition.LEFT)  result.append(slotA);
         result.append(baseName);
         if (slotAPos == ConfigManager.SlotPosition.RIGHT) result.append(slotA);
@@ -97,29 +101,29 @@ public abstract class PlayerListEntryMixin {
         cir.setReturnValue(result);
     }
 
-    private MutableText buildSlotText(String kit, String tier, Map<String, String> peaks,
+    private MutableComponent buildSlotText(String kit, String tier, Map<String, String> peaks,
                                        boolean showPeak, ConfigManager.SeparatorMode sepMode, String separatorSide) {
         if (tier == null || tier.isBlank()) return null;
         String base  = tier.startsWith("R") ? tier.substring(1) : tier;
         int tierRgb  = ConfigManager.colorFor(base);
         String sep   = " | ";
 
-        MutableText t = Text.empty();
+        MutableComponent t = Component.empty();
         if ("right".equals(separatorSide)) {
             if (sepMode != ConfigManager.SeparatorMode.OFF) {
                 int sepRgb = sepMode == ConfigManager.SeparatorMode.ADAPTIVE ? tierRgb : ConfigManager.colorFor("SEPARATOR_STATIC");
-                t.append(Text.literal(sep).setStyle(Style.EMPTY.withColor(TextColor.fromRgb(sepRgb))));
+                t.append(Component.literal(sep).setStyle(Style.EMPTY.withColor(TextColor.fromRgb(sepRgb))));
             } else {
-                t.append(Text.literal(" "));
+                t.append(Component.literal(" "));
             }
         }
 
         if (kit != null) {
             String icon = iconForCanonicalKit(kit);
             if (icon != null) {
-                net.minecraft.util.Identifier iconFont = net.minecraft.util.Identifier.of("minecraft", "tiertagger-icons-sm");
-                t.append(Text.literal(icon).setStyle(Style.EMPTY.withFont(new net.minecraft.text.StyleSpriteSource.Font(iconFont))));
-                t.append(Text.literal(" "));
+                net.minecraft.resources.Identifier iconFont = net.minecraft.resources.Identifier.fromNamespaceAndPath("minecraft", "tiertagger-icons-sm");
+                t.append(Component.literal(icon).setStyle(Style.EMPTY.withFont(new net.minecraft.network.chat.FontDescription.Resource(iconFont))));
+                t.append(Component.literal(" "));
             }
         }
 
@@ -135,14 +139,14 @@ public abstract class PlayerListEntryMixin {
         }
         String displayBase = displayTier.startsWith("R") ? displayTier.substring(1) : displayTier;
         int displayRgb = ConfigManager.colorFor(displayBase);
-        t.append(Text.literal(displayTier).setStyle(Style.EMPTY.withColor(TextColor.fromRgb(displayRgb))));
+        t.append(Component.literal(displayTier).setStyle(Style.EMPTY.withColor(TextColor.fromRgb(displayRgb))));
 
         if ("left".equals(separatorSide)) {
             if (sepMode != ConfigManager.SeparatorMode.OFF) {
                 int sepRgb = sepMode == ConfigManager.SeparatorMode.ADAPTIVE ? tierRgb : ConfigManager.colorFor("SEPARATOR_STATIC");
-                t.append(Text.literal(sep).setStyle(Style.EMPTY.withColor(TextColor.fromRgb(sepRgb))));
+                t.append(Component.literal(sep).setStyle(Style.EMPTY.withColor(TextColor.fromRgb(sepRgb))));
             } else {
-                t.append(Text.literal(" "));
+                t.append(Component.literal(" "));
             }
         }
 

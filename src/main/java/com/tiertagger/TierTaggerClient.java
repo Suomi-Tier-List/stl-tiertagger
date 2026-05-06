@@ -8,21 +8,18 @@ import com.tiertagger.screen.SttPlayerLookupScreen;
 import com.tiertagger.update.UpdateAvailableScreen;
 import com.tiertagger.update.UpdateChecker;
 import com.tiertagger.util.GameProfileCompat;
-import net.minecraft.util.Identifier;
-import com.tiertagger.util.ScreenMouseEventsCompat;
+import net.minecraft.resources.Identifier;
 import net.fabricmc.api.ClientModInitializer;
-import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
-import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.network.PlayerListEntry;
-import net.minecraft.client.option.KeyBinding;
-import net.minecraft.client.util.InputUtil;
-import net.minecraft.command.CommandSource;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.multiplayer.PlayerInfo;
+import net.minecraft.client.KeyMapping;
+import com.mojang.blaze3d.platform.InputConstants;
 import org.lwjgl.glfw.GLFW;
 
 import org.jetbrains.annotations.Nullable;
@@ -31,13 +28,13 @@ import java.util.Locale;
 import java.util.Map;
 
 public class TierTaggerClient implements ClientModInitializer {
-    private static final MinecraftClient MC = MinecraftClient.getInstance();
+    private static final Minecraft MC = Minecraft.getInstance();
 
     private static final int NAMETAG_CACHE_MAX = 500;
-    public static final Map<String, net.minecraft.text.Text> nametagCache =
+    public static final Map<String, net.minecraft.network.chat.Component> nametagCache =
             java.util.Collections.synchronizedMap(new java.util.LinkedHashMap<>(16, 0.75f, true) {
                 @Override
-                protected boolean removeEldestEntry(java.util.Map.Entry<String, net.minecraft.text.Text> eldest) {
+                protected boolean removeEldestEntry(java.util.Map.Entry<String, net.minecraft.network.chat.Component> eldest) {
                     return size() > NAMETAG_CACHE_MAX;
                 }
             });
@@ -46,11 +43,11 @@ public class TierTaggerClient implements ClientModInitializer {
         nametagCache.clear();
     }
 
-    public static void putNametagCache(String key, net.minecraft.text.Text value) {
+    public static void putNametagCache(String key, net.minecraft.network.chat.Component value) {
         nametagCache.put(key, value);
     }
 
-    private KeyBinding openMenuKey;
+    private KeyMapping openMenuKey;
     private Screen queuedScreen;
 
     @Override
@@ -72,28 +69,23 @@ public class TierTaggerClient implements ClientModInitializer {
             t.printStackTrace();
         }
 
-        openMenuKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+        openMenuKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
                 "key.suomitiertagger.open_menu",
-                InputUtil.Type.KEYSYM,
                 GLFW.GLFW_KEY_K,
-                new KeyBinding.Category(Identifier.of("suomitiertagger", "suomitiertagger"))
+                KeyMapping.Category.register(Identifier.fromNamespaceAndPath("suomitiertagger", "suomitiertagger"))
         ));
-
-        ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) -> ScreenMouseEventsCompat.attach(screen));
 
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> clearNametagCache());
 
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> {
-            dispatcher.register(ClientCommandManager.literal("stt")
-                    .then(ClientCommandManager.argument("player", StringArgumentType.greedyString())
+            dispatcher.register(ClientCommands.literal("stt")
+                    .then(ClientCommands.argument("player", StringArgumentType.greedyString())
                             .suggests((ctx, builder) -> {
-                                if (MC != null && MC.getNetworkHandler() != null) {
-                                            return CommandSource.suggestMatching(
-                                                    MC.getNetworkHandler().getPlayerList().stream()
-                                                            .map(info -> GameProfileCompat.getName(info.getProfile()))
-                                                            .filter(name -> name != null && !name.isBlank()),
-                                            builder
-                                    );
+                                if (MC != null && MC.getConnection() != null) {
+                                    MC.getConnection().getOnlinePlayers().stream()
+                                            .map(info -> GameProfileCompat.getName(info.getProfile()))
+                                            .filter(name -> name != null && !name.isBlank())
+                                            .forEach(builder::suggest);
                                 }
                                 return builder.buildFuture();
                             })
@@ -103,21 +95,21 @@ public class TierTaggerClient implements ClientModInitializer {
                                 return 1;
                             })
                     )
-                    .then(ClientCommandManager.literal("refresh")
+                    .then(ClientCommands.literal("refresh")
                         .executes(ctx -> {
                             RankService.getInstance().start();
                             clearNametagCache();
-                            if (MC != null && MC.inGameHud != null)
-                                MC.inGameHud.getChatHud().addMessage(
-                                        net.minecraft.text.Text.literal("SuomiTierTagger: päivitetään dataa..."));
+                            if (MC != null && MC.player != null)
+                                MC.player.sendSystemMessage(
+                                        net.minecraft.network.chat.Component.literal("SuomiTierTagger: päivitetään dataa..."));
                             return 1;
                         })
                     )
-                    .then(ClientCommandManager.literal("status")
+                    .then(ClientCommands.literal("status")
                         .executes(ctx -> {
-                            if (MC != null && MC.inGameHud != null) {
+                            if (MC != null && MC.player != null) {
                                 ConfigManager.SlotPosition a = ConfigManager.getSlotAPosition();
-                                MC.inGameHud.getChatHud().addMessage(net.minecraft.text.Text.literal(
+                                MC.player.sendSystemMessage(net.minecraft.network.chat.Component.literal(
                                         "TierTagger | Slot A: " + a.name() +
                                         " | Erotin: " + (ConfigManager.isSeparatorAdaptive() ? "adaptiivinen" : "staattinen") +
                                         " | Huippu: " + (ConfigManager.isShowPeakInNametag() ? "päällä" : "pois")
@@ -127,8 +119,8 @@ public class TierTaggerClient implements ClientModInitializer {
                         })
                     )
                     .executes(ctx -> {
-                        if (MC != null && MC.inGameHud != null) {
-                            MC.inGameHud.getChatHud().addMessage(net.minecraft.text.Text.literal("Käyttöohje: /stt <pelaajannimi>"));
+                        if (MC != null && MC.player != null) {
+                            MC.player.sendSystemMessage(net.minecraft.network.chat.Component.literal("Käyttöohje: /stt <pelaajannimi>"));
                         }
                         return 1;
                     })
@@ -137,8 +129,8 @@ public class TierTaggerClient implements ClientModInitializer {
         });
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
-            while (openMenuKey != null && openMenuKey.wasPressed()) {
-                if (MC.currentScreen == null) {
+            while (openMenuKey != null && openMenuKey.consumeClick()) {
+                if (MC.screen == null) {
                     MC.setScreen(new AdvancedConfigScreen(null));
                 }
             }
@@ -150,12 +142,12 @@ public class TierTaggerClient implements ClientModInitializer {
             }
 
             if (client != null
-                    && client.currentScreen instanceof net.minecraft.client.gui.screen.TitleScreen
+                    && client.screen instanceof net.minecraft.client.gui.screens.TitleScreen
                     && UpdateChecker.State.checked
                     && UpdateChecker.State.latest != null) {
                 var info = UpdateChecker.State.latest;
                 UpdateChecker.State.latest = null;
-                client.setScreen(new UpdateAvailableScreen(client.currentScreen, info));
+                client.setScreen(new UpdateAvailableScreen(client.screen, info));
             }
         });
     }
@@ -190,12 +182,12 @@ public class TierTaggerClient implements ClientModInitializer {
             return trimmed;
         }
 
-        if (MC == null || MC.getNetworkHandler() == null) {
+        if (MC == null || MC.getConnection() == null) {
             return trimmed;
         }
 
         String lowerQuery = trimmed.toLowerCase(Locale.ROOT);
-        for (PlayerListEntry entry : MC.getNetworkHandler().getPlayerList()) {
+        for (PlayerInfo entry : MC.getConnection().getOnlinePlayers()) {
             String profileName = GameProfileCompat.getName(entry.getProfile());
             if (profileName != null && profileName.toLowerCase(Locale.ROOT).equals(lowerQuery)) {
                 return profileName;

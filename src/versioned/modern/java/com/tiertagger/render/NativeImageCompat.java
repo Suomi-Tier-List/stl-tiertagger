@@ -1,6 +1,6 @@
 package com.tiertagger.render;
 
-import net.minecraft.client.texture.NativeImage;
+import com.mojang.blaze3d.platform.NativeImage;
 
 public final class NativeImageCompat {
     private NativeImageCompat() {

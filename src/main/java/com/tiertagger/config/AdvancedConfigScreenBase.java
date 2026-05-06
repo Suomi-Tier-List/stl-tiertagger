@@ -7,17 +7,18 @@ import java.util.Map;
 
 import com.tiertagger.ui.OverlayTheme;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.font.TextRenderer;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.Drawable;
-import net.minecraft.client.gui.Element;
-import net.minecraft.client.gui.Selectable;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.widget.ButtonWidget;
-import net.minecraft.client.gui.widget.ClickableWidget;
-import net.minecraft.text.Text;
-import net.minecraft.util.math.MathHelper;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.network.chat.Component;
+import net.minecraft.client.gui.components.Renderable;
+import net.minecraft.client.gui.components.events.GuiEventListener;
+import net.minecraft.client.gui.narration.NarratableEntry;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.network.chat.Component;
+import net.minecraft.util.Mth;
 
 public class AdvancedConfigScreenBase extends Screen {
     private static final int TOPBAR_HEIGHT = 44;
@@ -36,8 +37,8 @@ public class AdvancedConfigScreenBase extends Screen {
 
 
     private final Screen parent;
-    private final Map<Tab, ButtonWidget> tabButtons = new EnumMap<>(Tab.class);
-    private final List<ClickableWidget> contentWidgets = new ArrayList<>();
+    private final Map<Tab, Button> tabButtons = new EnumMap<>(Tab.class);
+    private final List<AbstractWidget> contentWidgets = new ArrayList<>();
 
     private Tab currentTab = Tab.GENERAL;
     private GeneralTab generalTab;
@@ -69,7 +70,7 @@ public class AdvancedConfigScreenBase extends Screen {
     }
 
     public AdvancedConfigScreenBase(Screen parent) {
-        super(Text.literal("SuomiTierTaggerin asetukset"));
+        super(Component.literal("SuomiTierTaggerin asetukset"));
         this.parent = parent;
     }
 
@@ -77,7 +78,7 @@ public class AdvancedConfigScreenBase extends Screen {
     protected void init() {
         ensureTabs();
         clampScroll();
-        rebuildWidgets();
+        rebuildContent();
     }
 
     private void ensureTabs() {
@@ -95,8 +96,8 @@ public class AdvancedConfigScreenBase extends Screen {
         }
     }
 
-    private void rebuildWidgets() {
-        clearChildren();
+    private void rebuildContent() { // renamed from rebuildWidgets to avoid access conflict with Screen.rebuildWidgets()
+        clearWidgets();
         tabButtons.clear();
         contentWidgets.clear();
 
@@ -123,10 +124,10 @@ public class AdvancedConfigScreenBase extends Screen {
         for (int i = 0; i < count; i++) {
             Tab tab = Tab.values()[i];
             int x = startX + i * (buttonWidth + gap);
-            ButtonWidget button = ButtonWidget.builder(Text.literal(tab.displayName), ignored -> switchTab(tab))
-                    .dimensions(x, y, buttonWidth, 22)
+            Button button = Button.builder(Component.literal(tab.displayName), ignored -> switchTab(tab))
+                    .bounds(x, y, buttonWidth, 22)
                     .build();
-            tabButtons.put(tab, addDrawableChild(button));
+            tabButtons.put(tab, addRenderableWidget(button));
         }
     }
 
@@ -137,16 +138,16 @@ public class AdvancedConfigScreenBase extends Screen {
         int startX = getFooterLeft() + getFooterWidth() - totalBtnWidth - getBarPadding();
         int footerY = getFooterTop() + (FOOTER_HEIGHT - 20) / 2;
 
-        ButtonWidget cancel = ButtonWidget.builder(Text.literal("Peruuta"),
-                ignored -> MinecraftClient.getInstance().setScreen(parent))
-                .dimensions(startX, footerY, btnWidth, 20).build();
-        addDrawableChild(cancel);
+        Button cancel = Button.builder(Component.literal("Peruuta"),
+                ignored -> Minecraft.getInstance().setScreen(parent))
+                .bounds(startX, footerY, btnWidth, 20).build();
+        addRenderableWidget(cancel);
 
-        ButtonWidget done = ButtonWidget.builder(Text.literal("Tallenna"), ignored -> {
+        Button done = Button.builder(Component.literal("Tallenna"), ignored -> {
             saveAllSettings();
-            close();
-        }).dimensions(startX + btnWidth + gap, footerY, btnWidth, 20).build();
-        addDrawableChild(done);
+            onClose();
+        }).bounds(startX + btnWidth + gap, footerY, btnWidth, 20).build();
+        addRenderableWidget(done);
     }
 
     private void switchTab(Tab tab) {
@@ -156,7 +157,7 @@ public class AdvancedConfigScreenBase extends Screen {
         currentTab = tab;
         contentScroll = 0;
         draggingScrollbar = false;
-        rebuildWidgets();
+        rebuildContent();
     }
 
     private void initCurrentTab() {
@@ -184,21 +185,26 @@ public class AdvancedConfigScreenBase extends Screen {
         advancedTab.reloadFromConfig();
         contentScroll = 0;
         draggingScrollbar = false;
-        rebuildWidgets();
+        rebuildContent();
     }
 
     public void refreshCurrentView() {
         clampScroll();
-        rebuildWidgets();
+        rebuildContent();
     }
 
     @Override
-    public void close() {
-        MinecraftClient.getInstance().setScreen(parent);
+    public void onClose() {
+        Minecraft.getInstance().setScreen(parent);
     }
 
     @Override
-    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+    public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent click, boolean consumed) {
+        return handleMouseClicked(click.x(), click.y(), click.button()) || super.mouseClicked(click, consumed);
+    }
+
+    @Override
+    public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
         renderScrim(context);
         renderShell(context);
 
@@ -206,11 +212,11 @@ public class AdvancedConfigScreenBase extends Screen {
         renderCurrentTabBackground(context, mouseX, mouseY, delta);
         context.disableScissor();
 
-        super.render(context, mouseX, mouseY, delta);
+        super.extractRenderState(context, mouseX, mouseY, delta);
         renderScrollbar(context);
     }
 
-    private void renderCurrentTabBackground(DrawContext context, int mouseX, int mouseY, float delta) {
+    private void renderCurrentTabBackground(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
         switch (currentTab) {
             case GENERAL -> generalTab.render(context, mouseX, mouseY, delta);
             case KIT -> kitTab.render(context, mouseX, mouseY, delta);
@@ -219,11 +225,11 @@ public class AdvancedConfigScreenBase extends Screen {
         }
     }
 
-    private void renderScrim(DrawContext context) {
+    private void renderScrim(GuiGraphicsExtractor context) {
         OverlayTheme.drawScrim(context, width, height);
     }
 
-    private void renderShell(DrawContext context) {
+    private void renderShell(GuiGraphicsExtractor context) {
         OverlayTheme.drawPanel(context, getShellLeft(), getShellTop(), getShellWidth(), getShellHeight(),
                 OverlayTheme.SHELL_BG, OverlayTheme.SHELL_EDGE);
 
@@ -235,12 +241,12 @@ public class AdvancedConfigScreenBase extends Screen {
 
         int titleX = barLeft + getBarPadding();
         int titleY = barTop + 8;
-        context.drawTextWithShadow(textRenderer, "SuomiTierTagger", titleX, titleY, OverlayTheme.TEXT_PRIMARY);
-        context.drawText(textRenderer, currentTab.displayName,
-                barLeft + barW - getBarPadding() - textRenderer.getWidth(currentTab.displayName),
-                barTop + 10, OverlayTheme.ACCENT, false);
+        context.text(font, Component.literal("SuomiTierTagger"), titleX, titleY, OverlayTheme.TEXT_PRIMARY);
+        context.text(font, Component.literal(currentTab.displayName),
+                barLeft + barW - getBarPadding() - font.width(currentTab.displayName),
+                barTop + 10, OverlayTheme.ACCENT);
 
-        ButtonWidget activeTab = tabButtons.get(currentTab);
+        Button activeTab = tabButtons.get(currentTab);
         if (activeTab != null) {
             context.fill(activeTab.getX() - 2, activeTab.getY() + activeTab.getHeight(),
                     activeTab.getX() + activeTab.getWidth() + 2,
@@ -251,7 +257,7 @@ public class AdvancedConfigScreenBase extends Screen {
         context.fill(getFooterLeft(), footerDivY, getFooterLeft() + getFooterWidth(), footerDivY + 1, OverlayTheme.SHELL_EDGE_SOFT);
     }
 
-    private void renderScrollbar(DrawContext context) {
+    private void renderScrollbar(GuiGraphicsExtractor context) {
         if (!isScrollable()) return;
 
         int trackX1 = getScrollbarX();
@@ -262,26 +268,26 @@ public class AdvancedConfigScreenBase extends Screen {
         context.fill(trackX1, thumbY, trackX2, thumbY + thumbHeight, thumbColor);
     }
 
-    public void drawCard(DrawContext context, int x, int y, int width, int height, boolean accent) {
+    public void drawCard(GuiGraphicsExtractor context, int x, int y, int width, int height, boolean accent) {
         OverlayTheme.drawDivider(context, x, y, width);
     }
 
-    public void drawCardTitle(DrawContext context, String title, String subtitle, int x, int y) {
-        context.drawTextWithShadow(textRenderer, title, x, y, OverlayTheme.TEXT_PRIMARY);
+    public void drawCardTitle(GuiGraphicsExtractor context, String title, String subtitle, int x, int y) {
+        context.text(font, Component.literal(title), x, y, OverlayTheme.TEXT_PRIMARY);
         if (subtitle != null && !subtitle.isBlank()) {
-            context.drawText(textRenderer, subtitle, x, y + 12, OverlayTheme.TEXT_MUTED, false);
+            context.text(font, Component.literal(subtitle), x, y + 12, OverlayTheme.TEXT_MUTED);
         }
     }
 
-    public void drawMutedText(DrawContext context, String text, int x, int y) {
-        context.drawText(textRenderer, text, x, y, OverlayTheme.TEXT_MUTED, false);
+    public void drawMutedText(GuiGraphicsExtractor context, String text, int x, int y) {
+        context.text(font, Component.literal(text), x, y, OverlayTheme.TEXT_MUTED);
     }
 
-    public void drawDangerText(DrawContext context, String text, int x, int y) {
-        context.drawText(textRenderer, text, x, y, OverlayTheme.TEXT_DANGER, false);
+    public void drawDangerText(GuiGraphicsExtractor context, String text, int x, int y) {
+        context.text(font, Component.literal(text), x, y, OverlayTheme.TEXT_DANGER);
     }
 
-    public void drawSelectionFrame(DrawContext context, ClickableWidget widget) {
+    public void drawSelectionFrame(GuiGraphicsExtractor context, AbstractWidget widget) {
         int x1 = widget.getX() - 3;
         int y1 = widget.getY() - 3;
         int x2 = widget.getX() + widget.getWidth() + 3;
@@ -312,11 +318,6 @@ public class AdvancedConfigScreenBase extends Screen {
         draggingScrollbar = false;
     }
 
-    @Override
-    public void renderBackground(DrawContext context, int mouseX, int mouseY, float delta) {
-        // The custom shell fully replaces the vanilla menu background.
-    }
-
     public boolean handleMouseClicked(double mouseX, double mouseY, int button) {
         if (button == 0 && isScrollable() && inside(mouseX, mouseY, getScrollbarX() - 2, getContentViewportTop(), SCROLLBAR_WIDTH + 4, getContentViewportHeight())) {
             draggingScrollbar = true;
@@ -338,24 +339,24 @@ public class AdvancedConfigScreenBase extends Screen {
         }
 
         double thumbTop = mouseY - getScrollbarThumbHeight() / 2.0;
-        double clampedThumbTop = MathHelper.clamp((int) thumbTop, getContentViewportTop(), getContentViewportBottom() - getScrollbarThumbHeight());
+        double clampedThumbTop = Mth.clamp((int) thumbTop, getContentViewportTop(), getContentViewportBottom() - getScrollbarThumbHeight());
         double progress = (clampedThumbTop - getContentViewportTop()) / (double) trackHeight;
         setContentScroll(progress * getMaxContentScroll());
     }
 
     private void setContentScroll(double scroll) {
-        contentScroll = MathHelper.clamp((int) Math.round(scroll), 0, getMaxContentScroll());
-        rebuildWidgets();
+        contentScroll = Mth.clamp((int) Math.round(scroll), 0, getMaxContentScroll());
+        rebuildContent();
     }
 
     private void clampScroll() {
-        contentScroll = MathHelper.clamp((int) Math.round(contentScroll), 0, getMaxContentScroll());
+        contentScroll = Mth.clamp((int) Math.round(contentScroll), 0, getMaxContentScroll());
     }
 
     private void refreshContentWidgetVisibility() {
         int top = getContentViewportTop();
         int bottom = getContentViewportBottom();
-        for (ClickableWidget widget : contentWidgets) {
+        for (AbstractWidget widget : contentWidgets) {
             boolean visible = widget.getY() + widget.getHeight() > top && widget.getY() < bottom;
             widget.visible = visible;
             widget.active = visible;
@@ -576,12 +577,12 @@ public class AdvancedConfigScreenBase extends Screen {
         return OverlayTheme.ACCENT;
     }
 
-    public MinecraftClient getClient() {
-        return MinecraftClient.getInstance();
+    public Minecraft getClient() {
+        return Minecraft.getInstance();
     }
 
-    public TextRenderer getTextRenderer() {
-        return textRenderer;
+    public Font getFont() {
+        return font;
     }
 
     public int getScreenWidth() {
@@ -639,11 +640,11 @@ public class AdvancedConfigScreenBase extends Screen {
         return mouseX >= x && mouseX < x + width && mouseY >= y && mouseY < y + height;
     }
 
-    public <T extends Element & Drawable & Selectable> T addChild(T child) {
-        if (buildingContentWidgets && child instanceof ClickableWidget clickable) {
+    public <T extends GuiEventListener & Renderable & NarratableEntry> T addChild(T child) {
+        if (buildingContentWidgets && child instanceof AbstractWidget clickable) {
             contentWidgets.add(clickable);
         }
-        return addDrawableChild(child);
+        return addRenderableWidget(child);
     }
 
     public record SettingRowLayout(

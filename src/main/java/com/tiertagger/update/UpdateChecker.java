@@ -2,8 +2,6 @@ package com.tiertagger.update;
 
 import com.google.gson.*;
 import net.fabricmc.loader.api.FabricLoader;
-import net.minecraft.SharedConstants;
-
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -12,7 +10,6 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executors;
-import java.lang.reflect.Method;
 
 /**
  * Checks a remote update endpoint for newer builds
@@ -132,33 +129,13 @@ public final class UpdateChecker {
 
     private static String getGameMinecraftVersion() {
         try {
-            Object gv = SharedConstants.getGameVersion();
-            if (gv == null) return null;
-
-            // Avoid compile-time linking to a specific GameVersion method name.
-            // Different MC/Yarn versions expose different accessors.
-            String[] candidates = {
-                    "getName",
-                    "getId",
-                    "getVersionString",
-                    "getReleaseTarget",
-                    "name"
-            };
-
-            for (String m : candidates) {
-                try {
-                    Method method = gv.getClass().getMethod(m);
-                    Object out = method.invoke(gv);
-                    if (out instanceof String s) {
-                        String v = trimToNull(s);
-                        if (v != null) return v;
-                    }
-                } catch (Throwable ignored) {
-                }
+            net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+            if (mc != null) {
+                String v = trimToNull(mc.getLaunchedVersion());
+                if (v != null) return v;
             }
 
-            // Last resort: toString() sometimes contains the version.
-            return normalizeMcVersion(gv.toString());
+            return null;
         } catch (Throwable t) {
             return null;
         }

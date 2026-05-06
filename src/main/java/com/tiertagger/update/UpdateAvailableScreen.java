@@ -2,12 +2,12 @@ package com.tiertagger.update;
 
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.SharedConstants;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.widget.ButtonWidget;
-import net.minecraft.text.Text;
-import net.minecraft.util.Identifier;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -22,7 +22,7 @@ import java.util.concurrent.CompletableFuture;
  * can download the updated JAR into the mods directory.
  */
 public class UpdateAvailableScreen extends Screen {
-    private static final Identifier ICON_TEXTURE = Identifier.of("suomitiertagger", "icon2.png");
+    private static final Identifier ICON_TEXTURE = Identifier.fromNamespaceAndPath("suomitiertagger", "icon2.png");
 
     private final Screen parent;
     private final UpdateChecker.UpdateInfo info;
@@ -35,13 +35,13 @@ public class UpdateAvailableScreen extends Screen {
     private boolean downloading = false;
     private String statusMessage = "";
 
-    private ButtonWidget ignoreButton;
-    private ButtonWidget updateButton;
-    private ButtonWidget restartButton;
-    private ButtonWidget continueButton;
+    private Button ignoreButton;
+    private Button updateButton;
+    private Button restartButton;
+    private Button continueButton;
 
     public UpdateAvailableScreen(Screen parent, UpdateChecker.UpdateInfo info) {
-        super(Text.literal("Suomi Tier Tagger - päivitys"));
+        super(Component.literal("Suomi Tier Tagger - päivitys"));
         this.parent = parent;
         this.info = info;
     }
@@ -51,21 +51,21 @@ public class UpdateAvailableScreen extends Screen {
         int centerX = this.width / 2;
         int centerY = this.height / 2;
 
-        ignoreButton = ButtonWidget.builder(
-                        Text.literal("Ohita"),
-                        button -> close()
+        ignoreButton = Button.builder(
+                        Component.literal("Ohita"),
+                        button -> onClose()
                 )
-                .dimensions(centerX - 100, centerY + 40, 90, 20)
+                .bounds(centerX - 100, centerY + 40, 90, 20)
                 .build();
-        this.addDrawableChild(ignoreButton);
+        this.addRenderableWidget(ignoreButton);
 
-        updateButton = ButtonWidget.builder(
-                        Text.literal("Päivitä nyt"),
+        updateButton = Button.builder(
+                        Component.literal("Päivitä nyt"),
                         button -> startDownload()
                 )
-                .dimensions(centerX + 10, centerY + 40, 90, 20)
+                .bounds(centerX + 10, centerY + 40, 90, 20)
                 .build();
-        this.addDrawableChild(updateButton);
+        this.addRenderableWidget(updateButton);
     }
 
     private void startDownload() {
@@ -108,14 +108,14 @@ public class UpdateAvailableScreen extends Screen {
                     long written = java.nio.file.Files.size(target);
                     if (contentLength.isPresent() && contentLength.getAsLong() != written) {
                         try { java.nio.file.Files.deleteIfExists(target); } catch (Exception ignored) {}
-                        MinecraftClient.getInstance().execute(() -> {
+                        Minecraft.getInstance().execute(() -> {
                             statusMessage = "Lataus epäonnistui: tiedosto epätäydellinen";
                             downloading = false;
                             if (ignoreButton != null) { ignoreButton.visible = true; ignoreButton.active = true; }
                             if (updateButton != null) { updateButton.visible = true; updateButton.active = true; }
                         });
                     } else {
-                        MinecraftClient.getInstance().execute(() -> {
+                        Minecraft.getInstance().execute(() -> {
                             statusMessage = "Lataus valmis. Käynnistä Minecraft uudelleen ja poista vanha suomitiertagger-jar mods-kansiosta manuaalisesti.";
                             downloading = false;
                             showPostDownloadButtons();
@@ -127,7 +127,7 @@ public class UpdateAvailableScreen extends Screen {
                         java.nio.file.Files.deleteIfExists(target);
                     } catch (Exception ignored) {}
 
-                    MinecraftClient.getInstance().execute(() -> {
+                    Minecraft.getInstance().execute(() -> {
                         statusMessage = "Lataus epäonnistui: HTTP " + code;
                         downloading = false;
                         // Näytä alkuperäiset napit uudelleen, jotta käyttäjä voi yrittää uudestaan.
@@ -146,7 +146,7 @@ public class UpdateAvailableScreen extends Screen {
                     java.nio.file.Files.deleteIfExists(target);
                 } catch (Exception ignored) {}
 
-                MinecraftClient.getInstance().execute(() -> {
+                Minecraft.getInstance().execute(() -> {
                     statusMessage = "Latausvirhe: " + e.getClass().getSimpleName();
                     downloading = false;
                     if (ignoreButton != null) {
@@ -163,14 +163,14 @@ public class UpdateAvailableScreen extends Screen {
     }
 
     @Override
-    public void close() {
-        this.client.setScreen(parent);
+    public void onClose() {
+        this.minecraft.setScreen(parent);
     }
 
     @Override
-    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+    public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
         // Let the base Screen handle background + widgets (buttons) first.
-        super.render(context, mouseX, mouseY, delta);
+        super.extractRenderState(context, mouseX, mouseY, delta);
 
         int centerX = this.width / 2;
         int y = this.height / 2 - 40;
@@ -178,8 +178,8 @@ public class UpdateAvailableScreen extends Screen {
         // While downloading, only show the progress text.
         if (downloading) {
             if (!statusMessage.isEmpty()) {
-                context.drawCenteredTextWithShadow(this.textRenderer,
-                        Text.literal(statusMessage), centerX, y, 0xFF00FF00);
+                context.centeredText(this.font,
+                        Component.literal(statusMessage), centerX, y, 0xFF00FF00);
             }
             return;
         }
@@ -188,16 +188,16 @@ public class UpdateAvailableScreen extends Screen {
         // just show the completion text.
         if (restartButton != null && restartButton.visible) {
             if (!statusMessage.isEmpty()) {
-                context.drawCenteredTextWithShadow(this.textRenderer,
-                        Text.literal(statusMessage), centerX, y, 0xFF00FF00);
+                context.centeredText(this.font,
+                        Component.literal(statusMessage), centerX, y, 0xFF00FF00);
             }
             return;
         }
 
         // Normal pre-download / error state: show full info.
         // Title in Finnish
-        context.drawCenteredTextWithShadow(this.textRenderer,
-                Text.literal("Suomi Tier Taggeristä on uusi versio saatavilla!"),
+        context.centeredText(this.font,
+                Component.literal("Suomi Tier Taggeristä on uusi versio saatavilla!"),
                 centerX, y, 0xFF55FFFF); // light blue
         y += 14;
 
@@ -206,21 +206,21 @@ public class UpdateAvailableScreen extends Screen {
         String latestDisplay = stripMinecraftSuffix(info.latestVersion);
 
         // Old version in red
-        context.drawCenteredTextWithShadow(this.textRenderer,
-                Text.literal("Nykyinen: " + currentDisplay),
+        context.centeredText(this.font,
+                Component.literal("Nykyinen: " + currentDisplay),
                 centerX, y, 0xFFFF5555);
         y += 12;
 
         // New version in green
-        context.drawCenteredTextWithShadow(this.textRenderer,
-                Text.literal("Uusin: " + latestDisplay),
+        context.centeredText(this.font,
+                Component.literal("Uusin: " + latestDisplay),
                 centerX, y, 0xFF55FF55);
         y += 12;
 
         // Status message (e.g. errors)
         if (!statusMessage.isEmpty()) {
-            context.drawCenteredTextWithShadow(this.textRenderer,
-                    Text.literal(statusMessage), centerX, y, 0xFF00FF00);
+            context.centeredText(this.font,
+                    Component.literal(statusMessage), centerX, y, 0xFF00FF00);
         }
     }
 
@@ -238,29 +238,29 @@ public class UpdateAvailableScreen extends Screen {
         int centerY = this.height / 2;
 
         if (restartButton == null) {
-            restartButton = ButtonWidget.builder(
-                    Text.literal("Käynnistä uudelleen nyt"),
+            restartButton = Button.builder(
+                    Component.literal("Käynnistä uudelleen nyt"),
                     button -> {
-                        MinecraftClient client = MinecraftClient.getInstance();
+                        Minecraft client = Minecraft.getInstance();
                         if (client != null) {
-                            client.scheduleStop();
+                            client.stop();
                         }
                     }
             )
-            .dimensions(centerX - 140, centerY + 40, 130, 20)
+            .bounds(centerX - 140, centerY + 40, 130, 20)
             .build();
         }
 
         if (continueButton == null) {
-            continueButton = ButtonWidget.builder(
-                    Text.literal("Jatka peliin"),
-                    button -> close()
+            continueButton = Button.builder(
+                    Component.literal("Jatka peliin"),
+                    button -> onClose()
             )
-            .dimensions(centerX + 10, centerY + 40, 130, 20)
+            .bounds(centerX + 10, centerY + 40, 130, 20)
             .build();
         }
 
-        this.addDrawableChild(restartButton);
-        this.addDrawableChild(continueButton);
+        this.addRenderableWidget(restartButton);
+        this.addRenderableWidget(continueButton);
     }
 }

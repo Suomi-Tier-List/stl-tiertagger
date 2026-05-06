@@ -1,15 +1,11 @@
 pluginManagement {
-	repositories {
-		maven {
-			name = 'Fabric'
-			url = 'https://maven.fabricmc.net/'
-		}
-		maven {
-			name = 'Fabric Snapshots'
-			url = 'https://maven.fabricmc.net/net/fabricmc/fabric-loom/'
-		}
-		gradlePluginPortal()
-	}
+    repositories {
+        maven {
+            name = 'Fabric'
+            url = 'https://maven.fabricmc.net/'
+        }
+        gradlePluginPortal()
+    }
 }
 
 rootProject.name = 'tiertagger'

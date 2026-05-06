@@ -1,4 +1,3 @@
-
 package com.tiertagger.config;
 
 import com.google.gson.Gson;

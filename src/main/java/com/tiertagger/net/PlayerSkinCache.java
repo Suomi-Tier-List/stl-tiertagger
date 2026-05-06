@@ -1,9 +1,9 @@
 package com.tiertagger.net;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.texture.NativeImage;
-import net.minecraft.client.texture.NativeImageBackedTexture;
-import net.minecraft.util.Identifier;
+import net.minecraft.client.Minecraft;
+import com.mojang.blaze3d.platform.NativeImage;
+import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.resources.Identifier;
 
 import java.io.InputStream;
 import java.net.URI;
@@ -52,9 +52,9 @@ public final class PlayerSkinCache {
             evictedWhileLoading.add(key);
         }
         if (id != null) {
-            MinecraftClient mc = MinecraftClient.getInstance();
+            Minecraft mc = Minecraft.getInstance();
             if (mc != null) {
-                mc.execute(() -> mc.getTextureManager().destroyTexture(id));
+                mc.execute(() -> mc.getTextureManager().release(id));
             }
         }
     }
@@ -88,7 +88,7 @@ public final class PlayerSkinCache {
                 pending.remove(key);
                 return;
             }
-            MinecraftClient mc = MinecraftClient.getInstance();
+            Minecraft mc = Minecraft.getInstance();
             if (mc == null) { image.close(); pending.remove(key); return; }
             mc.execute(() -> {
                 try {
@@ -96,10 +96,10 @@ public final class PlayerSkinCache {
                         image.close();
                         return;
                     }
-                    Identifier id = Identifier.of("tiertagger", "skin_bust_" + key);
-                    NativeImageBackedTexture tex = new NativeImageBackedTexture(() -> "tiertagger_bust_" + key, image);
+                    Identifier id = Identifier.fromNamespaceAndPath("tiertagger", "skin_bust_" + key);
+                    DynamicTexture tex = new DynamicTexture(() -> "tiertagger_bust_" + key, image);
                     try {
-                        mc.getTextureManager().registerTexture(id, tex);
+                        mc.getTextureManager().register(id, tex);
                         cache.put(key, id);
                     } catch (Exception e) {
                         tex.close();

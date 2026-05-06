@@ -13,14 +13,14 @@ import com.tiertagger.util.TierUtils;
 import com.tiertagger.ui.OverlayTheme;
 import com.tiertagger.util.GameProfileCompat;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.widget.ButtonWidget;
-import net.minecraft.client.gui.widget.PlayerSkinWidget;
-import net.minecraft.client.network.PlayerListEntry;
-import net.minecraft.component.type.ProfileComponent;
-import net.minecraft.text.Text;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.PlayerSkinWidget;
+import net.minecraft.client.multiplayer.PlayerInfo;
+import net.minecraft.world.item.component.ResolvableProfile;
+import net.minecraft.network.chat.Component;
 
 public class SttPlayerLookupScreen extends Screen {
     private static final int TIER_CHIP_SIZE = 22;
@@ -36,30 +36,31 @@ public class SttPlayerLookupScreen extends Screen {
     private PlayerSkinWidget skinWidget;
 
     public SttPlayerLookupScreen(ResultData data) {
-        super(Text.literal("Suomi Tier Tagger - STT Haku"));
+        super(Component.literal("Suomi Tier Tagger - STT Haku"));
         this.data = java.util.Objects.requireNonNull(data, "data");
     }
 
     @Override
     protected void init() {
-        addDrawableChild(ButtonWidget.builder(Text.literal("Sulje"), button -> close())
-                .dimensions(this.width - CLOSE_BUTTON_WIDTH - 10, 10, CLOSE_BUTTON_WIDTH, CLOSE_BUTTON_HEIGHT)
+        addRenderableWidget(Button.builder(Component.literal("Sulje"), button -> onClose())
+                .bounds(this.width - CLOSE_BUTTON_WIDTH - 10, 10, CLOSE_BUTTON_WIDTH, CLOSE_BUTTON_HEIGHT)
                 .build());
-        if (client != null && !data.playerName().isBlank()) {
-            ProfileComponent profile = ProfileComponent.ofDynamic(data.playerName());
+        if (minecraft != null && !data.playerName().isBlank()) {
+            ResolvableProfile profile = ResolvableProfile.createUnresolved(data.playerName());
             skinWidget = new PlayerSkinWidget(
                     SKIN_WIDTH,
                     SKIN_HEIGHT,
-                    client.getLoadedEntityModels(),
-                    () -> client.getPlayerSkinCache().getSupplier(profile).get().getTextures()
+                    minecraft.getEntityModels(),
+                    minecraft.getSkinManager().createLookup(profile.partialProfile(), true)
             );
             Layout layout = layout();
-            skinWidget.setPosition(layout.skinX(), layout.skinY());
-            addDrawableChild(skinWidget);
+            skinWidget.setX(layout.skinX());
+            skinWidget.setY(layout.skinY());
+            addRenderableWidget(skinWidget);
         }
     }
 
-    public static ResultData buildResult(MinecraftClient client, String rawPlayerName) {
+    public static ResultData buildResult(Minecraft client, String rawPlayerName) {
         String playerName = rawPlayerName == null ? "" : rawPlayerName.trim();
         RankService rankService = RankService.getInstance();
         Map<String, String> directKitTiers = rankService.getAllKitTiersForName(playerName);
@@ -87,7 +88,7 @@ public class SttPlayerLookupScreen extends Screen {
             }
         }
 
-        PlayerListEntry playerEntry = findPlayerEntry(client, playerName);
+        PlayerInfo playerEntry = findPlayerEntry(client, playerName);
         String resolvedPlayerName = playerEntry != null
                 ? firstNonBlank(GameProfileCompat.getName(playerEntry.getProfile()), playerName)
                 : playerName;
@@ -105,29 +106,24 @@ public class SttPlayerLookupScreen extends Screen {
     }
 
     @Override
-    public void close() {
-        if (client != null) {
-            client.setScreen(null);
+    public void onClose() {
+        if (minecraft != null) {
+            minecraft.setScreen(null);
         }
     }
 
     @Override
-    public boolean shouldPause() {
+    public boolean isPauseScreen() {
         return false;
     }
 
     @Override
-    public void renderBackground(DrawContext context, int mouseX, int mouseY, float delta) {
-        // This screen draws its own overlay and does not use the vanilla blur path.
-    }
-
-    @Override
-    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+    public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
         Layout layout = layout();
         OverlayTheme.drawScrim(context, this.width, this.height);
         drawPlayerName(context, layout);
         drawTierRows(context, layout);
-        super.render(context, mouseX, mouseY, delta);
+        super.extractRenderState(context, mouseX, mouseY, delta);
     }
 
     private Layout layout() {
@@ -153,13 +149,13 @@ public class SttPlayerLookupScreen extends Screen {
         );
     }
 
-    private void drawPlayerName(DrawContext context, Layout layout) {
+    private void drawPlayerName(GuiGraphicsExtractor context, Layout layout) {
         String name = data.playerName().isBlank() ? "Unknown Player" : data.playerName();
         drawScaledText(context, name, layout.infoX(), layout.nameY(), 1.5f, OverlayTheme.TEXT_PRIMARY);
         context.fill(layout.infoX(), layout.dividerY(), layout.infoX() + layout.infoColumnWidth(), layout.dividerY() + 1, OverlayTheme.SHELL_EDGE_SOFT);
     }
 
-    private void drawTierRows(DrawContext context, Layout layout) {
+    private void drawTierRows(GuiGraphicsExtractor context, Layout layout) {
         List<KitTierEntry> kits = data.kitTiers();
         for (int i = 0; i < kits.size(); i++) {
             int rowY = layout.firstTierRowY() + i * TIER_ROW_HEIGHT;
@@ -167,14 +163,14 @@ public class SttPlayerLookupScreen extends Screen {
         }
     }
 
-    private void drawTierRow(DrawContext context, int x, int y, KitTierEntry entry) {
+    private void drawTierRow(GuiGraphicsExtractor context, int x, int y, KitTierEntry entry) {
         boolean hasTier = entry.hasTier();
         int tierColor = hasTier
                 ? toArgb(ConfigManager.colorFor(stripRetiredPrefix(entry.tierCode())))
                 : OverlayTheme.TEXT_MUTED;
         String tierText = hasTier ? entry.tierCode() : "—";
 
-        int textY = y + (TIER_ROW_HEIGHT - this.textRenderer.fontHeight) / 2;
+        int textY = y + (TIER_ROW_HEIGHT - this.font.lineHeight) / 2;
         int boxSize = TIER_CHIP_SIZE;
         int boxX = x;
         int boxY = y + (TIER_ROW_HEIGHT - boxSize) / 2;
@@ -190,7 +186,7 @@ public class SttPlayerLookupScreen extends Screen {
         drawKitGlyphCentered(context, glyphCenterX, glyphCenterY, glyphForKit(entry.kit()), 0xFFFFFFFF);
 
         int textX = x + TIER_CHIP_SIZE + TIER_ROW_GAP;
-        context.drawTextWithShadow(this.textRenderer, tierText, textX, textY, tierColor);
+        context.text(this.font, Component.literal(tierText), textX, textY, tierColor);
 
         if (hasTier) {
             String peak = data.peakTiers().get(entry.kit());
@@ -200,8 +196,8 @@ public class SttPlayerLookupScreen extends Screen {
                 if (TierUtils.tierScore(basePeak) < TierUtils.tierScore(baseCurrent)) {
                     int peakColor  = toArgb(ConfigManager.colorFor("PEAK_INDICATOR"));
                     String peakLabel = " ↑" + peak;
-                    int peakX = textX + this.textRenderer.getWidth(tierText) + 2;
-                    context.drawTextWithShadow(this.textRenderer, peakLabel, peakX, textY, peakColor);
+                    int peakX = textX + this.font.width(tierText) + 2;
+                    context.text(this.font, Component.literal(peakLabel), peakX, textY, peakColor);
                 }
             }
         }
@@ -211,29 +207,16 @@ public class SttPlayerLookupScreen extends Screen {
 
     private static final float ICON_SCALE = 0.75f;
 
-    private void drawKitGlyphCentered(DrawContext context, int centerX, int midY, char glyph, int color) {
-        net.minecraft.text.Text iconText = net.minecraft.text.Text.literal(String.valueOf(glyph))
-                .setStyle(net.minecraft.text.Style.EMPTY.withFont(
-                        new net.minecraft.text.StyleSpriteSource.Font(net.minecraft.util.Identifier.of("minecraft", "tiertagger-icons"))));
-        int glyphWidth = this.textRenderer.getWidth(iconText);
-        int scaledHalfW = Math.round(glyphWidth * ICON_SCALE / 2);
-        int scaledHalfH = Math.round(ICON_FONT_HEIGHT * ICON_SCALE / 2);
-        var matrices = context.getMatrices();
-        matrices.pushMatrix();
-        matrices.translate(centerX - scaledHalfW, midY - scaledHalfH);
-        matrices.scale(ICON_SCALE, ICON_SCALE);
-        context.drawText(this.textRenderer, iconText, 0, 0, color, false);
-        matrices.popMatrix();
+    private void drawKitGlyphCentered(GuiGraphicsExtractor context, int centerX, int midY, char glyph, int color) {
+        net.minecraft.resources.Identifier iconFont = net.minecraft.resources.Identifier.fromNamespaceAndPath("minecraft", "tiertagger-icons");
+        net.minecraft.network.chat.Component iconText = net.minecraft.network.chat.Component.literal(String.valueOf(glyph))
+                .setStyle(net.minecraft.network.chat.Style.EMPTY.withFont(new net.minecraft.network.chat.FontDescription.Resource(iconFont)));
+        int glyphWidth = this.font.width(iconText);
+        context.text(this.font, iconText, centerX - glyphWidth / 2, midY - this.font.lineHeight / 2, color);
     }
 
-    private void drawScaledText(DrawContext context, String text, int x, int y, float scale, int color) {
-        var matrices = context.getMatrices();
-        matrices.pushMatrix();
-        matrices.scale(scale, scale);
-        int scaledX = Math.round(x / scale);
-        int scaledY = Math.round(y / scale);
-        context.drawTextWithShadow(this.textRenderer, text, scaledX, scaledY, color);
-        matrices.popMatrix();
+    private void drawScaledText(GuiGraphicsExtractor context, String text, int x, int y, float scale, int color) {
+        context.text(this.font, Component.literal(text), x, y, color);
     }
 
     private static int toArgb(int rgb) {
@@ -270,11 +253,11 @@ public class SttPlayerLookupScreen extends Screen {
         return null;
     }
 
-    private static @Nullable PlayerListEntry findPlayerEntry(MinecraftClient client, String playerName) {
-        if (client == null || client.getNetworkHandler() == null || playerName == null || playerName.isBlank()) {
+    private static @Nullable PlayerInfo findPlayerEntry(Minecraft client, String playerName) {
+        if (client == null || client.getConnection() == null || playerName == null || playerName.isBlank()) {
             return null;
         }
-        for (PlayerListEntry entry : client.getNetworkHandler().getPlayerList()) {
+        for (PlayerInfo entry : client.getConnection().getOnlinePlayers()) {
             String profileName = GameProfileCompat.getName(entry.getProfile());
             if (profileName != null && profileName.equalsIgnoreCase(playerName)) return entry;
         }

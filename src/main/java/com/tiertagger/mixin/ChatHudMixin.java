@@ -4,13 +4,11 @@ import com.tiertagger.TierTaggerClient;
 import com.tiertagger.config.ConfigManager;
 import com.tiertagger.net.RankService;
 import com.tiertagger.util.TierUtils;
-import net.minecraft.client.gui.hud.ChatHud;
-import net.minecraft.client.gui.hud.MessageIndicator;
-import net.minecraft.network.message.MessageSignatureData;
-import net.minecraft.text.MutableText;
-import net.minecraft.text.Style;
-import net.minecraft.text.Text;
-import net.minecraft.text.TextColor;
+import net.minecraft.client.gui.components.ChatComponent;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.chat.Style;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.TextColor;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
@@ -19,14 +17,17 @@ import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-@Mixin(ChatHud.class)
+// TODO(Ravel): can not resolve target class ChatHud
+// TODO(Ravel): can not resolve target class ChatHud
+@Mixin(ChatComponent.class)
 public abstract class ChatHudMixin {
 
     private static final Pattern NAME_PATTERN = Pattern.compile("<([A-Za-z0-9_]{1,16})>");
 
-    @ModifyVariable(method = "addMessage(Lnet/minecraft/text/Text;Lnet/minecraft/network/message/MessageSignatureData;Lnet/minecraft/client/gui/hud/MessageIndicator;)V",
-            at = @At("HEAD"), argsOnly = true)
-    private Text tiertagger$injectChatIcon(Text message) {
+    // TODO(Ravel): no target class
+// TODO(Ravel): no target class
+    @ModifyVariable(method = "addMessage", at = @At("HEAD"), argsOnly = true)
+    private Component tiertagger$injectChatIcon(Component message) {
         if (ConfigManager.isDisabled()) return message;
         if (message == null) return message;
 
@@ -36,9 +37,9 @@ public abstract class ChatHudMixin {
         String name = m.group(1);
 
         String cacheKey = "chat:" + name.toLowerCase(java.util.Locale.ROOT) + ":" + com.tiertagger.config.ConfigManager.get().selectedKit;
-        Text hit = TierTaggerClient.nametagCache.get(cacheKey);
+        Component hit = TierTaggerClient.nametagCache.get(cacheKey);
 
-        Text iconPrefix;
+        Component iconPrefix;
         if (hit != null) {
             iconPrefix = hit;
         } else {
@@ -67,22 +68,22 @@ public abstract class ChatHudMixin {
             TierTaggerClient.putNametagCache(cacheKey, iconPrefix);
         }
 
-        MutableText result = Text.empty().append(iconPrefix).append(Text.literal(" ")).append(message);
+        MutableComponent result = Component.empty().append(iconPrefix).append(Component.literal(" ")).append(message);
         return result;
     }
 
-    private Text buildIconText(String kit, String tier) {
+    private Component buildIconText(String kit, String tier) {
         String base = tier.startsWith("R") ? tier.substring(1) : tier;
         int rgb = ConfigManager.colorFor(base);
-        MutableText t = Text.empty();
+        MutableComponent t = Component.empty();
         if (kit != null) {
             String icon = iconForCanonicalKit(kit);
             if (icon != null) {
-                net.minecraft.util.Identifier iconFont = net.minecraft.util.Identifier.of("minecraft", "tiertagger-icons-sm");
-                t.append(Text.literal(icon).setStyle(Style.EMPTY.withFont(new net.minecraft.text.StyleSpriteSource.Font(iconFont))));
+                net.minecraft.resources.Identifier iconFont = net.minecraft.resources.Identifier.fromNamespaceAndPath("minecraft", "tiertagger-icons-sm");
+                t.append(Component.literal(icon).setStyle(Style.EMPTY.withFont(new net.minecraft.network.chat.FontDescription.Resource(iconFont))));
             }
         }
-        t.append(Text.literal(tier).setStyle(Style.EMPTY.withColor(TextColor.fromRgb(rgb))));
+        t.append(Component.literal(tier).setStyle(Style.EMPTY.withColor(TextColor.fromRgb(rgb))));
         return t;
     }
 

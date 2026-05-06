@@ -1,6 +1,6 @@
 package com.tiertagger.ui;
 
-import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 public final class OverlayTheme {
     public static final int SCRIM            = 0xA8101318;
@@ -20,13 +20,13 @@ public final class OverlayTheme {
     private OverlayTheme() {
     }
 
-    public static void drawScrim(DrawContext context, int width, int height) {
+    public static void drawScrim(GuiGraphicsExtractor context, int width, int height) {
         context.fill(0, 0, width, height, SCRIM);
         context.fillGradient(0, 0, width, height / 2, 0x22000000, 0x00000000);
         context.fillGradient(0, height / 3, width, height, 0x00000000, 0x33000000);
     }
 
-    public static void drawPanel(DrawContext context, int x, int y, int width, int height, int fillColor, int borderColor) {
+    public static void drawPanel(GuiGraphicsExtractor context, int x, int y, int width, int height, int fillColor, int borderColor) {
         int x2 = x + width;
         int y2 = y + height;
         context.fill(x, y, x2, y2, fillColor);
@@ -36,7 +36,7 @@ public final class OverlayTheme {
         context.fill(x2 - 1, y, x2, y2, borderColor);
     }
 
-    public static void drawDivider(DrawContext context, int x, int y, int width) {
+    public static void drawDivider(GuiGraphicsExtractor context, int x, int y, int width) {
         context.fill(x, y, x + width, y + 1, CARD_EDGE);
     }
 }

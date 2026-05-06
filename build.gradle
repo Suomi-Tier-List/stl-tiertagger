@@ -1,59 +1,38 @@
-
 plugins {
-id 'fabric-loom' version '1.13.6'
+    id 'net.fabricmc.fabric-loom' version '1.16-SNAPSHOT'
     id 'maven-publish'
 }
 
-def versionAtLeast = { String actual, String minimum ->
-    List<Integer> actualParts = actual.tokenize('.').collect { it as Integer }
-    List<Integer> minimumParts = minimum.tokenize('.').collect { it as Integer }
-    int count = Math.max(actualParts.size(), minimumParts.size())
-
-    for (int i = 0; i < count; i++) {
-        int actualPart = i < actualParts.size() ? actualParts[i] : 0
-        int minimumPart = i < minimumParts.size() ? minimumParts[i] : 0
-        if (actualPart != minimumPart) {
-            return actualPart > minimumPart
-        }
-    }
-
-    return true
+base {
+    archivesName = project.archives_base_name
 }
 
-def mcTag = project.findProperty('mc_tag') ?: project.minecraft_version
-def modernFlavor = versionAtLeast(project.minecraft_version.toString(), '1.21.11') ? 'modern_latest' : 'modern_legacy'
-version = "${project.mod_version}+mc${mcTag}"
+version = "${project.mod_version}+mc${project.minecraft_version}"
 group = project.maven_group
+
+repositories {
+    mavenCentral()
+    // Loom adds the Fabric maven automatically, but it doesn't hurt to have it:
+    maven { url = 'https://maven.fabricmc.net/' }
+}
 
 sourceSets {
     main {
         java {
-            srcDir "src/versioned/modern/java"
-            srcDir "src/versioned/${modernFlavor}/java"
+            srcDir 'src/versioned/modern_latest/java'
         }
     }
 }
 
-repositories {
-    maven {
-        name = 'Fabric'
-        url = 'https://maven.fabricmc.net/'
-    }
-    mavenCentral()
-}
-
 dependencies {
-    minecraft "com.mojang:minecraft:${project.minecraft_version}"
-    // Use Yarn mappings configured in gradle.properties for the selected Minecraft version
-    mappings "net.fabricmc:yarn:${project.yarn_mappings}:v2"
-    modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
-    // Fabric API for client render and events
-    modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+    minecraft "com.mojang:minecraft:26.1"
 
-    // JSON parsing
+    implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+
     implementation 'com.google.code.gson:gson:2.11.0'
-
 }
+
 
 processResources {
     inputs.property "version", project.version
@@ -68,7 +47,7 @@ processResources {
     }
 }
 
-def targetJavaVersion = 21
+def targetJavaVersion = 25
 tasks.withType(JavaCompile).configureEach {
     it.options.encoding = "UTF-8"
     it.options.release = targetJavaVersion
@@ -76,20 +55,5 @@ tasks.withType(JavaCompile).configureEach {
 
 java {
     toolchain.languageVersion = JavaLanguageVersion.of(targetJavaVersion)
-    archivesBaseName = project.archives_base_name
     withSourcesJar()
-}
-
-jar {
-    from("LICENSE") {
-        rename { "${it}_${project.archivesBaseName}"}
-    }
-}
-
-publishing {
-    publications {
-        maven(MavenPublication) {
-            from components.java
-        }
-    }
 }

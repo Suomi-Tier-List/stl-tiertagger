@@ -1,14 +1,14 @@
 package com.tiertagger.config;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.widget.ButtonWidget;
-import net.minecraft.client.gl.RenderPipelines;
-import net.minecraft.client.texture.NativeImage;
-import net.minecraft.client.texture.NativeImageBackedTexture;
-import net.minecraft.text.Text;
-import net.minecraft.util.Identifier;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.renderer.RenderPipelines;
+import com.mojang.blaze3d.platform.NativeImage;
+import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 
 import java.util.Locale;
 import java.util.function.Consumer;
@@ -33,15 +33,15 @@ public class ColorPickerScreen extends Screen {
     private boolean draggingHue = false;
     private boolean draggingSV = false;
 
-    private NativeImageBackedTexture hueBarTexture;
-    private NativeImageBackedTexture svTexture;
+    private DynamicTexture hueBarTexture;
+    private DynamicTexture svTexture;
     private float lastSvHue = Float.NaN;
 
-    private static final Identifier HUE_BAR_ID = Identifier.of("tiertagger", "color_picker_hue");
-    private static final Identifier SV_ID = Identifier.of("tiertagger", "color_picker_sv");
+    private static final Identifier HUE_BAR_ID = Identifier.fromNamespaceAndPath("tiertagger", "color_picker_hue");
+    private static final Identifier SV_ID = Identifier.fromNamespaceAndPath("tiertagger", "color_picker_sv");
 
     public ColorPickerScreen(Screen parent, String initialHex, Consumer<String> onPick) {
-        super(Text.literal("Valitse väri"));
+        super(Component.literal("Valitse väri"));
         this.parent = parent;
         this.onPick = onPick;
         int rgb = parseHexSafe(initialHex);
@@ -68,15 +68,15 @@ public class ColorPickerScreen extends Screen {
 
         // Textures built lazily in render() to ensure GPU context is ready
 
-        this.addDrawableChild(ButtonWidget.builder(Text.literal("OK"), b -> {
+        this.addRenderableWidget(Button.builder(Component.literal("OK"), b -> {
             String hex = toHex(hsvToRgb(hue, sat, val));
             onPick.accept(hex);
-            MinecraftClient.getInstance().setScreen(parent);
-        }).dimensions(centerX - 90, svY + svH + 20, 80, 20).build());
+            Minecraft.getInstance().setScreen(parent);
+        }).bounds(centerX - 90, svY + svH + 20, 80, 20).build());
 
-        this.addDrawableChild(ButtonWidget.builder(Text.literal("Peruuta"), b -> {
-            MinecraftClient.getInstance().setScreen(parent);
-        }).dimensions(centerX + 10, svY + svH + 20, 80, 20).build());
+        this.addRenderableWidget(Button.builder(Component.literal("Peruuta"), b -> {
+            Minecraft.getInstance().setScreen(parent);
+        }).bounds(centerX + 10, svY + svH + 20, 80, 20).build());
     }
 
     private void buildHueBarTexture() {
@@ -85,12 +85,12 @@ public class ColorPickerScreen extends Screen {
             float h = 360f * i / (hueH - 1);
             int abgr = toNativeImageArgb(hsvToRgb(h, 1f, 1f));
             for (int x = 0; x < hueW; x++) {
-                img.setColorArgb(x, i, abgr);
+                img.setPixelABGR(x, i, abgr);
             }
         }
         if (hueBarTexture != null) hueBarTexture.close();
-        hueBarTexture = new NativeImageBackedTexture(() -> "tiertagger_color_picker_hue", img);
-        MinecraftClient.getInstance().getTextureManager().registerTexture(HUE_BAR_ID, hueBarTexture);
+        hueBarTexture = new DynamicTexture(() -> "tiertagger_color_picker_hue", img);
+        Minecraft.getInstance().getTextureManager().register(HUE_BAR_ID, hueBarTexture);
     }
 
     private void buildSvTexture() {
@@ -99,12 +99,12 @@ public class ColorPickerScreen extends Screen {
             float v = 1f - (float) y / (svH - 1);
             for (int x = 0; x < svW; x++) {
                 float s = (float) x / (svW - 1);
-                img.setColorArgb(x, y, toNativeImageArgb(hsvToRgb(hue, s, v)));
+                img.setPixelABGR(x, y, toNativeImageArgb(hsvToRgb(hue, s, v)));
             }
         }
         if (svTexture != null) svTexture.close();
-        svTexture = new NativeImageBackedTexture(() -> "tiertagger_color_picker_sv", img);
-        MinecraftClient.getInstance().getTextureManager().registerTexture(SV_ID, svTexture);
+        svTexture = new DynamicTexture(() -> "tiertagger_color_picker_sv", img);
+        Minecraft.getInstance().getTextureManager().register(SV_ID, svTexture);
         lastSvHue = hue;
     }
 
@@ -114,15 +114,15 @@ public class ColorPickerScreen extends Screen {
     }
 
     @Override
-    public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
+    public void extractRenderState(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta) {
         ctx.fill(0, 0, this.width, this.height, 0x88000000);
-        super.render(ctx, mouseX, mouseY, delta);
+        super.extractRenderState(ctx, mouseX, mouseY, delta);
 
         String title = "Valitse väri";
-        int tw = this.textRenderer.getWidth(title);
+        int tw = this.font.width(title);
         int tx = (this.width - tw) / 2;
         ctx.fill(tx - 6, 14, tx + tw + 6, 32, 0xAA000000);
-        ctx.drawTextWithShadow(this.textRenderer, title, tx, 20, 0xFFFFFFFF);
+        ctx.text(this.font, Component.literal(title), tx, 20, 0xFFFFFFFF);
 
         // Build hue bar once; rebuild SV texture when hue changes
         if (hueBarTexture == null) buildHueBarTexture();
@@ -132,13 +132,13 @@ public class ColorPickerScreen extends Screen {
 
         // Hue bar — one draw call
         ctx.fill(hueX - 1, hueY - 1, hueX + hueW + 1, hueY + hueH + 1, 0xFF000000);
-        ctx.drawTexture(RenderPipelines.GUI_TEXTURED, HUE_BAR_ID, hueX, hueY, 0f, 0f, hueW, hueH, hueW, hueH);
+        ctx.blit(RenderPipelines.GUI_TEXTURED, HUE_BAR_ID, hueX, hueY, 0f, 0f, hueW, hueH, hueW, hueH);
         int selY = (int) (hueY + (hue / 360f) * (hueH - 1));
         ctx.fill(hueX - 2, selY - 1, hueX + hueW + 2, selY + 1, 0xFFFFFFFF);
 
         // SV square — one draw call
         ctx.fill(svX - 1, svY - 1, svX + svW + 1, svY + svH + 1, 0xFF000000);
-        ctx.drawTexture(RenderPipelines.GUI_TEXTURED, SV_ID, svX, svY, 0f, 0f, svW, svH, svW, svH);
+        ctx.blit(RenderPipelines.GUI_TEXTURED, SV_ID, svX, svY, 0f, 0f, svW, svH, svW, svH);
         int sx = (int) (svX + sat * (svW - 1));
         int sy = (int) (svY + (1f - val) * (svH - 1));
         ctx.fill(sx - 4, sy - 1, sx + 5, sy + 1, 0xFFFFFFFF);
@@ -150,22 +150,38 @@ public class ColorPickerScreen extends Screen {
         int cy = svY;
         ctx.fill(cx - 1, cy - 1, cx + 42, cy + 42, 0xFF000000);
         ctx.fill(cx, cy, cx + 40, cy + 40, 0xFF000000 | (rgb & 0xFFFFFF));
-        ctx.drawTextWithShadow(this.textRenderer, toHex(rgb), cx, cy + 46, 0xFFFFFFFF);
+        ctx.text(this.font, Component.literal(toHex(rgb)), cx, cy + 46, 0xFFFFFFFF);
     }
 
     @Override
     public void removed() {
         super.removed();
         if (hueBarTexture != null) {
-            MinecraftClient.getInstance().getTextureManager().destroyTexture(HUE_BAR_ID);
+            Minecraft.getInstance().getTextureManager().release(HUE_BAR_ID);
             hueBarTexture.close();
             hueBarTexture = null;
         }
         if (svTexture != null) {
-            MinecraftClient.getInstance().getTextureManager().destroyTexture(SV_ID);
+            Minecraft.getInstance().getTextureManager().release(SV_ID);
             svTexture.close();
             svTexture = null;
         }
+    }
+
+    @Override
+    public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent click, boolean consumed) {
+        return handleMouseClicked(click.x(), click.y(), click.button()) || super.mouseClicked(click, consumed);
+    }
+
+    @Override
+    public boolean mouseDragged(net.minecraft.client.input.MouseButtonEvent click, double dx, double dy) {
+        return handleMouseDragged(click.x(), click.y(), click.button(), dx, dy) || super.mouseDragged(click, dx, dy);
+    }
+
+    @Override
+    public boolean mouseReleased(net.minecraft.client.input.MouseButtonEvent click) {
+        handleMouseReleased(click.x(), click.y(), click.button());
+        return super.mouseReleased(click);
     }
 
     public boolean handleMouseClicked(double mouseX, double mouseY, int button) {

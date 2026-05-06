@@ -3,7 +3,7 @@ package com.tiertagger.util;
 import com.tiertagger.config.AdvancedConfigScreen;
 import com.tiertagger.config.ColorPickerScreen;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents;
-import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.gui.screens.Screen;
 
 public final class ScreenMouseEventsCompat {
     private ScreenMouseEventsCompat() {

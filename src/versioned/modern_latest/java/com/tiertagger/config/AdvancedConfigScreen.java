@@ -1,7 +1,7 @@
 package com.tiertagger.config;
 
-import net.minecraft.client.gui.Click;
-import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.gui.screens.Screen;
 
 public class AdvancedConfigScreen extends AdvancedConfigScreenBase {
     public AdvancedConfigScreen(Screen parent) {
@@ -9,7 +9,7 @@ public class AdvancedConfigScreen extends AdvancedConfigScreenBase {
     }
 
     @Override
-    public boolean mouseDragged(Click click, double deltaX, double deltaY) {
+    public boolean mouseDragged(MouseButtonEvent click, double deltaX, double deltaY) {
         if (handleScrollbarDragged(click.y())) {
             return true;
         }
@@ -17,7 +17,7 @@ public class AdvancedConfigScreen extends AdvancedConfigScreenBase {
     }
 
     @Override
-    public boolean mouseReleased(Click click) {
+    public boolean mouseReleased(MouseButtonEvent click) {
         finishScrollbarDrag();
         return super.mouseReleased(click);
     }

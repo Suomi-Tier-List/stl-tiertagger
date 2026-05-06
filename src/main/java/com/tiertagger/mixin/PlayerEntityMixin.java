@@ -5,12 +5,12 @@ import com.tiertagger.config.ConfigManager;
 import com.tiertagger.net.RankService;
 import com.tiertagger.util.TierUtils;
 import com.tiertagger.util.GameProfileCompat;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.text.MutableText;
-import net.minecraft.text.Style;
-import net.minecraft.text.Text;
-import net.minecraft.text.TextColor;
+import net.minecraft.client.Minecraft;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.chat.Style;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.TextColor;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -18,30 +18,34 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import java.util.Map;
 
-@Mixin(PlayerEntity.class)
+// TODO(Ravel): can not resolve target class Player
+// TODO(Ravel): can not resolve target class Player
+@Mixin(Player.class)
 public abstract class PlayerEntityMixin {
 
+    // TODO(Ravel): no target class
+// TODO(Ravel): no target class
     @Inject(method = "getDisplayName", at = @At("RETURN"), cancellable = true)
-    private void tiertagger$appendTierLabel(CallbackInfoReturnable<Text> cir) {
+    private void tiertagger$appendTierLabel(CallbackInfoReturnable<Component> cir) {
         if (ConfigManager.isDisabled()) return;
-        Text original = cir.getReturnValue();
+        Component original = cir.getReturnValue();
         if (original == null) return;
 
         var cfg = ConfigManager.get();
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         if (client != null && client.player != null) {
-            PlayerEntity self = (PlayerEntity) (Object) this;
-            if (self.getUuid().equals(client.player.getUuid()) && cfg.showSelf != null && !cfg.showSelf) return;
+            Player self = (Player) (Object) this;
+            if (self.getUUID().equals(client.player.getUUID()) && cfg.showSelf != null && !cfg.showSelf) return;
         }
 
-        PlayerEntity self = (PlayerEntity) (Object) this;
+        Player self = (Player) (Object) this;
         String name = GameProfileCompat.getName(self.getGameProfile());
         if (name == null || name.isBlank()) name = original.getString();
         if (name == null || name.isBlank()) return;
 
         // Cache hit
         String cacheKey = name.toLowerCase(java.util.Locale.ROOT) + ":" + com.tiertagger.config.ConfigManager.get().selectedKit;
-        Text hit = TierTaggerClient.nametagCache.get(cacheKey);
+        Component hit = TierTaggerClient.nametagCache.get(cacheKey);
         if (hit != null) { cir.setReturnValue(hit); return; }
 
         RankService rankService = RankService.getInstance();
@@ -85,8 +89,8 @@ public abstract class PlayerEntityMixin {
             }
         }
 
-        MutableText result = Text.empty();
-        MutableText slotA = buildSlotText(slotAKit, slotATier, peaks, showPeak, sepMode,
+        MutableComponent result = Component.empty();
+        MutableComponent slotA = buildSlotText(slotAKit, slotATier, peaks, showPeak, sepMode,
                 slotAPos == ConfigManager.SlotPosition.LEFT ? "left" : "right");
 
         if (slotAPos == ConfigManager.SlotPosition.LEFT  && slotA != null) result.append(slotA);
@@ -97,29 +101,29 @@ public abstract class PlayerEntityMixin {
         cir.setReturnValue(result);
     }
 
-    private MutableText buildSlotText(String kit, String tier, Map<String, String> peaks,
+    private MutableComponent buildSlotText(String kit, String tier, Map<String, String> peaks,
                                        boolean showPeak, ConfigManager.SeparatorMode sepMode, String separatorSide) {
         if (tier == null || tier.isBlank()) return null;
         String base   = tier.startsWith("R") ? tier.substring(1) : tier;
         int tierRgb   = ConfigManager.colorFor(base);
         String sep    = " | ";
 
-        MutableText t = Text.empty();
+        MutableComponent t = Component.empty();
         if ("right".equals(separatorSide)) {
             if (sepMode != ConfigManager.SeparatorMode.OFF) {
                 int sepRgb = sepMode == ConfigManager.SeparatorMode.ADAPTIVE ? tierRgb : ConfigManager.colorFor("SEPARATOR_STATIC");
-                t.append(Text.literal(sep).setStyle(Style.EMPTY.withColor(TextColor.fromRgb(sepRgb))));
+                t.append(Component.literal(sep).setStyle(Style.EMPTY.withColor(TextColor.fromRgb(sepRgb))));
             } else {
-                t.append(Text.literal(" "));
+                t.append(Component.literal(" "));
             }
         }
 
         if (kit != null) {
             String icon = iconForCanonicalKit(kit);
             if (icon != null) {
-                net.minecraft.util.Identifier iconFont = net.minecraft.util.Identifier.of("minecraft", "tiertagger-icons-sm");
-                t.append(Text.literal(icon).setStyle(Style.EMPTY.withFont(new net.minecraft.text.StyleSpriteSource.Font(iconFont))));
-                t.append(Text.literal(" "));
+                net.minecraft.resources.Identifier iconFont = net.minecraft.resources.Identifier.fromNamespaceAndPath("minecraft", "tiertagger-icons-sm");
+                t.append(Component.literal(icon).setStyle(Style.EMPTY.withFont(new net.minecraft.network.chat.FontDescription.Resource(iconFont))));
+                t.append(Component.literal(" "));
             }
         }
         String displayTier = tier;
@@ -134,14 +138,14 @@ public abstract class PlayerEntityMixin {
         }
         String displayBase = displayTier.startsWith("R") ? displayTier.substring(1) : displayTier;
         int displayRgb = ConfigManager.colorFor(displayBase);
-        t.append(Text.literal(displayTier).setStyle(Style.EMPTY.withColor(TextColor.fromRgb(displayRgb))));
+        t.append(Component.literal(displayTier).setStyle(Style.EMPTY.withColor(TextColor.fromRgb(displayRgb))));
 
         if ("left".equals(separatorSide)) {
             if (sepMode != ConfigManager.SeparatorMode.OFF) {
                 int sepRgb = sepMode == ConfigManager.SeparatorMode.ADAPTIVE ? tierRgb : ConfigManager.colorFor("SEPARATOR_STATIC");
-                t.append(Text.literal(sep).setStyle(Style.EMPTY.withColor(TextColor.fromRgb(sepRgb))));
+                t.append(Component.literal(sep).setStyle(Style.EMPTY.withColor(TextColor.fromRgb(sepRgb))));
             } else {
-                t.append(Text.literal(" "));
+                t.append(Component.literal(" "));
             }
         }
 

@@ -1,9 +1,9 @@
 package com.tiertagger.config;
 
 import com.tiertagger.util.TierUtils;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.widget.ButtonWidget;
-import net.minecraft.text.Text;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.network.chat.Component;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -11,7 +11,7 @@ import java.util.List;
 public class KitTab {
     private final AdvancedConfigScreen parent;
     private final List<String> options = new ArrayList<>();
-    private final List<ButtonWidget> optionButtons = new ArrayList<>();
+    private final List<Button> optionButtons = new ArrayList<>();
     private int selectedIndex = 0;
 
     public KitTab(AdvancedConfigScreen parent) {
@@ -40,16 +40,16 @@ public class KitTab {
             int y = parent.contentY(layout.gridY + row * 28);
             final int index = i;
 
-            ButtonWidget button = ButtonWidget.builder(Text.literal(buttonText(i)), ignored -> {
+            Button button = Button.builder(Component.literal(buttonText(i)), ignored -> {
                 selectedIndex = index;
                 parent.refreshCurrentView();
-            }).dimensions(x, y, buttonWidth, buttonHeight).build();
+            }).bounds(x, y, buttonWidth, buttonHeight).build();
             parent.addChild(button);
             optionButtons.add(button);
         }
     }
 
-    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+    public void render(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
         Layout layout = layout();
         int cardY = parent.contentY(0);
         int pad = parent.getCardPadding();
@@ -57,14 +57,14 @@ public class KitTab {
         parent.drawCard(context, parent.getContentX(), cardY, parent.getContentWidth(), layout.cardHeight, true);
         parent.drawCardTitle(context, "Kittivalinta", "Valitse, mitä kittiä nimikylttissä näytetään.", parent.getContentX() + pad, cardY + 14);
 
-        ButtonWidget selectedButton = getSelectedButton();
+        Button selectedButton = getSelectedButton();
         if (selectedButton != null) {
             parent.drawSelectionFrame(context, selectedButton);
         }
 
         String selected = options.isEmpty() ? "All" : options.get(selectedIndex);
-        context.drawTextWithShadow(parent.getTextRenderer(), "Valittu kitti", parent.getContentX() + pad, cardY + 46, parent.getPrimaryTextColor());
-        context.drawTextWithShadow(parent.getTextRenderer(), displayOption(selected), parent.getContentX() + pad, cardY + 60, parent.getAccentColor());
+        context.text(parent.getFont(), Component.literal("Valittu kitti"), parent.getContentX() + pad, cardY + 46, parent.getPrimaryTextColor());
+        context.text(parent.getFont(), Component.literal(displayOption(selected)), parent.getContentX() + pad, cardY + 60, parent.getAccentColor());
         parent.drawMutedText(context, "Kaikki n\u00E4ytt\u00E4\u00E4 parhaan tierin. Yksitt\u00E4inen valinta lukitsee tierin ja ikonin valittuun kittiin.", parent.getContentX() + pad, cardY + layout.cardHeight - 16);
     }
 
@@ -110,7 +110,7 @@ public class KitTab {
         return displayOption(options.get(index));
     }
 
-    private ButtonWidget getSelectedButton() {
+    private Button getSelectedButton() {
         if (selectedIndex < 0 || selectedIndex >= optionButtons.size()) {
             return null;
         }
