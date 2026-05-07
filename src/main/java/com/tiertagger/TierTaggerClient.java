@@ -81,6 +81,7 @@ public class TierTaggerClient implements ClientModInitializer {
 
         ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) -> ScreenMouseEventsCompat.attach(screen));
 
+        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> clearNametagCache());
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> clearNametagCache());
 
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> {
