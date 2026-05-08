@@ -7,6 +7,7 @@ import com.tiertagger.util.TierUtils;
 import com.tiertagger.util.GameProfileCompat;
 import net.minecraft.client.network.PlayerListEntry;
 import net.minecraft.text.MutableText;
+import net.minecraft.text.PlainTextContent;
 import net.minecraft.text.Style;
 import net.minecraft.text.Text;
 import net.minecraft.text.TextColor;
@@ -16,9 +17,12 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import java.util.Map;
+import java.util.regex.Pattern;
 
 @Mixin(PlayerListEntry.class)
 public abstract class PlayerListEntryMixin {
+
+    private static final Pattern PAPI_PATTERN = Pattern.compile("%\\w+%");
 
     @Inject(method = "getDisplayName", at = @At("RETURN"), cancellable = true)
     private void tiertagger$appendTierToTabList(CallbackInfoReturnable<Text> cir) {
@@ -82,7 +86,7 @@ public abstract class PlayerListEntryMixin {
             }
         }
 
-        Text baseName = (original != null) ? original : Text.literal(name);
+        Text baseName = (original != null) ? stripPapiPlaceholders(original) : Text.literal(name);
 
         MutableText slotA = buildSlotText(slotAKit, slotATier, peaks, showPeak, sepMode,
                 slotAPos == ConfigManager.SlotPosition.LEFT ? "left" : "right");
@@ -95,6 +99,25 @@ public abstract class PlayerListEntryMixin {
 
         TierTaggerClient.putNametagCache(cacheKey, result.copy());
         cir.setReturnValue(result);
+    }
+
+    private static Text stripPapiPlaceholders(Text text) {
+        if (!text.getString().contains("%")) return text;
+        return rebuildStripped(text);
+    }
+
+    private static MutableText rebuildStripped(Text text) {
+        MutableText result;
+        if (text.getContent() instanceof PlainTextContent plain) {
+            String cleaned = PAPI_PATTERN.matcher(plain.string()).replaceAll("").strip();
+            result = Text.literal(cleaned).setStyle(text.getStyle());
+        } else {
+            result = MutableText.of(text.getContent()).setStyle(text.getStyle());
+        }
+        for (Text sibling : text.getSiblings()) {
+            result.append(rebuildStripped(sibling));
+        }
+        return result;
     }
 
     private MutableText buildSlotText(String kit, String tier, Map<String, String> peaks,
