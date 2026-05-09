@@ -43,24 +43,27 @@ public abstract class PlayerEntityMixin {
         if (name == null || name.isBlank()) name = original.getString();
         if (name == null || name.isBlank()) return;
 
-        // Cache hit
-        String cacheKey = name.toLowerCase(java.util.Locale.ROOT) + ":" + com.tiertagger.config.ConfigManager.get().selectedKit;
-        Component hit = TierTaggerClient.nametagCache.get(cacheKey);
-        if (hit != null) { cir.setReturnValue(hit); return; }
-
-        RankService rankService = RankService.getInstance();
-        var kits   = rankService.getAllKitTiersForName(name);
-        var lbKits = rankService.getAllLeaderboardKitTiersForName(name);
-        var peaks  = rankService.getPeakKitTiersForName(name);
-        boolean hasTierData = (kits != null && !kits.isEmpty()) || (lbKits != null && !lbKits.isEmpty());
-        if (!hasTierData) return;
-
         ConfigManager.SlotPosition slotAPos = ConfigManager.getSlotAPosition();
-        ConfigManager.SeparatorMode sepMode  = ConfigManager.getSeparatorMode();
-        boolean showPeak                     = ConfigManager.isShowPeakInNametag();
+        if (slotAPos == ConfigManager.SlotPosition.OFF) return;
+        ConfigManager.SeparatorMode sepMode = ConfigManager.getSeparatorMode();
+        boolean showPeak = ConfigManager.isShowPeakInNametag();
 
-        String slotAKit = null, slotATier = null;
-        if (slotAPos != ConfigManager.SlotPosition.OFF) {
+        // Cache tier component only — not the full result — so server display name changes are reflected live
+        String cacheKey = "tier:" + name.toLowerCase(java.util.Locale.ROOT) + ":" + cfg.selectedKit + ":" + slotAPos.name();
+        Component cachedTier = TierTaggerClient.nametagCache.get(cacheKey);
+
+        MutableComponent slotA;
+        if (cachedTier != null) {
+            slotA = cachedTier.copy();
+        } else {
+            RankService rankService = RankService.getInstance();
+            var kits   = rankService.getAllKitTiersForName(name);
+            var lbKits = rankService.getAllLeaderboardKitTiersForName(name);
+            var peaks  = rankService.getPeakKitTiersForName(name);
+            boolean hasTierData = (kits != null && !kits.isEmpty()) || (lbKits != null && !lbKits.isEmpty());
+            if (!hasTierData) return;
+
+            String slotAKit = null, slotATier = null;
             String canonical = canonicalKitName(cfg.selectedKit);
             if ("All".equalsIgnoreCase(canonical)) {
                 Map<String, String> pool = new java.util.LinkedHashMap<>();
@@ -87,17 +90,17 @@ public abstract class PlayerEntityMixin {
                 slotATier = (kits != null) ? kits.get(canonical) : null;
                 if (slotATier == null) slotATier = lbKits.get(canonical);
             }
+
+            slotA = buildSlotText(slotAKit, slotATier, peaks, showPeak, sepMode,
+                    slotAPos == ConfigManager.SlotPosition.LEFT ? "left" : "right");
+            if (slotA == null) return;
+            TierTaggerClient.putNametagCache(cacheKey, slotA.copy());
         }
 
         MutableComponent result = Component.empty();
-        MutableComponent slotA = buildSlotText(slotAKit, slotATier, peaks, showPeak, sepMode,
-                slotAPos == ConfigManager.SlotPosition.LEFT ? "left" : "right");
-
-        if (slotAPos == ConfigManager.SlotPosition.LEFT  && slotA != null) result.append(slotA);
+        if (slotAPos == ConfigManager.SlotPosition.LEFT)  result.append(slotA);
         result.append(original);
-        if (slotAPos == ConfigManager.SlotPosition.RIGHT && slotA != null) result.append(slotA);
-
-        TierTaggerClient.putNametagCache(cacheKey, result.copy());
+        if (slotAPos == ConfigManager.SlotPosition.RIGHT) result.append(slotA);
         cir.setReturnValue(result);
     }
 

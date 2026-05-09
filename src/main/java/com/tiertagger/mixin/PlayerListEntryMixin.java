@@ -37,28 +37,30 @@ public abstract class PlayerListEntryMixin {
         }
         if (name == null || name.isBlank()) return;
 
-        String cacheKey = "tab:" + name.toLowerCase(java.util.Locale.ROOT) + ":" + ConfigManager.get().selectedKit;
-        Component hit = TierTaggerClient.nametagCache.get(cacheKey);
-        if (hit != null) { cir.setReturnValue(hit); return; }
-
-        RankService rankService = RankService.getInstance();
-        var kits    = rankService.getAllKitTiersForName(name);
-        var lbKits  = rankService.getAllLeaderboardKitTiersForName(name);
-        var peaks   = rankService.getPeakKitTiersForName(name);
-        boolean hasTierData = (kits != null && !kits.isEmpty()) || (lbKits != null && !lbKits.isEmpty());
-        if (!hasTierData) return;
-
         var cfg = ConfigManager.get();
         ConfigManager.SlotPosition slotAPos = ConfigManager.getSlotAPosition();
+        if (slotAPos == ConfigManager.SlotPosition.OFF) return;
         ConfigManager.SeparatorMode sepMode  = ConfigManager.getSeparatorMode();
         boolean showPeak                     = ConfigManager.isShowPeakInNametag();
 
-        String slotAKit = null, slotATier = null;
-        if (slotAPos != ConfigManager.SlotPosition.OFF) {
+        // Cache tier component only — not the full result — so server tab display name changes are reflected live
+        String cacheKey = "tabtier:" + name.toLowerCase(java.util.Locale.ROOT) + ":" + cfg.selectedKit + ":" + slotAPos.name();
+        Component cachedTier = TierTaggerClient.nametagCache.get(cacheKey);
+
+        MutableComponent slotA;
+        if (cachedTier != null) {
+            slotA = cachedTier.copy();
+        } else {
+            RankService rankService = RankService.getInstance();
+            var kits    = rankService.getAllKitTiersForName(name);
+            var lbKits  = rankService.getAllLeaderboardKitTiersForName(name);
+            var peaks   = rankService.getPeakKitTiersForName(name);
+            boolean hasTierData = (kits != null && !kits.isEmpty()) || (lbKits != null && !lbKits.isEmpty());
+            if (!hasTierData) return;
+
+            String slotAKit = null, slotATier = null;
             String canonical = canonicalKitName(cfg.selectedKit);
             if ("All".equalsIgnoreCase(canonical)) {
-                // Per kit: if no current tier, use lb tier (any). If current tier exists,
-                // only use lb when showPeak is on AND lb base is strictly better.
                 Map<String, String> pool = new java.util.LinkedHashMap<>();
                 java.util.Set<String> allKits = new java.util.HashSet<>();
                 if (kits != null) allKits.addAll(kits.keySet());
@@ -79,25 +81,22 @@ public abstract class PlayerListEntryMixin {
                 String[] best = pickBestKit(pool);
                 if (best != null) { slotAKit = best[0]; slotATier = best[1]; }
             } else {
-                // Specific kit: current tier from sheet, fallback to leaderboard tier
                 slotAKit  = canonical;
                 slotATier = (kits != null) ? kits.get(canonical) : null;
                 if (slotATier == null) slotATier = lbKits.get(canonical);
             }
+
+            slotA = buildSlotText(slotAKit, slotATier, peaks, showPeak, sepMode,
+                    slotAPos == ConfigManager.SlotPosition.LEFT ? "left" : "right");
+            if (slotA == null) return;
+            TierTaggerClient.putNametagCache(cacheKey, slotA.copy());
         }
 
         Component baseName = (original != null) ? original : Component.literal(name);
-
-        MutableComponent slotA = buildSlotText(slotAKit, slotATier, peaks, showPeak, sepMode,
-                slotAPos == ConfigManager.SlotPosition.LEFT ? "left" : "right");
-        if (slotA == null) return;
-
         MutableComponent result = Component.empty();
         if (slotAPos == ConfigManager.SlotPosition.LEFT)  result.append(slotA);
         result.append(baseName);
         if (slotAPos == ConfigManager.SlotPosition.RIGHT) result.append(slotA);
-
-        TierTaggerClient.putNametagCache(cacheKey, result.copy());
         cir.setReturnValue(result);
     }
 
