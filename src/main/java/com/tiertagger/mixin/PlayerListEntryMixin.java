@@ -6,6 +6,7 @@ import com.tiertagger.net.RankService;
 import com.tiertagger.util.TierUtils;
 import com.tiertagger.util.GameProfileCompat;
 import net.minecraft.client.network.PlayerListEntry;
+import net.minecraft.scoreboard.Team;
 import net.minecraft.text.MutableText;
 import net.minecraft.text.PlainTextContent;
 import net.minecraft.text.Style;
@@ -37,35 +38,38 @@ public abstract class PlayerListEntryMixin {
         }
         if (name == null || name.isBlank()) return;
 
-        String cacheKey = "tab:" + name.toLowerCase(java.util.Locale.ROOT) + ":" + ConfigManager.get().selectedKit;
-        Text hit = TierTaggerClient.nametagCache.get(cacheKey);
-        if (hit != null) { cir.setReturnValue(hit); return; }
-
-        RankService rankService = RankService.getInstance();
-        var kits    = rankService.getAllKitTiersForName(name);
-        var lbKits  = rankService.getAllLeaderboardKitTiersForName(name);
-        var peaks   = rankService.getPeakKitTiersForName(name);
-        boolean hasTierData = (kits != null && !kits.isEmpty()) || (lbKits != null && !lbKits.isEmpty());
-        if (!hasTierData) return;
-
         var cfg = ConfigManager.get();
         ConfigManager.SlotPosition slotAPos = ConfigManager.getSlotAPosition();
+        if (slotAPos == ConfigManager.SlotPosition.OFF) return;
         ConfigManager.SeparatorMode sepMode  = ConfigManager.getSeparatorMode();
         boolean showPeak                     = ConfigManager.isShowPeakInNametag();
 
-        String slotAKit = null, slotATier = null;
-        if (slotAPos != ConfigManager.SlotPosition.OFF) {
+        // Cache tier component only — server display name fetched live each render to avoid stale prefix/suffix
+        String cacheKey = "tabtier:" + name.toLowerCase(java.util.Locale.ROOT) + ":" + cfg.selectedKit
+                + ":" + slotAPos.name() + ":" + sepMode.name() + ":" + showPeak;
+        Text cachedTier = TierTaggerClient.nametagCache.get(cacheKey);
+
+        MutableText slotA;
+        if (cachedTier != null) {
+            slotA = cachedTier.copy();
+        } else {
+            RankService rankService = RankService.getInstance();
+            var kits    = rankService.getAllKitTiersForName(name);
+            var lbKits  = rankService.getAllLeaderboardKitTiersForName(name);
+            var peaks   = rankService.getPeakKitTiersForName(name);
+            boolean hasTierData = (kits != null && !kits.isEmpty()) || (lbKits != null && !lbKits.isEmpty());
+            if (!hasTierData) return;
+
+            String slotAKit = null, slotATier = null;
             String canonical = canonicalKitName(cfg.selectedKit);
             if ("All".equalsIgnoreCase(canonical)) {
-                // Per kit: if no current tier, use lb tier (any). If current tier exists,
-                // only use lb when showPeak is on AND lb base is strictly better.
                 Map<String, String> pool = new java.util.LinkedHashMap<>();
                 java.util.Set<String> allKits = new java.util.HashSet<>();
                 if (kits != null) allKits.addAll(kits.keySet());
-                allKits.addAll(lbKits.keySet());
+                if (lbKits != null) allKits.addAll(lbKits.keySet());
                 for (String kit : allKits) {
                     String currentTier = (kits != null) ? kits.get(kit) : null;
-                    String lbTier = lbKits.get(kit);
+                    String lbTier = (lbKits != null) ? lbKits.get(kit) : null;
                     if (currentTier == null) {
                         if (lbTier != null) pool.put(kit, lbTier);
                     } else if (showPeak && lbTier != null) {
@@ -79,25 +83,24 @@ public abstract class PlayerListEntryMixin {
                 String[] best = pickBestKit(pool);
                 if (best != null) { slotAKit = best[0]; slotATier = best[1]; }
             } else {
-                // Specific kit: current tier from sheet, fallback to leaderboard tier
                 slotAKit  = canonical;
                 slotATier = (kits != null) ? kits.get(canonical) : null;
-                if (slotATier == null) slotATier = lbKits.get(canonical);
+                if (slotATier == null && lbKits != null) slotATier = lbKits.get(canonical);
             }
+
+            slotA = buildSlotText(slotAKit, slotATier, peaks, showPeak, sepMode,
+                    slotAPos == ConfigManager.SlotPosition.LEFT ? "left" : "right");
+            if (slotA == null) return;
+            TierTaggerClient.putNametagCache(cacheKey, slotA.copy());
         }
 
-        Text baseName = (original != null) ? stripPapiPlaceholders(original) : Text.literal(name);
-
-        MutableText slotA = buildSlotText(slotAKit, slotATier, peaks, showPeak, sepMode,
-                slotAPos == ConfigManager.SlotPosition.LEFT ? "left" : "right");
-        if (slotA == null) return;
-
+        Text baseName = (original != null)
+                ? stripPapiPlaceholders(original)
+                : formatTeamName(self.getScoreboardTeam(), name);
         MutableText result = Text.empty();
         if (slotAPos == ConfigManager.SlotPosition.LEFT)  result.append(slotA);
         result.append(baseName);
         if (slotAPos == ConfigManager.SlotPosition.RIGHT) result.append(slotA);
-
-        TierTaggerClient.putNametagCache(cacheKey, result.copy());
         cir.setReturnValue(result);
     }
 
@@ -106,10 +109,18 @@ public abstract class PlayerListEntryMixin {
         return rebuildStripped(text);
     }
 
+    private static Text formatTeamName(Team team, String name) {
+        MutableText literal = Text.literal(name);
+        return team != null ? team.decorateName(literal) : literal;
+    }
+
     private static MutableText rebuildStripped(Text text) {
         MutableText result;
         if (text.getContent() instanceof PlainTextContent plain) {
-            String cleaned = PAPI_PATTERN.matcher(plain.string()).replaceAll("").strip();
+            String raw = plain.string();
+            String cleaned = PAPI_PATTERN.matcher(raw).replaceAll("");
+            // Only strip surrounding whitespace when a placeholder was actually removed — never strip clean nodes
+            if (!cleaned.equals(raw)) cleaned = cleaned.strip();
             result = Text.literal(cleaned).setStyle(text.getStyle());
         } else {
             result = MutableText.of(text.getContent()).setStyle(text.getStyle());
