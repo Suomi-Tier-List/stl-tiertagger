@@ -151,7 +151,7 @@ public abstract class PlayerListEntryMixin {
         if (kit != null) {
             String icon = iconForCanonicalKit(kit);
             if (icon != null) {
-                net.minecraft.util.Identifier iconFont = net.minecraft.util.Identifier.of("minecraft", "tiertagger-icons-sm");
+                net.minecraft.util.Identifier iconFont = net.minecraft.util.Identifier.of("minecraft", "tiertagger-icons-md");
                 t.append(Text.literal(icon).setStyle(Style.EMPTY.withFont(new net.minecraft.text.StyleSpriteSource.Font(iconFont))));
                 t.append(Text.literal(" "));
             }
