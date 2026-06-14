@@ -21,6 +21,7 @@ import net.minecraft.client.gui.widget.PlayerSkinWidget;
 import net.minecraft.client.network.PlayerListEntry;
 import net.minecraft.component.type.ProfileComponent;
 import net.minecraft.text.Text;
+import net.minecraft.util.Identifier;
 
 public class SttPlayerLookupScreen extends Screen {
     private static final int TIER_CHIP_SIZE = 22;
@@ -31,6 +32,11 @@ public class SttPlayerLookupScreen extends Screen {
     private static final int COLUMN_GAP = 48;
     private static final int CLOSE_BUTTON_WIDTH = 50;
     private static final int CLOSE_BUTTON_HEIGHT = 20;
+    private static final Identifier KIT_ICON_FONT = Identifier.of("minecraft", "tiertagger-icons");
+    private static final int ICON_FONT_HEIGHT = 22;
+    private static final int ICON_FONT_ASCENT = 8;
+    private static final float ICON_SCALE = 0.75f;
+    private static final float ICON_CENTER_X_NUDGE = -1.5f;
 
     private final ResultData data;
     private PlayerSkinWidget skinWidget;
@@ -185,9 +191,7 @@ public class SttPlayerLookupScreen extends Screen {
         context.fill(boxX, boxY + boxSize - 1, boxX + boxSize, boxY + boxSize, 0xFF444444);
         context.fill(boxX, boxY, boxX + 1, boxY + boxSize, 0xFF444444);
         context.fill(boxX + boxSize - 1, boxY, boxX + boxSize, boxY + boxSize, 0xFF444444);
-        int glyphCenterX = boxX + boxSize / 2;
-        int glyphCenterY = boxY + boxSize / 2;
-        drawKitGlyphCentered(context, glyphCenterX, glyphCenterY, glyphForKit(entry.kit()), 0xFFFFFFFF);
+        drawKitGlyphCentered(context, boxX, boxY, boxSize, glyphForKit(entry.kit()), 0xFFFFFFFF);
 
         int textX = x + TIER_CHIP_SIZE + TIER_ROW_GAP;
         context.drawTextWithShadow(this.textRenderer, tierText, textX, textY, tierColor);
@@ -207,20 +211,19 @@ public class SttPlayerLookupScreen extends Screen {
         }
     }
 
-    private static final int ICON_FONT_HEIGHT = 16;
-
-    private static final float ICON_SCALE = 0.75f;
-
-    private void drawKitGlyphCentered(DrawContext context, int centerX, int midY, char glyph, int color) {
-        net.minecraft.text.Text iconText = net.minecraft.text.Text.literal(String.valueOf(glyph))
+    private void drawKitGlyphCentered(DrawContext context, int boxX, int boxY, int boxSize, char glyph, int color) {
+        Text iconText = Text.literal(String.valueOf(glyph))
                 .setStyle(net.minecraft.text.Style.EMPTY.withFont(
-                        new net.minecraft.text.StyleSpriteSource.Font(net.minecraft.util.Identifier.of("minecraft", "tiertagger-icons"))));
+                        new net.minecraft.text.StyleSpriteSource.Font(KIT_ICON_FONT)));
         int glyphWidth = this.textRenderer.getWidth(iconText);
-        int scaledHalfW = Math.round(glyphWidth * ICON_SCALE / 2);
-        int scaledHalfH = Math.round(ICON_FONT_HEIGHT * ICON_SCALE / 2);
+        float scaledWidth = glyphWidth * ICON_SCALE;
+        float scaledHeight = ICON_FONT_HEIGHT * ICON_SCALE;
+        float glyphTopOffset = (7 - ICON_FONT_ASCENT) * ICON_SCALE;
+        float iconX = boxX + (boxSize - scaledWidth) / 2.0f + ICON_CENTER_X_NUDGE;
+        float iconY = boxY + (boxSize - scaledHeight) / 2.0f - glyphTopOffset;
         var matrices = context.getMatrices();
         matrices.pushMatrix();
-        matrices.translate(centerX - scaledHalfW, midY - scaledHalfH);
+        matrices.translate(iconX, iconY);
         matrices.scale(ICON_SCALE, ICON_SCALE);
         context.drawText(this.textRenderer, iconText, 0, 0, color, false);
         matrices.popMatrix();
@@ -283,15 +286,15 @@ public class SttPlayerLookupScreen extends Screen {
 
     private static char glyphForKit(String canonicalKit) {
         return switch (canonicalKit) {
-            case "Sword"   -> '';
-            case "Axe"     -> '';
-            case "NethPot" -> '';
-            case "UHC"     -> '';
-            case "DiaPot"  -> '';
-            case "Crystal" -> '';
-            case "SMP"     -> '';
-            case "Mace"    -> '';
-            default        -> '';
+            case "Sword"   -> '\uE706';
+            case "Axe"     -> '\uE701';
+            case "NethPot" -> '\uE703';
+            case "UHC"     -> '\uE707';
+            case "DiaPot"  -> '\uE704';
+            case "Crystal" -> '\uE708';
+            case "SMP"     -> '\uE705';
+            case "Mace"    -> '\uE702';
+            default        -> '\uE706';
         };
     }
 

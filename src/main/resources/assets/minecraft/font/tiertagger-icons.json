@@ -3,8 +3,8 @@
     {
       "type": "bitmap",
       "file": "suomitiertagger:stt/axe.png",
-      "ascent": 12,
-      "height": 24,
+      "ascent": 8,
+      "height": 22,
       "chars": [
         ""
       ]
@@ -12,8 +12,8 @@
     {
       "type": "bitmap",
       "file": "suomitiertagger:stt/mace.png",
-      "ascent": 12,
-      "height": 24,
+      "ascent": 8,
+      "height": 22,
       "chars": [
         ""
       ]
@@ -21,8 +21,8 @@
     {
       "type": "bitmap",
       "file": "suomitiertagger:stt/nethop.png",
-      "ascent": 12,
-      "height": 24,
+      "ascent": 8,
+      "height": 22,
       "chars": [
         ""
       ]
@@ -30,8 +30,8 @@
     {
       "type": "bitmap",
       "file": "suomitiertagger:stt/pot.png",
-      "ascent": 12,
-      "height": 24,
+      "ascent": 8,
+      "height": 22,
       "chars": [
         ""
       ]
@@ -39,8 +39,8 @@
     {
       "type": "bitmap",
       "file": "suomitiertagger:stt/smp.png",
-      "ascent": 12,
-      "height": 24,
+      "ascent": 8,
+      "height": 22,
       "chars": [
         ""
       ]
@@ -48,8 +48,8 @@
     {
       "type": "bitmap",
       "file": "suomitiertagger:stt/sword.png",
-      "ascent": 12,
-      "height": 24,
+      "ascent": 8,
+      "height": 22,
       "chars": [
         ""
       ]
@@ -57,8 +57,8 @@
     {
       "type": "bitmap",
       "file": "suomitiertagger:stt/uhc.png",
-      "ascent": 12,
-      "height": 24,
+      "ascent": 8,
+      "height": 22,
       "chars": [
         ""
       ]
@@ -66,8 +66,8 @@
     {
       "type": "bitmap",
       "file": "suomitiertagger:stt/vanilla.png",
-      "ascent": 12,
-      "height": 24,
+      "ascent": 8,
+      "height": 22,
       "chars": [
         ""
       ]
