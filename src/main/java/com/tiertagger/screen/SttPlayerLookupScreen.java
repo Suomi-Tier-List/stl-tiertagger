@@ -22,6 +22,7 @@ import net.minecraft.client.gui.components.PlayerSkinWidget;
 import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.world.item.component.ResolvableProfile;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 
 public class SttPlayerLookupScreen extends Screen {
     private static final int TIER_CHIP_SIZE = 22;
@@ -32,6 +33,11 @@ public class SttPlayerLookupScreen extends Screen {
     private static final int COLUMN_GAP = 48;
     private static final int CLOSE_BUTTON_WIDTH = 50;
     private static final int CLOSE_BUTTON_HEIGHT = 20;
+    private static final Identifier KIT_ICON_FONT = Identifier.fromNamespaceAndPath("minecraft", "tiertagger-icons");
+    private static final int ICON_FONT_HEIGHT = 22;
+    private static final int ICON_FONT_ASCENT = 8;
+    private static final float ICON_SCALE = 0.75f;
+    private static final float ICON_CENTER_X_NUDGE = -1.5f;
 
     private final ResultData data;
     private PlayerSkinWidget skinWidget;
@@ -208,9 +214,7 @@ public class SttPlayerLookupScreen extends Screen {
         context.fill(boxX, boxY + boxSize - 1, boxX + boxSize, boxY + boxSize, 0xFF444444);
         context.fill(boxX, boxY, boxX + 1, boxY + boxSize, 0xFF444444);
         context.fill(boxX + boxSize - 1, boxY, boxX + boxSize, boxY + boxSize, 0xFF444444);
-        int glyphCenterX = boxX + boxSize / 2;
-        int glyphCenterY = boxY + boxSize / 2;
-        drawKitGlyphCentered(context, glyphCenterX, glyphCenterY, glyphForKit(entry.kit()), 0xFFFFFFFF);
+        drawKitGlyphCentered(context, boxX, boxY, boxSize, glyphForKit(entry.kit()), 0xFFFFFFFF);
 
         int textX = x + TIER_CHIP_SIZE + TIER_ROW_GAP;
         context.text(this.font, Component.literal(tierText), textX, textY, tierColor);
@@ -230,20 +234,18 @@ public class SttPlayerLookupScreen extends Screen {
         }
     }
 
-    private static final int ICON_FONT_HEIGHT = 16;
-
-    private static final float ICON_SCALE = 0.75f;
-
-    private void drawKitGlyphCentered(GuiGraphicsExtractor context, int centerX, int midY, char glyph, int color) {
-        net.minecraft.resources.Identifier iconFont = net.minecraft.resources.Identifier.fromNamespaceAndPath("minecraft", "tiertagger-icons");
+    private void drawKitGlyphCentered(GuiGraphicsExtractor context, int boxX, int boxY, int boxSize, char glyph, int color) {
         net.minecraft.network.chat.Component iconText = net.minecraft.network.chat.Component.literal(String.valueOf(glyph))
-                .setStyle(net.minecraft.network.chat.Style.EMPTY.withFont(new net.minecraft.network.chat.FontDescription.Resource(iconFont)));
+                .setStyle(net.minecraft.network.chat.Style.EMPTY.withFont(new net.minecraft.network.chat.FontDescription.Resource(KIT_ICON_FONT)));
         int glyphWidth = this.font.width(iconText);
-        int scaledHalfW = Math.round(glyphWidth * ICON_SCALE / 2);
-        int scaledHalfH = Math.round(ICON_FONT_HEIGHT * ICON_SCALE / 2);
+        float scaledWidth = glyphWidth * ICON_SCALE;
+        float scaledHeight = ICON_FONT_HEIGHT * ICON_SCALE;
+        float glyphTopOffset = (7 - ICON_FONT_ASCENT) * ICON_SCALE;
+        float iconX = boxX + (boxSize - scaledWidth) / 2.0f + ICON_CENTER_X_NUDGE;
+        float iconY = boxY + (boxSize - scaledHeight) / 2.0f - glyphTopOffset;
         org.joml.Matrix3x2fStack mat = context.pose();
         mat.pushMatrix();
-        mat.translate(centerX - scaledHalfW, midY - scaledHalfH);
+        mat.translate(iconX, iconY);
         mat.scale(ICON_SCALE, ICON_SCALE);
         context.text(this.font, iconText, 0, 0, color);
         mat.popMatrix();

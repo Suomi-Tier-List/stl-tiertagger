@@ -6,6 +6,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 
@@ -22,7 +23,8 @@ import java.util.concurrent.CompletableFuture;
  * can download the updated JAR into the mods directory.
  */
 public class UpdateAvailableScreen extends Screen {
-    private static final Identifier ICON_TEXTURE = Identifier.fromNamespaceAndPath("suomitiertagger", "icon2.png");
+    private static final Identifier ICON_TEXTURE = Identifier.fromNamespaceAndPath("suomitiertagger", "icon.png");
+    private static final int ICON_SIZE = 48;
 
     private final Screen parent;
     private final UpdateChecker.UpdateInfo info;
@@ -195,6 +197,10 @@ public class UpdateAvailableScreen extends Screen {
         }
 
         // Normal pre-download / error state: show full info.
+        context.blit(RenderPipelines.GUI_TEXTURED, ICON_TEXTURE,
+                centerX - ICON_SIZE / 2, y - ICON_SIZE - 10,
+                0f, 0f, ICON_SIZE, ICON_SIZE, ICON_SIZE, ICON_SIZE);
+
         // Title in Finnish
         context.centeredText(this.font,
                 Component.literal("Suomi Tier Taggeristä on uusi versio saatavilla!"),
