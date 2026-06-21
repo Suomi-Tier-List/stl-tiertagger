@@ -1,0 +1,85 @@
+package com.tiertagger.net;
+
+import com.google.gson.JsonParseException;
+import com.tiertagger.util.TierUtils;
+import org.junit.jupiter.api.Test;
+
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class RankServiceTest {
+    @Test
+    void parsesRetiredMatrixByHeadersAndUsesLastValidDuplicate() {
+        String json = """
+                [
+                  {"Player":" Alice ","Sword":"rht3","Axe":"RLT2","NethPot":"HT1","Unknown":"RHT1"},
+                  {"Player":"alice","Sword":"RLT2","Mace":"RHT5"},
+                  {"Player":"Blank","Sword":"","Axe":"invalid"}
+                ]
+                """;
+
+        Map<String, Map<String, String>> parsed = RankService.parseTierMatrix(json, RankService.MatrixKind.RETIRED);
+
+        assertEquals("RLT2", parsed.get("alice").get(TierUtils.KIT_SWORD));
+        assertEquals("RLT2", parsed.get("alice").get(TierUtils.KIT_AXE));
+        assertEquals("RHT5", parsed.get("alice").get(TierUtils.KIT_MACE));
+        assertFalse(parsed.get("alice").containsKey(TierUtils.KIT_NETHPOT));
+        assertFalse(parsed.containsKey("blank"));
+    }
+
+    @Test
+    void parsesPeakMatrixAndRejectsRetiredValues() {
+        String json = """
+                [{"Name":"Bob","Sword":"HT2","Axe":"rlt1","Crystal":"LT3","SMP":"HT6"}]
+                """;
+
+        Map<String, Map<String, String>> parsed = RankService.parseTierMatrix(json, RankService.MatrixKind.PEAK);
+
+        assertEquals(Map.of(TierUtils.KIT_SWORD, "HT2", TierUtils.KIT_CRYSTAL, "LT3"), parsed.get("bob"));
+    }
+
+    @Test
+    void activeTiersOverrideRetiredTiers() {
+        Map<String, String> resolved = RankService.resolveBaselineTiers(
+                Map.of(TierUtils.KIT_SWORD, "LT3"),
+                Map.of(TierUtils.KIT_SWORD, "RHT1", TierUtils.KIT_AXE, "RLT2")
+        );
+
+        assertEquals("LT3", resolved.get(TierUtils.KIT_SWORD));
+        assertEquals("RLT2", resolved.get(TierUtils.KIT_AXE));
+    }
+
+    @Test
+    void peakMustHaveBaselineAndBeStrictlyBetter() {
+        Map<String, String> visible = RankService.visiblePeaks(
+                Map.of(TierUtils.KIT_SWORD, "RLT2", TierUtils.KIT_AXE, "HT2"),
+                Map.of(TierUtils.KIT_SWORD, "HT2", TierUtils.KIT_AXE, "HT2", TierUtils.KIT_MACE, "HT1")
+        );
+
+        assertEquals(Map.of(TierUtils.KIT_SWORD, "HT2"), visible);
+    }
+
+    @Test
+    void overallIgnoresRetiredPrefixAndUsesKitPriorityForTies() {
+        RankService.OverallBest best = RankService.overallBestForTiers(Map.of(
+                TierUtils.KIT_AXE, "HT2", TierUtils.KIT_SWORD, "RHT2", TierUtils.KIT_MACE, "HT1"));
+
+        assertNotNull(best);
+        assertEquals(TierUtils.KIT_MACE, best.kit);
+        assertEquals("HT1", best.tierCode);
+
+        RankService.OverallBest tied = RankService.overallBestForTiers(Map.of(
+                TierUtils.KIT_AXE, "HT2", TierUtils.KIT_SWORD, "RHT2"));
+        assertEquals(TierUtils.KIT_SWORD, tied.kit);
+        assertEquals("RHT2", tied.tierCode);
+        assertEquals("HT2", tied.baseTierCode);
+    }
+
+    @Test
+    void emptyArrayClearsAndInvalidRootFailsParsing() {
+        assertTrue(RankService.parseTierMatrix("[]", RankService.MatrixKind.PEAK).isEmpty());
+        assertThrows(JsonParseException.class,
+                () -> RankService.parseTierMatrix("{}", RankService.MatrixKind.RETIRED));
+    }
+}

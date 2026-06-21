@@ -55,9 +55,9 @@ public abstract class PlayerListEntryMixin {
         } else {
             RankService rankService = RankService.getInstance();
             var kits    = rankService.getAllKitTiersForName(name);
-            var lbKits  = rankService.getAllLeaderboardKitTiersForName(name);
+            var retiredKits = rankService.getAllRetiredKitTiersForName(name);
             var peaks   = rankService.getPeakKitTiersForName(name);
-            boolean hasTierData = (kits != null && !kits.isEmpty()) || (lbKits != null && !lbKits.isEmpty());
+            boolean hasTierData = (kits != null && !kits.isEmpty()) || (retiredKits != null && !retiredKits.isEmpty());
             if (!hasTierData) return;
 
             String slotAKit = null, slotATier = null;
@@ -66,26 +66,23 @@ public abstract class PlayerListEntryMixin {
                 Map<String, String> pool = new java.util.LinkedHashMap<>();
                 java.util.Set<String> allKits = new java.util.HashSet<>();
                 if (kits != null) allKits.addAll(kits.keySet());
-                if (lbKits != null) allKits.addAll(lbKits.keySet());
+                if (retiredKits != null) allKits.addAll(retiredKits.keySet());
                 for (String kit : allKits) {
                     String currentTier = (kits != null) ? kits.get(kit) : null;
-                    String lbTier = (lbKits != null) ? lbKits.get(kit) : null;
-                    if (currentTier == null) {
-                        if (lbTier != null) pool.put(kit, lbTier);
-                    } else if (showPeak && lbTier != null) {
-                        String lbBase  = lbTier.startsWith("R")      ? lbTier.substring(1)      : lbTier;
-                        String curBase = currentTier.startsWith("R") ? currentTier.substring(1) : currentTier;
-                        pool.put(kit, TierUtils.tierScore(lbBase) < TierUtils.tierScore(curBase) ? lbTier : currentTier);
-                    } else {
-                        pool.put(kit, currentTier);
-                    }
+                    String retiredTier = (retiredKits != null) ? retiredKits.get(kit) : null;
+                    String baselineTier = currentTier != null ? currentTier : retiredTier;
+                    if (baselineTier == null) continue;
+                    String peakTier = showPeak ? peaks.get(kit) : null;
+                    String base = baselineTier.startsWith("R") ? baselineTier.substring(1) : baselineTier;
+                    pool.put(kit, peakTier != null && TierUtils.tierScore(peakTier) < TierUtils.tierScore(base)
+                            ? peakTier : baselineTier);
                 }
                 String[] best = pickBestKit(pool);
                 if (best != null) { slotAKit = best[0]; slotATier = best[1]; }
             } else {
                 slotAKit  = canonical;
                 slotATier = (kits != null) ? kits.get(canonical) : null;
-                if (slotATier == null && lbKits != null) slotATier = lbKits.get(canonical);
+                if (slotATier == null && retiredKits != null) slotATier = retiredKits.get(canonical);
             }
 
             slotA = buildSlotText(slotAKit, slotATier, peaks, showPeak, sepMode,
