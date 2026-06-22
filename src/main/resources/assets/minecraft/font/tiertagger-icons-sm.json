@@ -21,8 +21,8 @@
     {
       "type": "bitmap",
       "file": "suomitiertagger:stt/nethop.png",
-      "ascent": 7,
-      "height": 8,
+      "ascent": 8,
+      "height": 9,
       "chars": [
         ""
       ]
@@ -39,8 +39,8 @@
     {
       "type": "bitmap",
       "file": "suomitiertagger:stt/smp.png",
-      "ascent": 7,
-      "height": 8,
+      "ascent": 8,
+      "height": 9,
       "chars": [
         ""
       ]
@@ -57,8 +57,8 @@
     {
       "type": "bitmap",
       "file": "suomitiertagger:stt/uhc.png",
-      "height": 8,
-      "ascent": 7,
+      "height": 9,
+      "ascent": 8,
       "chars": [
         ""
       ]
@@ -66,8 +66,8 @@
     {
       "type": "bitmap",
       "file": "suomitiertagger:stt/vanilla.png",
-      "height": 8,
-      "ascent": 7,
+      "height": 9,
+      "ascent": 8,
       "chars": [
         ""
       ]
