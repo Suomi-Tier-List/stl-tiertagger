@@ -80,14 +80,14 @@ public class SttPlayerLookupScreen extends Screen {
         RankService rankService = RankService.getInstance();
         Map<String, String> directKitTiers = rankService.getAllKitTiersForName(playerName);
         RankService.OverallBest overallBest = rankService.getOverallBestForName(playerName);
-        Map<String, String> leaderboardKitTiers = rankService.getAllLeaderboardKitTiersForName(playerName);
+        Map<String, String> retiredKitTiers = rankService.getAllRetiredKitTiersForName(playerName);
         Map<String, String> peakTiers = rankService.getPeakKitTiersForName(playerName);
 
         List<KitTierEntry> orderedEntries = new ArrayList<>();
         for (String kit : canonicalKitOrder()) {
             String tier = firstNonBlank(
                     directKitTiers.get(kit),
-                    leaderboardKitTiers.get(kit),
+                    retiredKitTiers.get(kit),
                     overallBest != null && kit.equals(overallBest.kit) ? overallBest.tierCode : null
             );
             orderedEntries.add(new KitTierEntry(kit, tier));

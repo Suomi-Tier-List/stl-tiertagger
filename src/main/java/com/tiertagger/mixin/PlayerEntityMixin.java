@@ -58,7 +58,7 @@ public abstract class PlayerEntityMixin {
         } else {
             RankService rankService = RankService.getInstance();
             var kits   = rankService.getAllKitTiersForName(name);
-            var lbKits = rankService.getAllLeaderboardKitTiersForName(name);
+            var lbKits = rankService.getAllRetiredKitTiersForName(name);
             var peaks  = rankService.getPeakKitTiersForName(name);
             boolean hasTierData = (kits != null && !kits.isEmpty()) || (lbKits != null && !lbKits.isEmpty());
             if (!hasTierData) return;
@@ -75,10 +75,6 @@ public abstract class PlayerEntityMixin {
                     String lbTier = lbKits.get(kit);
                     if (currentTier == null) {
                         if (lbTier != null) pool.put(kit, lbTier);
-                    } else if (showPeak && lbTier != null) {
-                        String lbBase  = lbTier.startsWith("R")      ? lbTier.substring(1)      : lbTier;
-                        String curBase = currentTier.startsWith("R") ? currentTier.substring(1) : currentTier;
-                        pool.put(kit, TierUtils.tierScore(lbBase) < TierUtils.tierScore(curBase) ? lbTier : currentTier);
                     } else {
                         pool.put(kit, currentTier);
                     }

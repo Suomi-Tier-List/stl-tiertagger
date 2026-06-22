@@ -45,8 +45,9 @@ public abstract class ChatHudMixin {
         } else {
             RankService rankService = RankService.getInstance();
             var kits = rankService.getAllKitTiersForName(name);
+            var retired = rankService.getAllRetiredKitTiersForName(name);
             var overall = rankService.getOverallBestForName(name);
-            boolean hasTier = (kits != null && !kits.isEmpty()) || overall != null;
+            boolean hasTier = !kits.isEmpty() || !retired.isEmpty() || overall != null;
             if (!hasTier) return message;
 
             var cfg = ConfigManager.get();
@@ -61,6 +62,7 @@ public abstract class ChatHudMixin {
                 }
             } else if (kits != null) {
                 kit = canonical; tier = kits.get(canonical);
+                if (tier == null) tier = retired.get(canonical);
             }
             if (tier == null || tier.isBlank()) return message;
 
