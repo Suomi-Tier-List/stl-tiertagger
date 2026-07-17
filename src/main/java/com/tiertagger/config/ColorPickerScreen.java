@@ -71,11 +71,11 @@ public class ColorPickerScreen extends Screen {
         this.addRenderableWidget(Button.builder(Component.literal("OK"), b -> {
             String hex = toHex(hsvToRgb(hue, sat, val));
             onPick.accept(hex);
-            Minecraft.getInstance().setScreen(parent);
+            Minecraft.getInstance().gui.setScreen(parent);
         }).bounds(centerX - 90, svY + svH + 20, 80, 20).build());
 
         this.addRenderableWidget(Button.builder(Component.literal("Peruuta"), b -> {
-            Minecraft.getInstance().setScreen(parent);
+            Minecraft.getInstance().gui.setScreen(parent);
         }).bounds(centerX + 10, svY + svH + 20, 80, 20).build());
     }
 

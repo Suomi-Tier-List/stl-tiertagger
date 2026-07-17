@@ -134,24 +134,24 @@ public class TierTaggerClient implements ClientModInitializer {
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             while (openMenuKey != null && openMenuKey.consumeClick()) {
-                if (MC.screen == null) {
-                    MC.setScreen(new AdvancedConfigScreen(null));
+                if (MC.gui.screen() == null) {
+                    MC.gui.setScreen(new AdvancedConfigScreen(null));
                 }
             }
 
 
             if (queuedScreen != null) {
-                client.setScreen(queuedScreen);
+                client.gui.setScreen(queuedScreen);
                 queuedScreen = null;
             }
 
             if (client != null
-                    && client.screen instanceof net.minecraft.client.gui.screens.TitleScreen
+                    && client.gui.screen() instanceof net.minecraft.client.gui.screens.TitleScreen
                     && UpdateChecker.State.checked
                     && UpdateChecker.State.latest != null) {
                 var info = UpdateChecker.State.latest;
                 UpdateChecker.State.latest = null;
-                client.setScreen(new UpdateAvailableScreen(client.screen, info));
+                client.gui.setScreen(new UpdateAvailableScreen(client.gui.screen(), info));
             }
         });
     }

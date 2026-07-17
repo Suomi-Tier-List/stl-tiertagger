@@ -63,7 +63,7 @@ public class SttPlayerLookupScreen extends Screen {
                 java.util.UUID uuid = data.resolvedUuid();
                 PlayerSkinCache.resolveFullProfileAsync(uuid).thenAccept(resolved -> {
                     minecraft.execute(() -> {
-                        if (minecraft.screen != this) return;
+                        if (minecraft.gui.screen() != this) return;
                         awaitingOfflineSkin = false;
                         com.mojang.authlib.GameProfile gp = resolved != null
                                 ? resolved
@@ -124,7 +124,7 @@ public class SttPlayerLookupScreen extends Screen {
     @Override
     public void onClose() {
         if (minecraft != null) {
-            minecraft.setScreen(null);
+            minecraft.gui.setScreen(null);
         }
     }
 

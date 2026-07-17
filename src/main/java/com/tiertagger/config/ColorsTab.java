@@ -189,7 +189,7 @@ public class ColorsTab {
         }
 
         EditBox field = fields.get(hit);
-        parent.getClient().setScreen(new ColorPickerScreen(parent, field.getValue(), hex -> {
+        parent.getClient().gui.setScreen(new ColorPickerScreen(parent, field.getValue(), hex -> {
             field.setValue(hex);
             tempColors.put(hit, hex);
         }));

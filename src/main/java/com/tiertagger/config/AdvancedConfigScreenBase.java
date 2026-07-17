@@ -139,7 +139,7 @@ public class AdvancedConfigScreenBase extends Screen {
         int footerY = getFooterTop() + (FOOTER_HEIGHT - 20) / 2;
 
         Button cancel = Button.builder(Component.literal("Peruuta"),
-                ignored -> Minecraft.getInstance().setScreen(parent))
+                ignored -> Minecraft.getInstance().gui.setScreen(parent))
                 .bounds(startX, footerY, btnWidth, 20).build();
         addRenderableWidget(cancel);
 
@@ -195,7 +195,7 @@ public class AdvancedConfigScreenBase extends Screen {
 
     @Override
     public void onClose() {
-        Minecraft.getInstance().setScreen(parent);
+        Minecraft.getInstance().gui.setScreen(parent);
     }
 
     @Override
