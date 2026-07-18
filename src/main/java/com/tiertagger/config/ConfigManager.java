@@ -214,7 +214,7 @@ public final class ConfigManager {
         return "#" + s.toUpperCase(Locale.ROOT);
     }
 
-    private static boolean needsWriteBack(ConfigData before, ConfigData after) {
+    static boolean needsWriteBack(ConfigData before, ConfigData after) {
         if (before == null) return true;
         if (before.refreshMinutes != after.refreshMinutes) return true;
         if (Double.compare(before.drawDistanceBlocks, after.drawDistanceBlocks) != 0) return true;
@@ -230,10 +230,11 @@ public final class ConfigManager {
         if (!Objects.equals(before.separatorAdaptiveColor, after.separatorAdaptiveColor)) return true;
         if (!Objects.equals(before.separatorMode,          after.separatorMode))          return true;
         if (!Objects.equals(before.showPeakInNametag,      after.showPeakInNametag))      return true;
+        if (!Objects.equals(before.showTabTiers,            after.showTabTiers))            return true;
         return false;
     }
 
-    private static ConfigData withDefaults(ConfigData in) {
+    static ConfigData withDefaults(ConfigData in) {
         if (in == null) return defaults();
         ConfigData def = defaults();
         ConfigData d = new ConfigData();
@@ -262,6 +263,7 @@ public final class ConfigManager {
         d.separatorAdaptiveColor  = (in.separatorAdaptiveColor == null)  ? def.separatorAdaptiveColor  : in.separatorAdaptiveColor;
         d.separatorMode           = (in.separatorMode == null)           ? def.separatorMode           : in.separatorMode;
         d.showPeakInNametag       = (in.showPeakInNametag == null)       ? def.showPeakInNametag       : in.showPeakInNametag;
+        d.showTabTiers            = (in.showTabTiers == null)            ? def.showTabTiers            : in.showTabTiers;
         return d;
     }
 
@@ -280,6 +282,7 @@ public final class ConfigManager {
         d.separatorAdaptiveColor = false;
         d.separatorMode = "STATIC";
         d.showPeakInNametag = false;
+        d.showTabTiers = true;
         Map<String, String> colors = new LinkedHashMap<>();
         colors.put("HT1", "#990000"); // T1: 153-0-0 (dark red)
         colors.put("LT1", "#990000"); // T1: 153-0-0 (dark red)
