@@ -82,4 +82,57 @@ class RankServiceTest {
         assertThrows(JsonParseException.class,
                 () -> RankService.parseTierMatrix("{}", RankService.MatrixKind.RETIRED));
     }
+
+    @Test
+    void overallPlacementUsesBestSourceOncePerKitAndSumsAllKits() {
+        Map<String, Map<String, String>> current = Map.of("alice", Map.of(
+                TierUtils.KIT_SWORD, "LT2",
+                TierUtils.KIT_AXE, "HT3",
+                TierUtils.KIT_NETHPOT, "LT5",
+                TierUtils.KIT_UHC, "LT5",
+                TierUtils.KIT_DIAPOT, "LT5",
+                TierUtils.KIT_CRYSTAL, "LT5",
+                TierUtils.KIT_SMP, "LT5",
+                TierUtils.KIT_MACE, "LT5"
+        ));
+        Map<String, Map<String, String>> retired = Map.of("alice", Map.of(
+                TierUtils.KIT_SWORD, "RHT2",
+                TierUtils.KIT_AXE, "RLT2"
+        ));
+        Map<String, Map<String, String>> peaks = Map.of("alice", Map.of(
+                TierUtils.KIT_SWORD, "HT1",
+                TierUtils.KIT_AXE, "LT1"
+        ));
+
+        RankService.OverallPlacement result = RankService.overallPlacementForName(
+                "Alice", current, retired, peaks);
+
+        assertNotNull(result);
+        assertEquals(1, result.placement());
+        assertEquals(111, result.points());
+    }
+
+    @Test
+    void placementIncludesRetiredAndPeakOnlyPlayersAndUsesCompetitionRanking() {
+        Map<String, Map<String, String>> current = Map.of(
+                "alpha", Map.of(TierUtils.KIT_SWORD, "HT1"),
+                "invalid", Map.of(TierUtils.KIT_SWORD, "unknown")
+        );
+        Map<String, Map<String, String>> retired = Map.of(
+                "beta", Map.of(TierUtils.KIT_SWORD, "RHT1")
+        );
+        Map<String, Map<String, String>> peaks = Map.of(
+                "gamma", Map.of(TierUtils.KIT_SWORD, "LT1")
+        );
+
+        RankService.OverallPlacement alpha = RankService.overallPlacementForName("alpha", current, retired, peaks);
+        RankService.OverallPlacement beta = RankService.overallPlacementForName("beta", current, retired, peaks);
+        RankService.OverallPlacement gamma = RankService.overallPlacementForName("gamma", current, retired, peaks);
+
+        assertEquals(new RankService.OverallPlacement(1, 60), alpha);
+        assertEquals(new RankService.OverallPlacement(1, 60), beta);
+        assertEquals(new RankService.OverallPlacement(3, 45), gamma);
+        assertNull(RankService.overallPlacementForName("invalid", current, retired, peaks));
+        assertNull(RankService.overallPlacementForName("missing", current, retired, peaks));
+    }
 }

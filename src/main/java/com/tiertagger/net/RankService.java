@@ -28,6 +28,16 @@ public final class RankService {
     private static final String RETIRED_TAB = "Retired";
     private static final String PEAK_TIER_TAB = "Peak Tier";
     private static final String NAMEPLATE_TEXT_TAB = "NimiAPI";
+    private static final List<String> SCORING_KITS = List.of(
+            TierUtils.KIT_SWORD,
+            TierUtils.KIT_AXE,
+            TierUtils.KIT_NETHPOT,
+            TierUtils.KIT_UHC,
+            TierUtils.KIT_DIAPOT,
+            TierUtils.KIT_CRYSTAL,
+            TierUtils.KIT_SMP,
+            TierUtils.KIT_MACE
+    );
 
     private static final RankService INSTANCE = new RankService();
     public static RankService getInstance() { return INSTANCE; }
@@ -433,6 +443,61 @@ public final class RankService {
         return visiblePeaks(baseline, nameToPeakKits.getOrDefault(key, Map.of()));
     }
 
+    public OverallPlacement getOverallPlacementForName(String name) {
+        Map<String, Map<String, String>> current = nameToKits;
+        Map<String, Map<String, String>> retired = nameToRetiredKits;
+        Map<String, Map<String, String>> peaks = nameToPeakKits;
+        return overallPlacementForName(name, current, retired, peaks);
+    }
+
+    static OverallPlacement overallPlacementForName(
+            String name,
+            Map<String, Map<String, String>> current,
+            Map<String, Map<String, String>> retired,
+            Map<String, Map<String, String>> peaks
+    ) {
+        String playerKey = normalizePlayerKey(name);
+        if (playerKey == null) return null;
+
+        Set<String> playerKeys = new HashSet<>();
+        playerKeys.addAll(current.keySet());
+        playerKeys.addAll(retired.keySet());
+        playerKeys.addAll(peaks.keySet());
+
+        Map<String, Integer> totals = new HashMap<>();
+        for (String key : playerKeys) {
+            int total = totalPointsForPlayer(
+                    current.getOrDefault(key, Map.of()),
+                    retired.getOrDefault(key, Map.of()),
+                    peaks.getOrDefault(key, Map.of())
+            );
+            if (total > 0) totals.put(key, total);
+        }
+
+        Integer playerPoints = totals.get(playerKey);
+        if (playerPoints == null) return null;
+
+        int placement = 1;
+        for (int points : totals.values()) {
+            if (points > playerPoints) placement++;
+        }
+        return new OverallPlacement(placement, playerPoints);
+    }
+
+    private static int totalPointsForPlayer(
+            Map<String, String> current,
+            Map<String, String> retired,
+            Map<String, String> peaks
+    ) {
+        int total = 0;
+        for (String kit : SCORING_KITS) {
+            int best = Math.max(TierUtils.tierPoints(current.get(kit)), TierUtils.tierPoints(retired.get(kit)));
+            best = Math.max(best, TierUtils.tierPoints(peaks.get(kit)));
+            total += best;
+        }
+        return total;
+    }
+
     static Map<String, String> visiblePeaks(Map<String, String> baseline, Map<String, String> sheetPeaks) {
         Map<String, String> visible = new LinkedHashMap<>();
         for (Map.Entry<String, String> entry : sheetPeaks.entrySet()) {
@@ -581,4 +646,6 @@ public final class RankService {
             this.kit = kit; this.tierCode = tierCode; this.baseTierCode = baseTierCode;
         }
     }
+
+    public record OverallPlacement(int placement, int points) {}
 }

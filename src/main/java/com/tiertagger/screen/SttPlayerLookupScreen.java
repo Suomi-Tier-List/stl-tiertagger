@@ -72,6 +72,7 @@ public class SttPlayerLookupScreen extends Screen {
         RankService.OverallBest overallBest = rankService.getOverallBestForName(playerName);
         Map<String, String> retiredKitTiers = rankService.getAllRetiredKitTiersForName(playerName);
         Map<String, String> peakTiers = rankService.getPeakKitTiersForName(playerName);
+        RankService.OverallPlacement overallPlacement = rankService.getOverallPlacementForName(playerName);
 
         List<KitTierEntry> orderedEntries = new ArrayList<>();
         for (String kit : canonicalKitOrder()) {
@@ -105,6 +106,8 @@ public class SttPlayerLookupScreen extends Screen {
                 notFound,
                 overallTier,
                 bestKit,
+                overallPlacement == null ? null : overallPlacement.placement(),
+                overallPlacement == null ? null : overallPlacement.points(),
                 List.copyOf(orderedEntries),
                 Map.copyOf(peakTiers)
         );
@@ -145,7 +148,8 @@ public class SttPlayerLookupScreen extends Screen {
 
         int infoX = blockX + SKIN_WIDTH + COLUMN_GAP;
         int nameY = blockY + 4;
-        int dividerY = nameY + 18;
+        int rankingY = nameY + 18;
+        int dividerY = rankingY + 13;
         int firstTierRowY = dividerY + 10;
 
         return new Layout(
@@ -153,6 +157,7 @@ public class SttPlayerLookupScreen extends Screen {
                 blockY,
                 infoX,
                 nameY,
+                rankingY,
                 dividerY,
                 firstTierRowY,
                 infoColumnWidth
@@ -162,6 +167,10 @@ public class SttPlayerLookupScreen extends Screen {
     private void drawPlayerName(DrawContext context, Layout layout) {
         String name = data.playerName().isBlank() ? "Unknown Player" : data.playerName();
         drawScaledText(context, name, layout.infoX(), layout.nameY(), 1.5f, OverlayTheme.TEXT_PRIMARY);
+        if (data.overallPlacement() != null && data.totalPoints() != null) {
+            String ranking = "Sija #" + data.overallPlacement() + " \u2022 " + data.totalPoints() + " pistett\u00E4";
+            context.drawTextWithShadow(this.textRenderer, ranking, layout.infoX(), layout.rankingY(), OverlayTheme.TEXT_MUTED);
+        }
         context.fill(layout.infoX(), layout.dividerY(), layout.infoX() + layout.infoColumnWidth(), layout.dividerY() + 1, OverlayTheme.SHELL_EDGE_SOFT);
     }
 
@@ -303,6 +312,7 @@ public class SttPlayerLookupScreen extends Screen {
             int skinY,
             int infoX,
             int nameY,
+            int rankingY,
             int dividerY,
             int firstTierRowY,
             int infoColumnWidth
@@ -313,6 +323,8 @@ public class SttPlayerLookupScreen extends Screen {
             boolean notFound,
             @Nullable String overallTierCode,
             @Nullable String bestKit,
+            @Nullable Integer overallPlacement,
+            @Nullable Integer totalPoints,
             List<KitTierEntry> kitTiers,
             Map<String, String> peakTiers
     ) {
