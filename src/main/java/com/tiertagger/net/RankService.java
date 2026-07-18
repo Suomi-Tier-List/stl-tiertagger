@@ -47,6 +47,7 @@ public final class RankService {
     private volatile Map<String, OverallBest> nameToOverall = new ConcurrentHashMap<>(); // per-player best overall (kit + tier, may include R)
     private volatile Map<String, Map<String, String>> nameToRetiredKits = new ConcurrentHashMap<>();
     private volatile Map<String, Map<String, String>> nameToPeakKits = new ConcurrentHashMap<>();
+    private volatile Map<String, OverallPlacement> nameToOverallPlacement = Map.of();
     private volatile Map<String, String> nameToCustomNameplateText = new ConcurrentHashMap<>();
     private volatile int consecutiveRefreshFailures = 0;
     private volatile List<String> kitEndpoints = new ArrayList<>();
@@ -135,7 +136,7 @@ public final class RankService {
 
     private void refresh() {
         Map<String, Best> aggregateBest = new HashMap<>();
-        Map<String, Map<String, String>> aggregateKits = new HashMap<>();
+        Map<String, Map<String, String>> aggregateKits = new LinkedHashMap<>();
         for (String endpoint : kitEndpoints) {
             try {
                 String kitName = endpoint.substring(endpoint.lastIndexOf('/') + 1);
@@ -186,10 +187,11 @@ public final class RankService {
         }
         if (!aggregateKits.isEmpty()) {
             tierDataChanged |= !aggregateKits.equals(nameToKits);
-            nameToKits = new ConcurrentHashMap<>(aggregateKits);
+            nameToKits = immutableTierMap(aggregateKits);
         }
         Map<String, OverallBest> overall = computeOverall(nameToKits, nameToRetiredKits);
         nameToOverall = new ConcurrentHashMap<>(overall);
+        nameToOverallPlacement = computeOverallPlacements(nameToKits, nameToRetiredKits, nameToPeakKits);
         if (tierDataChanged) TierTaggerClient.clearNametagCache();
         if (!aggregateBest.isEmpty()) {
             consecutiveRefreshFailures = 0;
@@ -319,7 +321,9 @@ public final class RankService {
             if (value == null) continue;
             String tier = value.toUpperCase(Locale.ROOT).replace(" ", "");
             if (!(retired ? tier.matches("R[HL]T[1-5]") : tier.matches("[HL]T[1-5]"))) continue;
-            out.computeIfAbsent(name, ignored -> new LinkedHashMap<>()).put(kit, tier);
+            out.computeIfAbsent(name, ignored -> new LinkedHashMap<>()).merge(kit, tier,
+                    (existing, candidate) -> TierUtils.tierPoints(candidate) > TierUtils.tierPoints(existing)
+                            ? candidate : existing);
         }
     }
 
@@ -339,9 +343,60 @@ public final class RankService {
     }
 
     private static Map<String, Map<String, String>> immutableTierMap(Map<String, Map<String, String>> source) {
-        Map<String, Map<String, String>> copy = new HashMap<>();
-        source.forEach((name, tiers) -> copy.put(name, Map.copyOf(tiers)));
-        return new ConcurrentHashMap<>(copy);
+        Map<String, Map<String, String>> copy = new LinkedHashMap<>();
+        source.forEach((name, tiers) -> copy.put(name,
+                Collections.unmodifiableMap(new LinkedHashMap<>(tiers))));
+        return Collections.unmodifiableMap(copy);
+    }
+
+    private static Map<String, OverallPlacement> computeOverallPlacements(
+            Map<String, Map<String, String>> active,
+            Map<String, Map<String, String>> retired,
+            Map<String, Map<String, String>> peaks) {
+        LinkedHashSet<String> sourceOrder = new LinkedHashSet<>();
+        sourceOrder.addAll(active.keySet());
+        sourceOrder.addAll(retired.keySet());
+        sourceOrder.addAll(peaks.keySet());
+
+        List<PlacementCandidate> candidates = new ArrayList<>();
+        int sourceIndex = 0;
+        for (String name : sourceOrder) {
+            int category = active.containsKey(name) ? 0 : retired.containsKey(name) ? 1 : 2;
+            int points = overallPoints(name, active, retired, peaks);
+            candidates.add(new PlacementCandidate(name, points, category, sourceIndex++));
+        }
+        candidates.sort(Comparator.comparingInt(PlacementCandidate::points).reversed()
+                .thenComparingInt(PlacementCandidate::category)
+                .thenComparingInt(PlacementCandidate::sourceIndex));
+
+        Map<String, OverallPlacement> placements = new HashMap<>();
+        for (int i = 0; i < candidates.size(); i++) {
+            PlacementCandidate candidate = candidates.get(i);
+            placements.put(candidate.name(), new OverallPlacement(i + 1, candidate.points()));
+        }
+        return Collections.unmodifiableMap(placements);
+    }
+
+    private static int overallPoints(String name,
+                                     Map<String, Map<String, String>> active,
+                                     Map<String, Map<String, String>> retired,
+                                     Map<String, Map<String, String>> peaks) {
+        Map<String, String> activeTiers = active.getOrDefault(name, Map.of());
+        Map<String, String> retiredTiers = retired.getOrDefault(name, Map.of());
+        Map<String, String> peakTiers = peaks.getOrDefault(name, Map.of());
+        Set<String> kits = new HashSet<>();
+        kits.addAll(activeTiers.keySet());
+        kits.addAll(retiredTiers.keySet());
+        kits.addAll(peakTiers.keySet());
+
+        int total = 0;
+        for (String kit : kits) {
+            int best = TierUtils.tierPoints(activeTiers.get(kit));
+            best = Math.max(best, TierUtils.tierPoints(retiredTiers.get(kit)));
+            best = Math.max(best, TierUtils.tierPoints(peakTiers.get(kit)));
+            total += best;
+        }
+        return total;
     }
 
     private static Map<String, OverallBest> computeOverall(Map<String, Map<String, String>> main,
@@ -451,7 +506,9 @@ public final class RankService {
     private void putKit(Map<String, Map<String, String>> aggregateKits, String playerName, String canonicalKit, String tierCode) {
         if (playerName == null || playerName.isBlank() || canonicalKit == null || canonicalKit.isBlank() || tierCode == null) return;
         aggregateKits.computeIfAbsent(playerName.toLowerCase(Locale.ROOT), k -> new LinkedHashMap<>())
-                .put(canonicalKit, tierCode);
+                .merge(canonicalKit, tierCode,
+                        (existing, candidate) -> TierUtils.tierPoints(candidate) > TierUtils.tierPoints(existing)
+                                ? candidate : existing);
     }
 
     private static String normalizeTier(String s) {
@@ -498,6 +555,11 @@ public final class RankService {
             if (resolved != null && tierScore(entry.getValue()) < tierScore(resolved)) peaks.put(entry.getKey(), entry.getValue());
         }
         return Map.copyOf(peaks);
+    }
+
+    public OverallPlacement getOverallPlacementForName(String name) {
+        String key = normalizePlayerKey(name);
+        return key == null ? null : nameToOverallPlacement.get(key);
     }
 
     private static String decodeTabName(String enc) {
@@ -629,4 +691,8 @@ public final class RankService {
             this.kit = kit; this.tierCode = tierCode; this.baseTierCode = baseTierCode;
         }
     }
+
+    private record PlacementCandidate(String name, int points, int category, int sourceIndex) {}
+
+    public record OverallPlacement(int position, int points) {}
 }
