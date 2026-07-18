@@ -477,11 +477,17 @@ public final class RankService {
         Integer playerPoints = totals.get(playerKey);
         if (playerPoints == null) return null;
 
-        int placement = 1;
-        for (int points : totals.values()) {
-            if (points > playerPoints) placement++;
+        List<Map.Entry<String, Integer>> ranked = new ArrayList<>(totals.entrySet());
+        ranked.sort(Comparator
+                .<Map.Entry<String, Integer>>comparingInt(Map.Entry::getValue)
+                .reversed()
+                .thenComparing(Map.Entry::getKey));
+        for (int i = 0; i < ranked.size(); i++) {
+            if (ranked.get(i).getKey().equals(playerKey)) {
+                return new OverallPlacement(i + 1, playerPoints);
+            }
         }
-        return new OverallPlacement(placement, playerPoints);
+        return null;
     }
 
     private static int totalPointsForPlayer(

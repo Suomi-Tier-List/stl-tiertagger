@@ -113,7 +113,7 @@ class RankServiceTest {
     }
 
     @Test
-    void placementIncludesRetiredAndPeakOnlyPlayersAndUsesCompetitionRanking() {
+    void placementIncludesRetiredAndPeakOnlyPlayersAndBreaksTiesByName() {
         Map<String, Map<String, String>> current = Map.of(
                 "alpha", Map.of(TierUtils.KIT_SWORD, "HT1"),
                 "invalid", Map.of(TierUtils.KIT_SWORD, "unknown")
@@ -130,7 +130,7 @@ class RankServiceTest {
         RankService.OverallPlacement gamma = RankService.overallPlacementForName("gamma", current, retired, peaks);
 
         assertEquals(new RankService.OverallPlacement(1, 60), alpha);
-        assertEquals(new RankService.OverallPlacement(1, 60), beta);
+        assertEquals(new RankService.OverallPlacement(2, 60), beta);
         assertEquals(new RankService.OverallPlacement(3, 45), gamma);
         assertNull(RankService.overallPlacementForName("invalid", current, retired, peaks));
         assertNull(RankService.overallPlacementForName("missing", current, retired, peaks));
