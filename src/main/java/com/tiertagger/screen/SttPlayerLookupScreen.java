@@ -38,6 +38,10 @@ public class SttPlayerLookupScreen extends Screen {
     private static final int ICON_FONT_ASCENT = 8;
     private static final float ICON_SCALE = 0.75f;
     private static final float ICON_CENTER_X_NUDGE = -1.5f;
+    private static final int PLACEMENT_GOLD = 0xFFFFD700;
+    private static final int PLACEMENT_SILVER = 0xFFC0C0C0;
+    private static final int PLACEMENT_BRONZE = 0xFFCD7F32;
+    private static final int PLACEMENT_DEFAULT = 0xFFF2F2F2;
 
     private final ResultData data;
     private PlayerSkinWidget skinWidget;
@@ -82,12 +86,15 @@ public class SttPlayerLookupScreen extends Screen {
         RankService.OverallBest overallBest = rankService.getOverallBestForName(playerName);
         Map<String, String> retiredKitTiers = rankService.getAllRetiredKitTiersForName(playerName);
         Map<String, String> peakTiers = rankService.getPeakKitTiersForName(playerName);
+        Integer overallPlacement = rankService.getOverallPlacementForName(playerName);
+        Integer overallPoints = rankService.getOverallPointsForName(playerName);
 
         List<KitTierEntry> orderedEntries = new ArrayList<>();
         for (String kit : canonicalKitOrder()) {
             String tier = firstNonBlank(
                     directKitTiers.get(kit),
                     retiredKitTiers.get(kit),
+                    peakTiers.get(kit),
                     overallBest != null && kit.equals(overallBest.kit) ? overallBest.tierCode : null
             );
             orderedEntries.add(new KitTierEntry(kit, tier));
@@ -117,6 +124,8 @@ public class SttPlayerLookupScreen extends Screen {
                 bestKit,
                 List.copyOf(orderedEntries),
                 Map.copyOf(peakTiers),
+                overallPlacement,
+                overallPoints,
                 resolvedUuid
         );
     }
@@ -155,6 +164,7 @@ public class SttPlayerLookupScreen extends Screen {
                     layout.skinX() + 8, layout.skinY() + SKIN_HEIGHT / 2, OverlayTheme.TEXT_MUTED);
         }
         drawPlayerName(context, layout);
+        drawPlacement(context, layout);
         drawTierRows(context, layout);
         super.extractRenderState(context, mouseX, mouseY, delta);
     }
@@ -168,7 +178,8 @@ public class SttPlayerLookupScreen extends Screen {
 
         int infoX = blockX + SKIN_WIDTH + COLUMN_GAP;
         int nameY = blockY + 4;
-        int dividerY = nameY + 18;
+        int placementY = nameY + 18;
+        int dividerY = placementY + 14;
         int firstTierRowY = dividerY + 10;
 
         return new Layout(
@@ -176,6 +187,7 @@ public class SttPlayerLookupScreen extends Screen {
                 blockY,
                 infoX,
                 nameY,
+                placementY,
                 dividerY,
                 firstTierRowY,
                 infoColumnWidth
@@ -186,6 +198,25 @@ public class SttPlayerLookupScreen extends Screen {
         String name = data.playerName().isBlank() ? "Unknown Player" : data.playerName();
         drawScaledText(context, name, layout.infoX(), layout.nameY(), 1.5f, OverlayTheme.TEXT_PRIMARY);
         context.fill(layout.infoX(), layout.dividerY(), layout.infoX() + layout.infoColumnWidth(), layout.dividerY() + 1, OverlayTheme.SHELL_EDGE_SOFT);
+    }
+
+    private void drawPlacement(GuiGraphicsExtractor context, Layout layout) {
+        Integer placement = data.overallPlacement();
+        if (placement == null || placement < 1) return;
+        Integer points = data.overallPoints();
+        String placementText = "Sija #" + placement
+                + (points == null ? "" : " • " + points + " pistettä");
+        context.text(this.font, Component.literal(placementText),
+                layout.infoX(), layout.placementY(), placementColor(placement));
+    }
+
+    private static int placementColor(int placement) {
+        return switch (placement) {
+            case 1 -> PLACEMENT_GOLD;
+            case 2 -> PLACEMENT_SILVER;
+            case 3 -> PLACEMENT_BRONZE;
+            default -> PLACEMENT_DEFAULT;
+        };
     }
 
     private void drawTierRows(GuiGraphicsExtractor context, Layout layout) {
@@ -319,6 +350,7 @@ public class SttPlayerLookupScreen extends Screen {
             int skinY,
             int infoX,
             int nameY,
+            int placementY,
             int dividerY,
             int firstTierRowY,
             int infoColumnWidth
@@ -331,6 +363,8 @@ public class SttPlayerLookupScreen extends Screen {
             @Nullable String bestKit,
             List<KitTierEntry> kitTiers,
             Map<String, String> peakTiers,
+            @Nullable Integer overallPlacement,
+            @Nullable Integer overallPoints,
             @Nullable java.util.UUID resolvedUuid
     ) {
         public boolean hasAnyTierData() {
