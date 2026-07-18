@@ -37,6 +37,9 @@ public class SttPlayerLookupScreen extends Screen {
     private static final int ICON_FONT_ASCENT = 8;
     private static final float ICON_SCALE = 0.75f;
     private static final float ICON_CENTER_X_NUDGE = -1.5f;
+    private static final int POSITION_GOLD = 0xFFFFD700;
+    private static final int POSITION_SILVER = 0xFFC0C0C0;
+    private static final int POSITION_BRONZE = 0xFFCD7F32;
 
     private final ResultData data;
     private PlayerSkinWidget skinWidget;
@@ -168,8 +171,22 @@ public class SttPlayerLookupScreen extends Screen {
         String name = data.playerName().isBlank() ? "Unknown Player" : data.playerName();
         drawScaledText(context, name, layout.infoX(), layout.nameY(), 1.5f, OverlayTheme.TEXT_PRIMARY);
         if (data.overallPlacement() != null && data.totalPoints() != null) {
-            String ranking = "Sija #" + data.overallPlacement() + " \u2022 " + data.totalPoints() + " pistett\u00E4";
-            context.drawTextWithShadow(this.textRenderer, ranking, layout.infoX(), layout.rankingY(), OverlayTheme.TEXT_MUTED);
+            String position = "Sija #" + data.overallPlacement();
+            String points = " \u2022 " + data.totalPoints() + " pistett\u00E4";
+            context.drawTextWithShadow(
+                    this.textRenderer,
+                    position,
+                    layout.infoX(),
+                    layout.rankingY(),
+                    positionColor(data.overallPlacement())
+            );
+            context.drawTextWithShadow(
+                    this.textRenderer,
+                    points,
+                    layout.infoX() + this.textRenderer.getWidth(position),
+                    layout.rankingY(),
+                    OverlayTheme.TEXT_MUTED
+            );
         }
         context.fill(layout.infoX(), layout.dividerY(), layout.infoX() + layout.infoColumnWidth(), layout.dividerY() + 1, OverlayTheme.SHELL_EDGE_SOFT);
     }
@@ -250,6 +267,15 @@ public class SttPlayerLookupScreen extends Screen {
 
     private static int toArgb(int rgb) {
         return 0xFF000000 | (rgb & 0x00FFFFFF);
+    }
+
+    private static int positionColor(int placement) {
+        return switch (placement) {
+            case 1 -> POSITION_GOLD;
+            case 2 -> POSITION_SILVER;
+            case 3 -> POSITION_BRONZE;
+            default -> OverlayTheme.TEXT_PRIMARY;
+        };
     }
 
     private static String stripRetiredPrefix(String tierCode) {
