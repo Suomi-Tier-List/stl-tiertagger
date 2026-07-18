@@ -4,6 +4,7 @@ import com.google.gson.JsonParseException;
 import com.tiertagger.util.TierUtils;
 import org.junit.jupiter.api.Test;
 
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -113,11 +114,11 @@ class RankServiceTest {
     }
 
     @Test
-    void placementIncludesRetiredAndPeakOnlyPlayersAndBreaksTiesByName() {
-        Map<String, Map<String, String>> current = Map.of(
-                "alpha", Map.of(TierUtils.KIT_SWORD, "HT1"),
-                "invalid", Map.of(TierUtils.KIT_SWORD, "unknown")
-        );
+    void placementIncludesHistoricalPlayersAndKeepsSourceOrderForTies() {
+        Map<String, Map<String, String>> current = new LinkedHashMap<>();
+        current.put("zeta", Map.of(TierUtils.KIT_SWORD, "HT1"));
+        current.put("alpha", Map.of(TierUtils.KIT_SWORD, "HT1"));
+        current.put("invalid", Map.of(TierUtils.KIT_SWORD, "unknown"));
         Map<String, Map<String, String>> retired = Map.of(
                 "beta", Map.of(TierUtils.KIT_SWORD, "RHT1")
         );
@@ -125,13 +126,15 @@ class RankServiceTest {
                 "gamma", Map.of(TierUtils.KIT_SWORD, "LT1")
         );
 
+        RankService.OverallPlacement zeta = RankService.overallPlacementForName("zeta", current, retired, peaks);
         RankService.OverallPlacement alpha = RankService.overallPlacementForName("alpha", current, retired, peaks);
         RankService.OverallPlacement beta = RankService.overallPlacementForName("beta", current, retired, peaks);
         RankService.OverallPlacement gamma = RankService.overallPlacementForName("gamma", current, retired, peaks);
 
-        assertEquals(new RankService.OverallPlacement(1, 60), alpha);
-        assertEquals(new RankService.OverallPlacement(2, 60), beta);
-        assertEquals(new RankService.OverallPlacement(3, 45), gamma);
+        assertEquals(new RankService.OverallPlacement(1, 60), zeta);
+        assertEquals(new RankService.OverallPlacement(2, 60), alpha);
+        assertEquals(new RankService.OverallPlacement(3, 60), beta);
+        assertEquals(new RankService.OverallPlacement(4, 45), gamma);
         assertNull(RankService.overallPlacementForName("invalid", current, retired, peaks));
         assertNull(RankService.overallPlacementForName("missing", current, retired, peaks));
     }

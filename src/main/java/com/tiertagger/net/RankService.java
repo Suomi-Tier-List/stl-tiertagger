@@ -53,9 +53,9 @@ public final class RankService {
     });
 
     private volatile Map<String, Best> nameToBest = new ConcurrentHashMap<>();
-    private volatile Map<String, Map<String, String>> nameToKits = new ConcurrentHashMap<>(); // per-player canonicalKit -> tierCode
-    private volatile Map<String, Map<String, String>> nameToRetiredKits = new ConcurrentHashMap<>();
-    private volatile Map<String, Map<String, String>> nameToPeakKits = new ConcurrentHashMap<>();
+    private volatile Map<String, Map<String, String>> nameToKits = Map.of(); // per-player canonicalKit -> tierCode
+    private volatile Map<String, Map<String, String>> nameToRetiredKits = Map.of();
+    private volatile Map<String, Map<String, String>> nameToPeakKits = Map.of();
     private volatile Map<String, String> nameToCustomNameplateText = new ConcurrentHashMap<>();
     private volatile int consecutiveRefreshFailures = 0;
     private volatile List<String> kitEndpoints = new ArrayList<>();
@@ -144,7 +144,7 @@ public final class RankService {
 
     private void refresh() {
         Map<String, Best> aggregateBest = new HashMap<>();
-        Map<String, Map<String, String>> aggregateKits = new HashMap<>();
+        Map<String, Map<String, String>> aggregateKits = new LinkedHashMap<>();
         boolean tierDataChanged = false;
         for (String endpoint : kitEndpoints) {
             try {
@@ -169,7 +169,7 @@ public final class RankService {
                 Map<String, Map<String, String>> retired = fetchTierMatrix(retiredEndpoint, MatrixKind.RETIRED);
                 if (retired != null) {
                     tierDataChanged |= !retired.equals(nameToRetiredKits);
-                    nameToRetiredKits = new ConcurrentHashMap<>(retired);
+                    nameToRetiredKits = immutableOrderedTierSnapshot(retired);
                 }
             } catch (IOException | InterruptedException | RuntimeException e) {
                 if (e instanceof InterruptedException) Thread.currentThread().interrupt();
@@ -181,7 +181,7 @@ public final class RankService {
                 Map<String, Map<String, String>> peaks = fetchTierMatrix(peakTierEndpoint, MatrixKind.PEAK);
                 if (peaks != null) {
                     tierDataChanged |= !peaks.equals(nameToPeakKits);
-                    nameToPeakKits = new ConcurrentHashMap<>(peaks);
+                    nameToPeakKits = immutableOrderedTierSnapshot(peaks);
                 }
             } catch (IOException | InterruptedException | RuntimeException e) {
                 if (e instanceof InterruptedException) Thread.currentThread().interrupt();
@@ -209,7 +209,7 @@ public final class RankService {
         }
         if (!aggregateKits.isEmpty()) {
             tierDataChanged |= !aggregateKits.equals(nameToKits);
-            nameToKits = new ConcurrentHashMap<>(aggregateKits);
+            nameToKits = immutableOrderedTierSnapshot(aggregateKits);
         }
         if (tierDataChanged) {
             TierTaggerClient.clearNametagCache();
@@ -459,12 +459,12 @@ public final class RankService {
         String playerKey = normalizePlayerKey(name);
         if (playerKey == null) return null;
 
-        Set<String> playerKeys = new HashSet<>();
+        Set<String> playerKeys = new LinkedHashSet<>();
         playerKeys.addAll(current.keySet());
         playerKeys.addAll(retired.keySet());
         playerKeys.addAll(peaks.keySet());
 
-        Map<String, Integer> totals = new HashMap<>();
+        Map<String, Integer> totals = new LinkedHashMap<>();
         for (String key : playerKeys) {
             int total = totalPointsForPlayer(
                     current.getOrDefault(key, Map.of()),
@@ -480,8 +480,7 @@ public final class RankService {
         List<Map.Entry<String, Integer>> ranked = new ArrayList<>(totals.entrySet());
         ranked.sort(Comparator
                 .<Map.Entry<String, Integer>>comparingInt(Map.Entry::getValue)
-                .reversed()
-                .thenComparing(Map.Entry::getKey));
+                .reversed());
         for (int i = 0; i < ranked.size(); i++) {
             if (ranked.get(i).getKey().equals(playerKey)) {
                 return new OverallPlacement(i + 1, playerPoints);
@@ -502,6 +501,17 @@ public final class RankService {
             total += best;
         }
         return total;
+    }
+
+    private static Map<String, Map<String, String>> immutableOrderedTierSnapshot(
+            Map<String, Map<String, String>> source
+    ) {
+        Map<String, Map<String, String>> snapshot = new LinkedHashMap<>();
+        source.forEach((player, tiers) -> snapshot.put(
+                player,
+                Collections.unmodifiableMap(new LinkedHashMap<>(tiers))
+        ));
+        return Collections.unmodifiableMap(snapshot);
     }
 
     static Map<String, String> visiblePeaks(Map<String, String> baseline, Map<String, String> sheetPeaks) {
@@ -589,7 +599,7 @@ public final class RankService {
         for (Map.Entry<String, Map<String, String>> entry : mutable.entrySet()) {
             if (!entry.getValue().isEmpty()) result.put(entry.getKey(), Map.copyOf(entry.getValue()));
         }
-        return Map.copyOf(result);
+        return immutableOrderedTierSnapshot(result);
     }
 
     private static String matrixHeaderToKit(String header) {
