@@ -49,9 +49,12 @@ final class UpdateInstaller {
         if (!target.getParent().equals(normalizedModsDir)) {
             throw new IOException("Update target escapes mods directory");
         }
+        if (Files.exists(target)) {
+            throw new IOException("Update target already exists: " + target.getFileName());
+        }
 
-        Path temporary = Files.createTempFile(normalizedModsDir, ".suomitiertagger-update-", ".jar.part");
-        Path disabledOldJar = null;
+        Path temporary = Files.createTempFile(normalizedModsDir, ".suomitiertagger-update-", ".jar.pending");
+        boolean keepPending = false;
         try {
             URI downloadUri;
             try {
@@ -83,25 +86,72 @@ final class UpdateInstaller {
 
             Path normalizedCurrent = normalizeCurrentJar(currentJar, normalizedModsDir);
             if (normalizedCurrent != null && Files.isRegularFile(normalizedCurrent)) {
-                disabledOldJar = uniqueDisabledPath(normalizedCurrent);
-                atomicMove(normalizedCurrent, disabledOldJar);
+                launchDeferredInstaller(normalizedModsDir, normalizedCurrent, temporary, target);
+                keepPending = true;
+                return new InstallResult(target, temporary, true);
             }
 
-            try {
-                atomicMove(temporary, target);
-            } catch (IOException installFailure) {
-                if (disabledOldJar != null && Files.exists(disabledOldJar) && !Files.exists(normalizedCurrent)) {
-                    try {
-                        atomicMove(disabledOldJar, normalizedCurrent);
-                    } catch (IOException restoreFailure) {
-                        installFailure.addSuppressed(restoreFailure);
-                    }
-                }
-                throw installFailure;
-            }
-            return new InstallResult(target, disabledOldJar);
+            atomicMove(temporary, target);
+            return new InstallResult(target, null, false);
         } finally {
-            Files.deleteIfExists(temporary);
+            if (!keepPending) {
+                Files.deleteIfExists(temporary);
+            }
+        }
+    }
+
+    private static void launchDeferredInstaller(
+            Path modsDir,
+            Path currentJar,
+            Path pendingJar,
+            Path targetJar
+    ) throws IOException {
+        Path helperDirectory = Files.createTempDirectory("suomitiertagger-update-helper-");
+        Path helperJar = helperDirectory.resolve("update-helper.jar");
+        boolean launched = false;
+        try {
+            // Running helper from current mod JAR would keep that JAR locked.
+            Files.copy(currentJar, helperJar);
+
+            String executableName = System.getProperty("os.name", "")
+                    .toLowerCase(java.util.Locale.ROOT).contains("win") ? "java.exe" : "java";
+            Path javaExecutable = Path.of(System.getProperty("java.home"), "bin", executableName)
+                    .toAbsolutePath().normalize();
+            if (!Files.isRegularFile(javaExecutable)) {
+                throw new IOException("Java executable was not found");
+            }
+
+            Process helperProcess = new ProcessBuilder(
+                    javaExecutable.toString(),
+                    "-cp",
+                    helperJar.toString(),
+                    UpdateFinisher.class.getName(),
+                    Long.toString(ProcessHandle.current().pid()),
+                    helperDirectory.toString(),
+                    modsDir.toString(),
+                    currentJar.toString(),
+                    pendingJar.toString(),
+                    targetJar.toString()
+            )
+                    .redirectInput(ProcessBuilder.Redirect.PIPE)
+                    .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                    .redirectError(ProcessBuilder.Redirect.DISCARD)
+                    .start();
+            try {
+                if (helperProcess.waitFor(250L, java.util.concurrent.TimeUnit.MILLISECONDS)) {
+                    throw new IOException("Update helper exited before Minecraft shutdown");
+                }
+            } catch (InterruptedException e) {
+                helperProcess.destroyForcibly();
+                Thread.currentThread().interrupt();
+                throw new IOException("Interrupted while starting update helper", e);
+            }
+            launched = true;
+        } finally {
+            if (!launched) {
+                Files.deleteIfExists(helperJar);
+                Files.deleteIfExists(helperDirectory);
+            }
         }
     }
 
@@ -196,21 +246,11 @@ final class UpdateInstaller {
         return normalized.getParent() != null && normalized.getParent().equals(modsDir) ? normalized : null;
     }
 
-    private static Path uniqueDisabledPath(Path currentJar) {
-        String base = currentJar.getFileName() + ".disabled";
-        Path candidate = currentJar.resolveSibling(base);
-        int suffix = 1;
-        while (Files.exists(candidate)) {
-            candidate = currentJar.resolveSibling(base + "." + suffix++);
-        }
-        return candidate;
-    }
-
     private static void atomicMove(Path source, Path target) throws IOException {
         try {
             Files.move(source, target, StandardCopyOption.ATOMIC_MOVE);
         } catch (AtomicMoveNotSupportedException e) {
-            throw new IOException("Filesystem does not support atomic update installation", e);
+            Files.move(source, target);
         }
     }
 
@@ -225,5 +265,5 @@ final class UpdateInstaller {
         return (suffix >= 0 ? version.substring(0, suffix) : version).trim();
     }
 
-    record InstallResult(Path installedJar, Path disabledOldJar) {}
+    record InstallResult(Path installedJar, Path pendingJar, boolean deferred) {}
 }

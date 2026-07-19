@@ -30,6 +30,7 @@ public class UpdateAvailableScreen extends Screen {
 
     private boolean downloading = false;
     private String statusMessage = "";
+    private boolean statusIsError = false;
 
     private ButtonWidget ignoreButton;
     private ButtonWidget updateButton;
@@ -68,11 +69,13 @@ public class UpdateAvailableScreen extends Screen {
         if (downloading) return;
         if (info.sha256 == null || !info.sha256.trim().matches("(?i)[0-9a-f]{64}")) {
             statusMessage = I18n.translate("tt.update.missing_checksum");
+            statusIsError = true;
             return;
         }
 
         downloading = true;
         statusMessage = I18n.translate("tt.update.downloading");
+        statusIsError = false;
         setInitialButtonsVisible(false);
 
         Path modsDir = FabricLoader.getInstance().getGameDir().resolve("mods");
@@ -83,15 +86,17 @@ public class UpdateAvailableScreen extends Screen {
                 UpdateInstaller.InstallResult result = UpdateInstaller.downloadAndInstall(
                         http, info, modsDir, minecraftVersion, currentJar);
                 MinecraftClient.getInstance().execute(() -> {
-                    statusMessage = result.disabledOldJar() == null
-                            ? I18n.translate("tt.update.installed")
-                            : I18n.translate("tt.update.installed_old_disabled");
+                    statusMessage = result.deferred()
+                            ? I18n.translate("tt.update.staged")
+                            : I18n.translate("tt.update.installed");
+                    statusIsError = false;
                     downloading = false;
                     showPostDownloadButtons();
                 });
             } catch (Exception e) {
                 MinecraftClient.getInstance().execute(() -> {
                     statusMessage = I18n.translate("tt.update.failed", safeErrorMessage(e));
+                    statusIsError = true;
                     downloading = false;
                     setInitialButtonsVisible(true);
                 });
@@ -138,20 +143,14 @@ public class UpdateAvailableScreen extends Screen {
 
         // While downloading, only show the progress text.
         if (downloading) {
-            if (!statusMessage.isEmpty()) {
-                context.drawCenteredTextWithShadow(this.textRenderer,
-                        Text.literal(statusMessage), centerX, y, 0xFF00FF00);
-            }
+            drawWrappedStatus(context, centerX, y);
             return;
         }
 
         // After a successful download (restart/continue buttons visible),
         // just show the completion text.
         if (restartButton != null && restartButton.visible) {
-            if (!statusMessage.isEmpty()) {
-                context.drawCenteredTextWithShadow(this.textRenderer,
-                        Text.literal(statusMessage), centerX, y, 0xFF00FF00);
-            }
+            drawWrappedStatus(context, centerX, y);
             return;
         }
 
@@ -180,8 +179,17 @@ public class UpdateAvailableScreen extends Screen {
 
         // Status message (e.g. errors)
         if (!statusMessage.isEmpty()) {
-            context.drawCenteredTextWithShadow(this.textRenderer,
-                    Text.literal(statusMessage), centerX, y, 0xFF00FF00);
+            drawWrappedStatus(context, centerX, y);
+        }
+    }
+
+    private void drawWrappedStatus(DrawContext context, int centerX, int y) {
+        if (statusMessage.isEmpty()) return;
+        int maxWidth = Math.max(120, this.width - 40);
+        int color = statusIsError ? 0xFFFF5555 : 0xFF55FF55;
+        for (var line : this.textRenderer.wrapLines(Text.literal(statusMessage), maxWidth)) {
+            context.drawCenteredTextWithShadow(this.textRenderer, line, centerX, y, color);
+            y += this.textRenderer.fontHeight + 2;
         }
     }
 

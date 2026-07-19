@@ -96,6 +96,7 @@
   "tt.update.downloading": "Ladataan ja tarkistetaan päivitystä...",
   "tt.update.installed": "Päivitys asennettu. Käynnistä Minecraft uudelleen.",
   "tt.update.installed_old_disabled": "Päivitys asennettu; vanha JAR poistettu käytöstä. Käynnistä uudelleen.",
+  "tt.update.staged": "Päivitys ladattu ja tarkistettu. Se asennetaan, kun Minecraft sulkeutuu.",
   "tt.update.failed": "Päivitys epäonnistui: %s",
   "tt.update.available": "Suomi Tier Taggeristä on uusi versio saatavilla!",
   "tt.update.current": "Nykyinen: %s",

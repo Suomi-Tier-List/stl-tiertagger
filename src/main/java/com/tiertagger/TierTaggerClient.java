@@ -7,10 +7,12 @@ import com.tiertagger.net.RankService;
 import com.tiertagger.screen.SttPlayerLookupScreen;
 import com.tiertagger.update.UpdateAvailableScreen;
 import com.tiertagger.update.UpdateChecker;
+import com.tiertagger.update.UpdateFinisher;
 import com.tiertagger.util.GameProfileCompat;
 import net.minecraft.util.Identifier;
 import com.tiertagger.util.ScreenMouseEventsCompat;
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -62,6 +64,7 @@ public class TierTaggerClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         System.out.println("[SuomiTierTagger] TierTaggerClient.onInitializeClient starting");
+        UpdateFinisher.reportPreviousResult(FabricLoader.getInstance().getGameDir().resolve("mods"));
         try {
             RankService.getInstance().start();
         } catch (Throwable t) {
