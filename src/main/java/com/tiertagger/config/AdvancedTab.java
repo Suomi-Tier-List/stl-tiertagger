@@ -197,7 +197,7 @@ public class AdvancedTab {
                     ? FIRST_ROW_OFFSET + parent.getStackedRowHeight() + 8
                     : FIRST_ROW_OFFSET + ROW_SPACING;
             int settingsHeight = stackedSettings ? autoUpdateOffset + parent.getStackedRowHeight() + 20 : SETTINGS_CARD_HEIGHT;
-            int actionControlWidth = Math.min(90, Math.max(76, fullWidth - parent.getCardPadding() * 2 - 84));
+            int actionControlWidth = Math.min(124, Math.max(104, fullWidth - parent.getCardPadding() * 2 - 60));
             boolean stackedActions = parent.useStackedSettingRowLayout(fullWidth, actionControlWidth);
             int resetOffset = stackedActions
                     ? FIRST_ROW_OFFSET + parent.getStackedRowHeight() + 8
@@ -234,7 +234,7 @@ public class AdvancedTab {
                 ? FIRST_ROW_OFFSET + parent.getStackedRowHeight() + 8
                 : FIRST_ROW_OFFSET + ROW_SPACING;
         int settingsHeight = stackedSettings ? autoUpdateOffset + parent.getStackedRowHeight() + 20 : SETTINGS_CARD_HEIGHT;
-        int actionControlWidth = Math.min(90, Math.max(76, actionsWidth - parent.getCardPadding() * 2 - 84));
+        int actionControlWidth = Math.min(124, Math.max(104, actionsWidth - parent.getCardPadding() * 2 - 60));
         boolean stackedActions = parent.useStackedSettingRowLayout(actionsWidth, actionControlWidth);
         int refreshNowOffset = FIRST_ROW_OFFSET;
         int resetOffset = stackedActions ? refreshNowOffset + parent.getStackedRowHeight() + 8 : FIRST_ROW_OFFSET + ROW_SPACING;

@@ -17,6 +17,7 @@ import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.Drawable;
 import net.minecraft.client.gui.Element;
 import net.minecraft.client.gui.Selectable;
+import net.minecraft.client.gui.tooltip.Tooltip;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.client.gui.widget.ClickableWidget;
@@ -514,7 +515,8 @@ public class AdvancedConfigScreenBase extends Screen {
         if (visual.style() == ButtonStyle.TOGGLE) {
             renderToggleContents(context, button, selected, textColor);
         } else {
-            context.drawCenteredTextWithShadow(textRenderer, button.getMessage(), x + width / 2,
+            Text label = fitButtonLabel(button.getMessage(), Math.max(8, width - 8));
+            context.drawCenteredTextWithShadow(textRenderer, label, x + width / 2,
                     y + (height - textRenderer.fontHeight) / 2, textColor);
         }
 
@@ -559,12 +561,25 @@ public class AdvancedConfigScreenBase extends Screen {
     private ButtonWidget buildThemedButton(Text message, Consumer<ButtonWidget> action,
                                            int x, int y, int width, int height,
                                            ButtonStyle style, BooleanSupplier selected, boolean content) {
-        ButtonWidget button = ButtonWidget.builder(message, action::accept)
-                .dimensions(x, y, width, height)
-                .build();
+        ButtonWidget.Builder builder = ButtonWidget.builder(message, action::accept)
+                .dimensions(x, y, width, height);
+        if (textRenderer != null && textRenderer.getWidth(message) > Math.max(8, width - 8)) {
+            builder.tooltip(Tooltip.of(message));
+        }
+        ButtonWidget button = builder.build();
         button.setAlpha(0.0F);
         themedButtons.put(button, new ButtonVisual(style, selected, content));
         return button;
+    }
+
+    private Text fitButtonLabel(Text message, int maxWidth) {
+        if (textRenderer.getWidth(message) <= maxWidth) {
+            return message;
+        }
+
+        String ellipsis = "...";
+        int labelWidth = Math.max(0, maxWidth - textRenderer.getWidth(ellipsis));
+        return Text.literal(textRenderer.trimToWidth(message.getString(), labelWidth) + ellipsis);
     }
 
     private String versionLabel() {
