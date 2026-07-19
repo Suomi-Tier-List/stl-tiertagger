@@ -7,7 +7,7 @@
   "authors": ["Pikajuna"],
   "contact": {"Discord": "Pikajuna"},
   "license": "MIT",
-  "environment": "*",
+  "environment": "client",
   "icon": "assets/suomitiertagger/icon.png",
   "entrypoints": {
     "client": ["com.tiertagger.TierTaggerClient"]

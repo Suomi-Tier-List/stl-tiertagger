@@ -4,25 +4,23 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.PlayerSkinWidget;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.multiplayer.PlayerInfo;
+import net.minecraft.client.resources.language.I18n;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.component.ResolvableProfile;
 import org.jetbrains.annotations.Nullable;
 
 import com.tiertagger.config.ConfigManager;
-import com.tiertagger.net.PlayerSkinCache;
 import com.tiertagger.net.RankService;
 import com.tiertagger.util.TierUtils;
 import com.tiertagger.ui.OverlayTheme;
 import com.tiertagger.util.GameProfileCompat;
-
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.PlayerSkinWidget;
-import net.minecraft.client.multiplayer.PlayerInfo;
-import net.minecraft.world.item.component.ResolvableProfile;
-import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
 
 public class SttPlayerLookupScreen extends Screen {
     private static final int TIER_CHIP_SIZE = 22;
@@ -38,63 +36,51 @@ public class SttPlayerLookupScreen extends Screen {
     private static final int ICON_FONT_ASCENT = 8;
     private static final float ICON_SCALE = 0.75f;
     private static final float ICON_CENTER_X_NUDGE = -1.5f;
-    private static final int PLACEMENT_GOLD = 0xFFFFD700;
-    private static final int PLACEMENT_SILVER = 0xFFC0C0C0;
-    private static final int PLACEMENT_BRONZE = 0xFFCD7F32;
-    private static final int PLACEMENT_DEFAULT = 0xFFF2F2F2;
+    private static final int POSITION_GOLD = 0xFFFFD700;
+    private static final int POSITION_SILVER = 0xFFC0C0C0;
+    private static final int POSITION_BRONZE = 0xFFCD7F32;
 
     private final ResultData data;
     private PlayerSkinWidget skinWidget;
-    private volatile boolean awaitingOfflineSkin = false;
 
     public SttPlayerLookupScreen(ResultData data) {
-        super(Component.literal("Suomi Tier Tagger - STT Haku"));
+        super(Component.translatable("tt.lookup.title"));
         this.data = java.util.Objects.requireNonNull(data, "data");
     }
 
     @Override
     protected void init() {
-        addRenderableWidget(Button.builder(Component.literal("Sulje"), button -> onClose())
+        addRenderableWidget(Button.builder(Component.translatable("gui.close"), button -> onClose())
                 .bounds(this.width - CLOSE_BUTTON_WIDTH - 10, 10, CLOSE_BUTTON_WIDTH, CLOSE_BUTTON_HEIGHT)
                 .build());
         if (minecraft != null && !data.playerName().isBlank()) {
-            PlayerInfo onlineEntry = findPlayerEntry(minecraft, data.playerName());
-            if (onlineEntry != null) {
-                ResolvableProfile profile = ResolvableProfile.createResolved(onlineEntry.getProfile());
-                addSkinWidget(minecraft, profile);
-            } else if (data.resolvedUuid() != null) {
-                awaitingOfflineSkin = true;
-                java.util.UUID uuid = data.resolvedUuid();
-                PlayerSkinCache.resolveFullProfileAsync(uuid).thenAccept(resolved -> {
-                    minecraft.execute(() -> {
-                        if (minecraft.screen != this) return;
-                        awaitingOfflineSkin = false;
-                        com.mojang.authlib.GameProfile gp = resolved != null
-                                ? resolved
-                                : new com.mojang.authlib.GameProfile(uuid, data.playerName());
-                        addSkinWidget(minecraft, ResolvableProfile.createResolved(gp));
-                    });
-                });
-            }
+            ResolvableProfile profile = ResolvableProfile.createUnresolved(data.playerName());
+            skinWidget = new PlayerSkinWidget(
+                    SKIN_WIDTH,
+                    SKIN_HEIGHT,
+                    minecraft.getEntityModels(),
+                    () -> minecraft.playerSkinRenderCache().createLookup(profile).get().playerSkin()
+            );
+            Layout layout = layout();
+            skinWidget.setPosition(layout.skinX(), layout.skinY());
+            addRenderableWidget(skinWidget);
         }
     }
 
-    public static ResultData buildResult(Minecraft client, String rawPlayerName, @Nullable java.util.UUID resolvedUuid) {
+    public static ResultData buildResult(Minecraft client, String rawPlayerName) {
         String playerName = rawPlayerName == null ? "" : rawPlayerName.trim();
         RankService rankService = RankService.getInstance();
         Map<String, String> directKitTiers = rankService.getAllKitTiersForName(playerName);
         RankService.OverallBest overallBest = rankService.getOverallBestForName(playerName);
         Map<String, String> retiredKitTiers = rankService.getAllRetiredKitTiersForName(playerName);
         Map<String, String> peakTiers = rankService.getPeakKitTiersForName(playerName);
-        Integer overallPlacement = rankService.getOverallPlacementForName(playerName);
-        Integer overallPoints = rankService.getOverallPointsForName(playerName);
+        RankService.OverallPlacement overallPlacement = rankService.getOverallPlacementForName(playerName);
 
         List<KitTierEntry> orderedEntries = new ArrayList<>();
         for (String kit : canonicalKitOrder()) {
             String tier = firstNonBlank(
                     directKitTiers.get(kit),
                     retiredKitTiers.get(kit),
-                    peakTiers.get(kit),
                     overallBest != null && kit.equals(overallBest.kit) ? overallBest.tierCode : null
             );
             orderedEntries.add(new KitTierEntry(kit, tier));
@@ -122,11 +108,10 @@ public class SttPlayerLookupScreen extends Screen {
                 notFound,
                 overallTier,
                 bestKit,
+                overallPlacement == null ? null : overallPlacement.placement(),
+                overallPlacement == null ? null : overallPlacement.points(),
                 List.copyOf(orderedEntries),
-                Map.copyOf(peakTiers),
-                overallPlacement,
-                overallPoints,
-                resolvedUuid
+                Map.copyOf(peakTiers)
         );
     }
 
@@ -142,29 +127,16 @@ public class SttPlayerLookupScreen extends Screen {
         return false;
     }
 
-    private void addSkinWidget(Minecraft mc, ResolvableProfile profile) {
-        skinWidget = new PlayerSkinWidget(
-                SKIN_WIDTH,
-                SKIN_HEIGHT,
-                mc.getEntityModels(),
-                mc.getSkinManager().createLookup(profile.partialProfile(), false)
-        );
-        Layout layout = layout();
-        skinWidget.setX(layout.skinX());
-        skinWidget.setY(layout.skinY());
-        addRenderableWidget(skinWidget);
+    @Override
+    public void extractBackground(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+        // This screen draws its own overlay and does not use the vanilla blur path.
     }
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
         Layout layout = layout();
         OverlayTheme.drawScrim(context, this.width, this.height);
-        if (awaitingOfflineSkin) {
-            context.text(this.font, Component.literal("Loading skin..."),
-                    layout.skinX() + 8, layout.skinY() + SKIN_HEIGHT / 2, OverlayTheme.TEXT_MUTED);
-        }
         drawPlayerName(context, layout);
-        drawPlacement(context, layout);
         drawTierRows(context, layout);
         super.extractRenderState(context, mouseX, mouseY, delta);
     }
@@ -178,8 +150,8 @@ public class SttPlayerLookupScreen extends Screen {
 
         int infoX = blockX + SKIN_WIDTH + COLUMN_GAP;
         int nameY = blockY + 4;
-        int placementY = nameY + 18;
-        int dividerY = placementY + 14;
+        int rankingY = nameY + 18;
+        int dividerY = rankingY + 13;
         int firstTierRowY = dividerY + 10;
 
         return new Layout(
@@ -187,7 +159,7 @@ public class SttPlayerLookupScreen extends Screen {
                 blockY,
                 infoX,
                 nameY,
-                placementY,
+                rankingY,
                 dividerY,
                 firstTierRowY,
                 infoColumnWidth
@@ -195,28 +167,27 @@ public class SttPlayerLookupScreen extends Screen {
     }
 
     private void drawPlayerName(GuiGraphicsExtractor context, Layout layout) {
-        String name = data.playerName().isBlank() ? "Unknown Player" : data.playerName();
+        String name = data.playerName().isBlank() ? I18n.get("tt.lookup.unknown_player") : data.playerName();
         drawScaledText(context, name, layout.infoX(), layout.nameY(), 1.5f, OverlayTheme.TEXT_PRIMARY);
+        if (data.overallPlacement() != null && data.totalPoints() != null) {
+            String position = I18n.get("tt.lookup.position", data.overallPlacement());
+            String points = I18n.get("tt.lookup.points", data.totalPoints());
+            context.text(
+                    this.font,
+                    position,
+                    layout.infoX(),
+                    layout.rankingY(),
+                    positionColor(data.overallPlacement())
+            );
+            context.text(
+                    this.font,
+                    points,
+                    layout.infoX() + this.font.width(position),
+                    layout.rankingY(),
+                    OverlayTheme.TEXT_MUTED
+            );
+        }
         context.fill(layout.infoX(), layout.dividerY(), layout.infoX() + layout.infoColumnWidth(), layout.dividerY() + 1, OverlayTheme.SHELL_EDGE_SOFT);
-    }
-
-    private void drawPlacement(GuiGraphicsExtractor context, Layout layout) {
-        Integer placement = data.overallPlacement();
-        if (placement == null || placement < 1) return;
-        Integer points = data.overallPoints();
-        String placementText = "Sija #" + placement
-                + (points == null ? "" : " • " + points + " pistettä");
-        context.text(this.font, Component.literal(placementText),
-                layout.infoX(), layout.placementY(), placementColor(placement));
-    }
-
-    private static int placementColor(int placement) {
-        return switch (placement) {
-            case 1 -> PLACEMENT_GOLD;
-            case 2 -> PLACEMENT_SILVER;
-            case 3 -> PLACEMENT_BRONZE;
-            default -> PLACEMENT_DEFAULT;
-        };
     }
 
     private void drawTierRows(GuiGraphicsExtractor context, Layout layout) {
@@ -238,9 +209,7 @@ public class SttPlayerLookupScreen extends Screen {
         int boxSize = TIER_CHIP_SIZE;
         int boxX = x;
         int boxY = y + (TIER_ROW_HEIGHT - boxSize) / 2;
-        // fill
         context.fill(boxX, boxY, boxX + boxSize, boxY + boxSize, 0x66000000);
-        // border: top, bottom, left, right
         context.fill(boxX, boxY, boxX + boxSize, boxY + 1, 0xFF444444);
         context.fill(boxX, boxY + boxSize - 1, boxX + boxSize, boxY + boxSize, 0xFF444444);
         context.fill(boxX, boxY, boxX + 1, boxY + boxSize, 0xFF444444);
@@ -248,9 +217,9 @@ public class SttPlayerLookupScreen extends Screen {
         drawKitGlyphCentered(context, boxX, boxY, boxSize, glyphForKit(entry.kit()), 0xFFFFFFFF);
 
         int textX = x + TIER_CHIP_SIZE + TIER_ROW_GAP;
-        context.text(this.font, Component.literal(tierText), textX, textY, tierColor);
+        context.text(this.font, tierText, textX, textY, tierColor);
 
-        if (hasTier) {
+        if (hasTier && ConfigManager.isShowPeakInNametag()) {
             String peak = data.peakTiers().get(entry.kit());
             if (peak != null && !peak.isBlank()) {
                 String basePeak    = stripRetiredPrefix(peak);
@@ -259,35 +228,51 @@ public class SttPlayerLookupScreen extends Screen {
                     int peakColor  = toArgb(ConfigManager.colorFor("PEAK_INDICATOR"));
                     String peakLabel = " ↑" + peak;
                     int peakX = textX + this.font.width(tierText) + 2;
-                    context.text(this.font, Component.literal(peakLabel), peakX, textY, peakColor);
+                    context.text(this.font, peakLabel, peakX, textY, peakColor);
                 }
             }
         }
     }
 
     private void drawKitGlyphCentered(GuiGraphicsExtractor context, int boxX, int boxY, int boxSize, char glyph, int color) {
-        net.minecraft.network.chat.Component iconText = net.minecraft.network.chat.Component.literal(String.valueOf(glyph))
-                .setStyle(net.minecraft.network.chat.Style.EMPTY.withFont(new net.minecraft.network.chat.FontDescription.Resource(KIT_ICON_FONT)));
+        Component iconText = Component.literal(String.valueOf(glyph))
+                .setStyle(net.minecraft.network.chat.Style.EMPTY.withFont(
+                        new net.minecraft.network.chat.FontDescription.Resource(KIT_ICON_FONT)));
         int glyphWidth = this.font.width(iconText);
         float scaledWidth = glyphWidth * ICON_SCALE;
         float scaledHeight = ICON_FONT_HEIGHT * ICON_SCALE;
         float glyphTopOffset = (7 - ICON_FONT_ASCENT) * ICON_SCALE;
         float iconX = boxX + (boxSize - scaledWidth) / 2.0f + ICON_CENTER_X_NUDGE;
         float iconY = boxY + (boxSize - scaledHeight) / 2.0f - glyphTopOffset;
-        org.joml.Matrix3x2fStack mat = context.pose();
-        mat.pushMatrix();
-        mat.translate(iconX, iconY);
-        mat.scale(ICON_SCALE, ICON_SCALE);
-        context.text(this.font, iconText, 0, 0, color);
-        mat.popMatrix();
+        var matrices = context.pose();
+        matrices.pushMatrix();
+        matrices.translate(iconX, iconY);
+        matrices.scale(ICON_SCALE, ICON_SCALE);
+        context.text(this.font, iconText, 0, 0, color, false);
+        matrices.popMatrix();
     }
 
     private void drawScaledText(GuiGraphicsExtractor context, String text, int x, int y, float scale, int color) {
-        context.text(this.font, Component.literal(text), x, y, color);
+        var matrices = context.pose();
+        matrices.pushMatrix();
+        matrices.scale(scale, scale);
+        int scaledX = Math.round(x / scale);
+        int scaledY = Math.round(y / scale);
+        context.text(this.font, text, scaledX, scaledY, color);
+        matrices.popMatrix();
     }
 
     private static int toArgb(int rgb) {
         return 0xFF000000 | (rgb & 0x00FFFFFF);
+    }
+
+    private static int positionColor(int placement) {
+        return switch (placement) {
+            case 1 -> POSITION_GOLD;
+            case 2 -> POSITION_SILVER;
+            case 3 -> POSITION_BRONZE;
+            default -> OverlayTheme.TEXT_PRIMARY;
+        };
     }
 
     private static String stripRetiredPrefix(String tierCode) {
@@ -333,15 +318,15 @@ public class SttPlayerLookupScreen extends Screen {
 
     private static char glyphForKit(String canonicalKit) {
         return switch (canonicalKit) {
-            case "Sword"   -> '';
-            case "Axe"     -> '';
-            case "NethPot" -> '';
-            case "UHC"     -> '';
-            case "DiaPot"  -> '';
-            case "Crystal" -> '';
-            case "SMP"     -> '';
-            case "Mace"    -> '';
-            default        -> '';
+            case "Sword"   -> '\uE706';
+            case "Axe"     -> '\uE701';
+            case "NethPot" -> '\uE703';
+            case "UHC"     -> '\uE707';
+            case "DiaPot"  -> '\uE704';
+            case "Crystal" -> '\uE708';
+            case "SMP"     -> '\uE705';
+            case "Mace"    -> '\uE702';
+            default        -> '\uE706';
         };
     }
 
@@ -350,7 +335,7 @@ public class SttPlayerLookupScreen extends Screen {
             int skinY,
             int infoX,
             int nameY,
-            int placementY,
+            int rankingY,
             int dividerY,
             int firstTierRowY,
             int infoColumnWidth
@@ -361,11 +346,10 @@ public class SttPlayerLookupScreen extends Screen {
             boolean notFound,
             @Nullable String overallTierCode,
             @Nullable String bestKit,
-            List<KitTierEntry> kitTiers,
-            Map<String, String> peakTiers,
             @Nullable Integer overallPlacement,
-            @Nullable Integer overallPoints,
-            @Nullable java.util.UUID resolvedUuid
+            @Nullable Integer totalPoints,
+            List<KitTierEntry> kitTiers,
+            Map<String, String> peakTiers
     ) {
         public boolean hasAnyTierData() {
             return kitTiers.stream().anyMatch(KitTierEntry::hasTier);

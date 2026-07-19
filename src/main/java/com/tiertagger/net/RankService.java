@@ -15,6 +15,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Fetches rank data from a public Google Sheet JSON (via opensheet) and provides name->rank lookup.
@@ -27,7 +28,16 @@ public final class RankService {
     );
     private static final String RETIRED_TAB = "Retired";
     private static final String PEAK_TIER_TAB = "Peak Tier";
-    private static final String NAMEPLATE_TEXT_TAB = "NimiAPI";
+    private static final List<String> SCORING_KITS = List.of(
+            TierUtils.KIT_SWORD,
+            TierUtils.KIT_AXE,
+            TierUtils.KIT_NETHPOT,
+            TierUtils.KIT_UHC,
+            TierUtils.KIT_DIAPOT,
+            TierUtils.KIT_CRYSTAL,
+            TierUtils.KIT_SMP,
+            TierUtils.KIT_MACE
+    );
 
     private static final RankService INSTANCE = new RankService();
     public static RankService getInstance() { return INSTANCE; }
@@ -35,31 +45,25 @@ public final class RankService {
     private final HttpClient http = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(10))
             .build();
-    private final Gson gson = new GsonBuilder().create();
     private final ScheduledExecutorService exec = Executors.newSingleThreadScheduledExecutor(r -> {
         Thread t = new Thread(r, "TierTagger-RankService");
         t.setDaemon(true);
         return t;
     });
 
-    private volatile Map<String, Best> nameToBest = new ConcurrentHashMap<>();
-    private volatile Map<String, Map<String, String>> nameToKits = new ConcurrentHashMap<>(); // per-player canonicalKit -> tierCode
-    private volatile Map<String, OverallBest> nameToOverall = new ConcurrentHashMap<>(); // per-player best overall (kit + tier, may include R)
-    private volatile Map<String, Map<String, String>> nameToRetiredKits = new ConcurrentHashMap<>();
-    private volatile Map<String, Map<String, String>> nameToPeakKits = new ConcurrentHashMap<>();
-    private volatile Map<String, Integer> nameToOverallPlacement = new ConcurrentHashMap<>();
-    private volatile Map<String, Integer> nameToOverallPoints = new ConcurrentHashMap<>();
-    private volatile List<String> activeSourceOrder = List.of();
-    private volatile List<String> retiredSourceOrder = List.of();
-    private volatile List<String> peakSourceOrder = List.of();
-    private volatile Map<String, String> nameToCustomNameplateText = new ConcurrentHashMap<>();
-    private volatile int consecutiveRefreshFailures = 0;
+    private volatile DataSnapshot snapshot = DataSnapshot.empty();
     private volatile List<String> kitEndpoints = new ArrayList<>();
     private volatile String retiredEndpoint = null;
     private volatile String peakTierEndpoint = null;
-    private volatile String nameplateTextEndpoint = null;
     private volatile long refreshMillis = DEFAULT_REFRESH_MILLIS;
     private volatile boolean started = false;
+    private final Object scheduleLock = new Object();
+    private final AtomicBoolean refreshInProgress = new AtomicBoolean(false);
+    private volatile ScheduledFuture<?> scheduledRefresh;
+    private volatile long scheduleGeneration = 0;
+    private volatile long lastSuccessfulUpdateMillis = 0;
+    private volatile long nextRefreshMillis = 0;
+    private volatile List<String> failedEndpoints = List.of();
 
     private RankService() {}
 
@@ -80,7 +84,6 @@ public final class RankService {
         this.kitEndpoints = eps;
         this.retiredEndpoint = "https://opensheet.elk.sh/" + SHEET_ID + "/" + encodeTab(RETIRED_TAB);
         this.peakTierEndpoint = "https://opensheet.elk.sh/" + SHEET_ID + "/" + encodeTab(PEAK_TIER_TAB);
-        this.nameplateTextEndpoint = "https://opensheet.elk.sh/" + SHEET_ID + "/" + encodeTab(NAMEPLATE_TEXT_TAB);
     }
 
     private static String normalizeTabName(String tab) {
@@ -94,17 +97,72 @@ public final class RankService {
 
     public void start() {
         loadFromConfig();
-        exec.execute(this::refresh);
-        if (!started) {
-            started = true;
-            exec.scheduleAtFixedRate(this::refresh, refreshMillis, refreshMillis, TimeUnit.MILLISECONDS);
+        synchronized (scheduleLock) {
+            if (!started) {
+                started = true;
+                scheduleLocked();
+            }
         }
+        refreshNow();
+    }
+
+    public void refreshNow() {
+        exec.execute(this::refresh);
+    }
+
+    public void reschedule() {
+        loadFromConfig();
+        synchronized (scheduleLock) {
+            if (!started) return;
+            if (scheduledRefresh != null) scheduledRefresh.cancel(false);
+            scheduleLocked();
+        }
+    }
+
+    private void scheduleLocked() {
+        long generation = nextScheduleGeneration(scheduleGeneration);
+        scheduleGeneration = generation;
+        long interval = refreshMillis;
+        nextRefreshMillis = System.currentTimeMillis() + interval;
+        scheduledRefresh = exec.scheduleWithFixedDelay(
+                () -> runScheduledRefresh(generation, interval),
+                interval,
+                interval,
+                TimeUnit.MILLISECONDS
+        );
+    }
+
+    private void runScheduledRefresh(long generation, long interval) {
+        if (!isCurrentSchedule(generation, scheduleGeneration)) return;
+        nextRefreshMillis = 0;
+        try {
+            refresh();
+        } finally {
+            if (isCurrentSchedule(generation, scheduleGeneration)) {
+                nextRefreshMillis = System.currentTimeMillis() + interval;
+            }
+        }
+    }
+
+    public SyncStatus getSyncStatus() {
+        DataSnapshot current = snapshot;
+        Set<String> players = new HashSet<>(current.nameToKits.keySet());
+        players.addAll(current.nameToRetiredKits.keySet());
+        players.addAll(current.nameToPeakKits.keySet());
+        return new SyncStatus(
+                lastSuccessfulUpdateMillis,
+                failedEndpoints,
+                players.size(),
+                lastSuccessfulUpdateMillis == 0 ? -1 : Math.max(0, System.currentTimeMillis() - lastSuccessfulUpdateMillis),
+                nextRefreshMillis,
+                refreshInProgress.get()
+        );
     }
 
     public String getBestLabelForName(String name) {
         // Returns the tier+kit, e.g., "HT2 Sword" (kit name decoded for display)
         if (name == null) return null;
-        Best b = nameToBest.get(name.toLowerCase(Locale.ROOT));
+        Best b = snapshot.nameToBest.get(name.toLowerCase(Locale.ROOT));
         if (b == null) return null;
         String kitDisp = displayTabNameForUser(decodeTabName(b.kit));
         return b.tierCode + " " + kitDisp;
@@ -112,128 +170,116 @@ public final class RankService {
 
     public String getBestTierCodeForName(String name) {
         if (name == null) return null;
-        Best b = nameToBest.get(name.toLowerCase(Locale.ROOT));
+        Best b = snapshot.nameToBest.get(name.toLowerCase(Locale.ROOT));
         return b == null ? null : b.tierCode;
     }
 
     public String getBestKitNameForName(String name) {
         if (name == null) return null;
-        Best b = nameToBest.get(name.toLowerCase(Locale.ROOT));
+        Best b = snapshot.nameToBest.get(name.toLowerCase(Locale.ROOT));
         return b == null ? null : displayTabNameForUser(decodeTabName(b.kit));
     }
 
     public Map<String, String> getAllKitTiersForName(String name) {
         if (name == null) return Map.of();
-        Map<String, String> m = nameToKits.get(name.toLowerCase(Locale.ROOT));
+        Map<String, String> m = snapshot.nameToKits.get(name.toLowerCase(Locale.ROOT));
         return m == null ? Map.of() : m;
     }
 
-    public String getCustomNameplateValueForName(String name) {
-        String key = normalizePlayerKey(name);
-        if (key == null) return null;
-        return nameToCustomNameplateText.get(key);
-    }
-
-    public String getCustomNameplateDisplayTextForName(String name) {
-        return getCustomNameplateValueForName(name);
-    }
-
     private void refresh() {
+        if (!refreshInProgress.compareAndSet(false, true)) return;
         Map<String, Best> aggregateBest = new HashMap<>();
         Map<String, Map<String, String>> aggregateKits = new LinkedHashMap<>();
-        for (String endpoint : kitEndpoints) {
-            try {
-                String kitName = endpoint.substring(endpoint.lastIndexOf('/') + 1);
-                HttpRequest req = HttpRequest.newBuilder(URI.create(endpoint))
-                        .header("Accept", "application/json")
-                        .timeout(Duration.ofSeconds(20))
-                        .GET()
-                        .build();
-                HttpResponse<String> resp = http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-                if (resp.statusCode() >= 200 && resp.statusCode() < 300) {
-                    mergeInto(aggregateBest, aggregateKits, resp.body(), kitName);
-                } else {
-                    // skip on HTTP error
+        Map<String, Map<String, String>> retired = null;
+        Map<String, Map<String, String>> peaks = null;
+        List<String> failures = new ArrayList<>();
+
+        try {
+            for (String endpoint : kitEndpoints) {
+                try {
+                    String kitName = endpoint.substring(endpoint.lastIndexOf('/') + 1);
+                    mergeInto(aggregateBest, aggregateKits, fetchJson(endpoint), kitName);
+                } catch (IOException | InterruptedException | RuntimeException e) {
+                    recordFailure(failures, endpoint, e);
                 }
-            } catch (IOException | InterruptedException e) {
-                // skip on error
             }
-        }
-        boolean tierDataChanged = false;
-        Map<String, Map<String, String>> retired = fetchSplitTierSheet(retiredEndpoint, true);
-        if (retired != null) {
-            tierDataChanged |= !retired.equals(nameToRetiredKits);
-            nameToRetiredKits = immutableTierMap(retired);
-            retiredSourceOrder = List.copyOf(retired.keySet());
-        }
-        Map<String, Map<String, String>> peaks = fetchSplitTierSheet(peakTierEndpoint, false);
-        if (peaks != null) {
-            tierDataChanged |= !peaks.equals(nameToPeakKits);
-            nameToPeakKits = immutableTierMap(peaks);
-            peakSourceOrder = List.copyOf(peaks.keySet());
-        }
-        if (nameplateTextEndpoint != null) {
             try {
-                HttpRequest req = HttpRequest.newBuilder(URI.create(nameplateTextEndpoint))
-                        .header("Accept", "application/json")
-                        .timeout(Duration.ofSeconds(20))
-                        .GET()
-                        .build();
-                HttpResponse<String> resp = http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-                if (resp.statusCode() >= 200 && resp.statusCode() < 300) {
-                    Map<String, String> customText = parseCustomNameplateText(resp.body());
-                    nameToCustomNameplateText = new ConcurrentHashMap<>(customText);
-                }
+                retired = fetchTierMatrix(retiredEndpoint, MatrixKind.RETIRED);
             } catch (IOException | InterruptedException | RuntimeException e) {
-                // keep previous successful custom text data on error
+                recordFailure(failures, retiredEndpoint, e);
             }
-        }
-        if (!aggregateBest.isEmpty()) {
-            nameToBest = new ConcurrentHashMap<>(aggregateBest);
-        }
-        if (!aggregateKits.isEmpty()) {
-            tierDataChanged |= !aggregateKits.equals(nameToKits);
-            nameToKits = new ConcurrentHashMap<>(aggregateKits);
-            activeSourceOrder = List.copyOf(aggregateKits.keySet());
-        }
-        Map<String, OverallBest> overall = computeOverall(nameToKits, nameToRetiredKits);
-        nameToOverall = new ConcurrentHashMap<>(overall);
-        nameToOverallPlacement = new ConcurrentHashMap<>(computeOverallPlacements(
-                nameToKits, nameToRetiredKits, nameToPeakKits,
-                activeSourceOrder, retiredSourceOrder, peakSourceOrder));
-        nameToOverallPoints = new ConcurrentHashMap<>(computeOverallPointTotals(
-                nameToKits, nameToRetiredKits, nameToPeakKits,
-                activeSourceOrder, retiredSourceOrder, peakSourceOrder));
-        if (tierDataChanged) TierTaggerClient.clearNametagCache();
-        if (!aggregateBest.isEmpty()) {
-            consecutiveRefreshFailures = 0;
-        } else {
-            consecutiveRefreshFailures++;
-            if (consecutiveRefreshFailures > 1) {
-                // Back off: 15s, 30s, 60s, 120s max
-                long backoffMs = Math.min(120_000L, 15_000L * (1L << Math.min(consecutiveRefreshFailures - 1, 3)));
-                try { Thread.sleep(backoffMs); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
+            try {
+                peaks = fetchTierMatrix(peakTierEndpoint, MatrixKind.PEAK);
+            } catch (IOException | InterruptedException | RuntimeException e) {
+                recordFailure(failures, peakTierEndpoint, e);
             }
+            failedEndpoints = List.copyOf(failures);
+            RefreshDecision endpointDecision = refreshDecision(failures.isEmpty(), false);
+            if (endpointDecision.commitSnapshot()) {
+                DataSnapshot next = new DataSnapshot(
+                        Collections.unmodifiableMap(new HashMap<>(aggregateBest)),
+                        immutableOrderedTierSnapshot(aggregateKits),
+                        immutableOrderedTierSnapshot(retired),
+                        immutableOrderedTierSnapshot(peaks)
+                );
+                DataSnapshot previous = snapshot;
+                RefreshDecision decision = refreshDecision(true, !next.equals(previous));
+                if (decision.commitSnapshot()) {
+                    snapshot = next;
+                    lastSuccessfulUpdateMillis = System.currentTimeMillis();
+                    if (decision.invalidateDisplayCache()) TierTaggerClient.clearNametagCache();
+                }
+            }
+        } finally {
+            refreshInProgress.set(false);
         }
     }
 
-    private Map<String, Map<String, String>> fetchSplitTierSheet(String endpoint, boolean retired) {
-        if (endpoint == null) return null;
-        try {
-            HttpRequest req = HttpRequest.newBuilder(URI.create(endpoint)).header("Accept", "application/json")
-                    .timeout(Duration.ofSeconds(20)).GET().build();
-            HttpResponse<String> resp = http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-            if (resp.statusCode() < 200 || resp.statusCode() >= 300) return null;
-            return parseSplitTierSheet(resp.body(), retired);
-        } catch (IOException | InterruptedException | RuntimeException e) {
-            if (e instanceof InterruptedException) Thread.currentThread().interrupt();
-            return null;
+    private String fetchJson(String endpoint) throws IOException, InterruptedException {
+        if (endpoint == null) throw new IOException("Missing endpoint");
+        HttpRequest req = HttpRequest.newBuilder(URI.create(endpoint))
+                .header("Accept", "application/json")
+                .timeout(Duration.ofSeconds(20))
+                .GET()
+                .build();
+        HttpResponse<String> resp = http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        if (resp.statusCode() < 200 || resp.statusCode() >= 300) {
+            throw new IOException("HTTP " + resp.statusCode());
         }
+        return resp.body();
+    }
+
+    private static void recordFailure(List<String> failures, String endpoint, Exception error) {
+        failures.add(endpointLabel(endpoint));
+        if (error instanceof InterruptedException) Thread.currentThread().interrupt();
+    }
+
+    static RefreshDecision refreshDecision(boolean allEndpointsSucceeded, boolean snapshotChanged) {
+        return new RefreshDecision(allEndpointsSucceeded, allEndpointsSucceeded && snapshotChanged);
+    }
+
+    static long nextScheduleGeneration(long currentGeneration) {
+        return currentGeneration + 1;
+    }
+
+    static boolean isCurrentSchedule(long scheduledGeneration, long currentGeneration) {
+        return scheduledGeneration == currentGeneration;
+    }
+
+    private static String endpointLabel(String endpoint) {
+        if (endpoint == null) return "unknown";
+        int slash = endpoint.lastIndexOf('/');
+        return displayTabNameForUser(decodeTabName(slash >= 0 ? endpoint.substring(slash + 1) : endpoint));
+    }
+
+    private Map<String, Map<String, String>> fetchTierMatrix(String endpoint, MatrixKind kind)
+            throws IOException, InterruptedException {
+        return parseTierMatrix(fetchJson(endpoint), kind);
     }
 
     private void mergeInto(Map<String, Best> aggregateBest, Map<String, Map<String, String>> aggregateKits, String json, String kitNameEncoded) {
         JsonElement root = JsonParser.parseString(json);
-        if (!root.isJsonArray()) return;
+        if (!root.isJsonArray()) throw new JsonParseException("Kit sheet response must be an array");
         JsonArray arr = root.getAsJsonArray();
         
         String decodedKitName = decodeTabName(kitNameEncoded);
@@ -307,83 +353,6 @@ public final class RankService {
         return (e == null || e.isJsonNull()) ? null : e.getAsString();
     }
 
-    private static int tierScore(String tier) {
-        return TierUtils.tierScore(tier != null && tier.startsWith("R") ? tier.substring(1) : tier);
-    }
-
-    static Map<String, Map<String, String>> parseSplitTierSheet(String json, boolean retired) {
-        JsonElement root = JsonParser.parseString(json);
-        if (!root.isJsonArray()) throw new JsonParseException("Split tier sheet must be a JSON array");
-        Map<String, Map<String, String>> out = new LinkedHashMap<>();
-        for (JsonElement element : root.getAsJsonArray()) parseSplitTierRow(element, retired, out);
-        return out;
-    }
-
-    private static void parseSplitTierRow(JsonElement element, boolean retired,
-                                          Map<String, Map<String, String>> out) {
-        if (!element.isJsonObject()) return;
-        List<Map.Entry<String, JsonElement>> columns = new ArrayList<>(element.getAsJsonObject().entrySet());
-        if (columns.isEmpty()) return;
-        String name = normalizePlayerKey(getString(columns.getFirst().getValue()));
-        if (name == null) return;
-        for (int i = 1; i < columns.size(); i++) {
-            String kit = splitSheetKit(columns.get(i).getKey());
-            if (kit == null) continue;
-            String value = trimToNull(getString(columns.get(i).getValue()));
-            if (value == null) continue;
-            String tier = value.toUpperCase(Locale.ROOT).replace(" ", "");
-            if (!(retired ? tier.matches("R[HL]T[1-5]") : tier.matches("[HL]T[1-5]"))) continue;
-            out.computeIfAbsent(name, ignored -> new LinkedHashMap<>()).put(kit, tier);
-        }
-    }
-
-    private static String splitSheetKit(String header) {
-        if (header == null) return null;
-        return switch (header.trim().toLowerCase(Locale.ROOT)) {
-            case "sword" -> TierUtils.KIT_SWORD;
-            case "axe" -> TierUtils.KIT_AXE;
-            case "nethpot" -> TierUtils.KIT_NETHPOT;
-            case "uhc" -> TierUtils.KIT_UHC;
-            case "diapot" -> TierUtils.KIT_DIAPOT;
-            case "crystal" -> TierUtils.KIT_CRYSTAL;
-            case "smp" -> TierUtils.KIT_SMP;
-            case "mace" -> TierUtils.KIT_MACE;
-            default -> null;
-        };
-    }
-
-    private static Map<String, Map<String, String>> immutableTierMap(Map<String, Map<String, String>> source) {
-        Map<String, Map<String, String>> copy = new HashMap<>();
-        source.forEach((name, tiers) -> copy.put(name, Map.copyOf(tiers)));
-        return new ConcurrentHashMap<>(copy);
-    }
-
-    private static Map<String, OverallBest> computeOverall(Map<String, Map<String, String>> main,
-                                                            Map<String, Map<String, String>> retired) {
-        Set<String> names = new HashSet<>(main.keySet());
-        names.addAll(retired.keySet());
-        Map<String, OverallBest> out = new HashMap<>();
-        for (String name : names) computeOverallForName(name, main, retired, out);
-        return out;
-    }
-
-    private static void computeOverallForName(String name, Map<String, Map<String, String>> main,
-                                               Map<String, Map<String, String>> retired,
-                                               Map<String, OverallBest> out) {
-        Map<String, String> resolved = new HashMap<>(retired.getOrDefault(name, Map.of()));
-        resolved.putAll(main.getOrDefault(name, Map.of()));
-        String bestKit = null, bestTier = null;
-        int bestScore = Integer.MAX_VALUE;
-        for (var entry : resolved.entrySet()) {
-            int score = tierScore(entry.getValue());
-            if (score < bestScore || (score == bestScore && kitPriority(entry.getKey()) < kitPriority(bestKit))) {
-                bestKit = entry.getKey(); bestTier = entry.getValue(); bestScore = score;
-            }
-        }
-        if (bestKit != null) out.put(name, new OverallBest(bestKit, bestTier,
-                bestTier.startsWith("R") ? bestTier.substring(1) : bestTier));
-    }
-
     private static List<String> splitPlayers(String s) {
         // Split on commas or newlines; trim entries
         String[] parts = s.split("[\n,]+");
@@ -393,43 +362,6 @@ public final class RankService {
             if (!x.isEmpty()) out.add(x);
         }
         return out;
-    }
-
-    private Map<String, String> parseCustomNameplateText(String json) {
-        Map<String, String> out = new LinkedHashMap<>();
-        JsonElement root = JsonParser.parseString(json);
-        if (!root.isJsonArray()) return out;
-        JsonArray arr = root.getAsJsonArray();
-
-        for (JsonElement el : arr) {
-            if (!el.isJsonObject()) continue;
-            JsonObject obj = el.getAsJsonObject();
-
-            String name = trimToNull(getAsStringIgnoreCase(obj, "Nimi"));
-            String text = trimToNull(getAsStringIgnoreCase(obj, "Teksti"));
-            if (name == null || text == null) continue;
-
-            String key = normalizePlayerKey(name);
-            if (key != null) {
-                out.put(key, text);
-            }
-        }
-        return out;
-    }
-
-    private static String getAsStringIgnoreCase(JsonObject obj, String key) {
-        if (obj == null || key == null) return null;
-
-        JsonElement e = obj.get(key);
-        if (e == null) {
-            for (Map.Entry<String, JsonElement> entry : obj.entrySet()) {
-                if (entry.getKey() != null && entry.getKey().equalsIgnoreCase(key)) {
-                    e = entry.getValue();
-                    break;
-                }
-            }
-        }
-        return getString(e);
     }
 
     private static String normalizePlayerKey(String name) {
@@ -483,141 +415,151 @@ public final class RankService {
     }
 
     public String getOverallTierForName(String name) {
-        if (name == null) return null;
-        OverallBest b = nameToOverall.get(name.toLowerCase(Locale.ROOT));
-        return b == null ? null : b.tierCode; // may include leading R
+        OverallBest b = getOverallBestForName(name);
+        return b == null ? null : b.tierCode;
     }
 
     public OverallBest getOverallBestForName(String name) {
-        if (name == null) return null;
-        return nameToOverall.get(name.toLowerCase(Locale.ROOT));
-    }
-
-    public Integer getOverallPlacementForName(String name) {
-        if (name == null) return null;
-        return nameToOverallPlacement.get(name.toLowerCase(Locale.ROOT));
-    }
-
-    public Integer getOverallPointsForName(String name) {
-        if (name == null) return null;
-        return nameToOverallPoints.get(name.toLowerCase(Locale.ROOT));
+        String key = normalizePlayerKey(name);
+        if (key == null) return null;
+        DataSnapshot current = snapshot;
+        return overallBestForTiers(resolveBaselineTiers(
+                current.nameToKits.getOrDefault(key, Map.of()),
+                current.nameToRetiredKits.getOrDefault(key, Map.of())
+        ));
     }
     
     public Map<String, String> getAllRetiredKitTiersForName(String name) {
-        if (name == null) return Map.of();
-        Map<String, String> kitTiers = nameToRetiredKits.get(name.toLowerCase(Locale.ROOT));
+        String key = normalizePlayerKey(name);
+        if (key == null) return Map.of();
+        Map<String, String> kitTiers = snapshot.nameToRetiredKits.get(key);
         return kitTiers == null ? Map.of() : kitTiers;
     }
 
     public Map<String, String> getPeakKitTiersForName(String name) {
-        if (name == null) return Map.of();
-        String key = name.toLowerCase(Locale.ROOT);
+        String key = normalizePlayerKey(name);
+        if (key == null) return Map.of();
+        DataSnapshot current = snapshot;
+        Map<String, String> baseline = resolveBaselineTiers(
+                current.nameToKits.getOrDefault(key, Map.of()),
+                current.nameToRetiredKits.getOrDefault(key, Map.of())
+        );
+        return visiblePeaks(baseline, current.nameToPeakKits.getOrDefault(key, Map.of()));
+    }
 
-        Map<String, String> current = nameToKits.getOrDefault(key, Map.of());
-        Map<String, String> retired = nameToRetiredKits.getOrDefault(key, Map.of());
-        Map<String, String> sheetPeaks = nameToPeakKits.getOrDefault(key, Map.of());
-        Map<String, String> peaks = new HashMap<>();
-        for (var entry : sheetPeaks.entrySet()) {
-            String resolved = current.getOrDefault(entry.getKey(), retired.get(entry.getKey()));
-            if (resolved == null || tierScore(entry.getValue()) < tierScore(resolved)) {
-                peaks.put(entry.getKey(), entry.getValue());
+    public OverallPlacement getOverallPlacementForName(String name) {
+        DataSnapshot current = snapshot;
+        return overallPlacementForName(
+                name,
+                current.nameToKits,
+                current.nameToRetiredKits,
+                current.nameToPeakKits
+        );
+    }
+
+    static OverallPlacement overallPlacementForName(
+            String name,
+            Map<String, Map<String, String>> current,
+            Map<String, Map<String, String>> retired,
+            Map<String, Map<String, String>> peaks
+    ) {
+        String playerKey = normalizePlayerKey(name);
+        if (playerKey == null) return null;
+
+        Set<String> playerKeys = new LinkedHashSet<>();
+        playerKeys.addAll(current.keySet());
+        playerKeys.addAll(retired.keySet());
+        playerKeys.addAll(peaks.keySet());
+
+        Map<String, Integer> totals = new LinkedHashMap<>();
+        for (String key : playerKeys) {
+            int total = totalPointsForPlayer(
+                    current.getOrDefault(key, Map.of()),
+                    retired.getOrDefault(key, Map.of()),
+                    peaks.getOrDefault(key, Map.of())
+            );
+            if (total > 0) totals.put(key, total);
+        }
+
+        Integer playerPoints = totals.get(playerKey);
+        if (playerPoints == null) return null;
+
+        List<Map.Entry<String, Integer>> ranked = new ArrayList<>(totals.entrySet());
+        ranked.sort(Comparator
+                .<Map.Entry<String, Integer>>comparingInt(Map.Entry::getValue)
+                .reversed());
+        for (int i = 0; i < ranked.size(); i++) {
+            if (ranked.get(i).getKey().equals(playerKey)) {
+                return new OverallPlacement(i + 1, playerPoints);
             }
         }
-        return Map.copyOf(peaks);
+        return null;
     }
 
-    static Map<String, Integer> computeOverallPlacements(
-            Map<String, Map<String, String>> active,
-            Map<String, Map<String, String>> retired,
-            Map<String, Map<String, String>> peaks,
-            List<String> activeOrder,
-            List<String> retiredOrder,
-            List<String> peakOrder) {
-        List<PlacementEntry> entries = new ArrayList<>();
-        Set<String> added = new HashSet<>();
-        addPlacementEntries(entries, added, activeOrder, 0, active, retired, peaks);
-        addPlacementEntries(entries, added, retiredOrder, 1, active, retired, peaks);
-        addPlacementEntries(entries, added, peakOrder, 2, active, retired, peaks);
-
-        entries.sort(Comparator.comparingInt(PlacementEntry::points).reversed()
-                .thenComparingInt(PlacementEntry::category)
-                .thenComparingInt(PlacementEntry::sourceIndex));
-
-        Map<String, Integer> placements = new HashMap<>();
-        for (int i = 0; i < entries.size(); i++) {
-            placements.put(entries.get(i).name(), i + 1);
+    private static int totalPointsForPlayer(
+            Map<String, String> current,
+            Map<String, String> retired,
+            Map<String, String> peaks
+    ) {
+        int total = 0;
+        for (String kit : SCORING_KITS) {
+            int best = Math.max(TierUtils.tierPoints(current.get(kit)), TierUtils.tierPoints(retired.get(kit)));
+            best = Math.max(best, TierUtils.tierPoints(peaks.get(kit)));
+            total += best;
         }
-        return placements;
+        return total;
     }
 
-    private static Map<String, Integer> computeOverallPointTotals(
-            Map<String, Map<String, String>> active,
-            Map<String, Map<String, String>> retired,
-            Map<String, Map<String, String>> peaks,
-            List<String> activeOrder,
-            List<String> retiredOrder,
-            List<String> peakOrder) {
-        Map<String, Integer> totals = new HashMap<>();
-        Set<String> names = new LinkedHashSet<>();
-        names.addAll(activeOrder);
-        names.addAll(retiredOrder);
-        names.addAll(peakOrder);
-        for (String name : names) {
-            totals.put(name, overallPoints(name, active, retired, peaks));
+    private static Map<String, Map<String, String>> immutableOrderedTierSnapshot(
+            Map<String, Map<String, String>> source
+    ) {
+        Map<String, Map<String, String>> snapshot = new LinkedHashMap<>();
+        source.forEach((player, tiers) -> snapshot.put(
+                player,
+                Collections.unmodifiableMap(new LinkedHashMap<>(tiers))
+        ));
+        return Collections.unmodifiableMap(snapshot);
+    }
+
+    static Map<String, String> visiblePeaks(Map<String, String> baseline, Map<String, String> sheetPeaks) {
+        Map<String, String> visible = new LinkedHashMap<>();
+        for (Map.Entry<String, String> entry : sheetPeaks.entrySet()) {
+            String baselineTier = baseline.get(entry.getKey());
+            if (baselineTier == null) continue;
+            int baselineScore = TierUtils.tierScore(stripRetiredPrefix(baselineTier));
+            int peakScore = TierUtils.tierScore(entry.getValue());
+            if (peakScore < baselineScore) visible.put(entry.getKey(), entry.getValue());
         }
-        return totals;
+        return Map.copyOf(visible);
     }
 
-    private static void addPlacementEntries(
-            List<PlacementEntry> entries,
-            Set<String> added,
-            List<String> sourceOrder,
-            int category,
-            Map<String, Map<String, String>> active,
-            Map<String, Map<String, String>> retired,
-            Map<String, Map<String, String>> peaks) {
-        for (int sourceIndex = 0; sourceIndex < sourceOrder.size(); sourceIndex++) {
-            String name = sourceOrder.get(sourceIndex);
-            if (!added.add(name)) continue;
-            entries.add(new PlacementEntry(name, overallPoints(name, active, retired, peaks), category, sourceIndex));
+    static Map<String, String> resolveBaselineTiers(Map<String, String> current, Map<String, String> retired) {
+        Map<String, String> resolved = new LinkedHashMap<>(retired);
+        resolved.putAll(current);
+        return Map.copyOf(resolved);
+    }
+
+    static OverallBest overallBestForTiers(Map<String, String> tiers) {
+        String bestKit = null;
+        String bestTier = null;
+        String bestBase = null;
+        int bestScore = Integer.MAX_VALUE;
+        for (Map.Entry<String, String> entry : tiers.entrySet()) {
+            String base = stripRetiredPrefix(entry.getValue());
+            int score = TierUtils.tierScore(base);
+            if (score < bestScore || (score == bestScore && kitPriority(entry.getKey()) < kitPriority(bestKit))) {
+                bestKit = entry.getKey();
+                bestTier = entry.getValue();
+                bestBase = base;
+                bestScore = score;
+            }
         }
+        return bestKit == null ? null : new OverallBest(bestKit, bestTier, bestBase);
     }
 
-    private static int overallPoints(
-            String name,
-            Map<String, Map<String, String>> active,
-            Map<String, Map<String, String>> retired,
-            Map<String, Map<String, String>> peaks) {
-        Map<String, String> bestByKit = new HashMap<>();
-        mergeBestTiers(bestByKit, active.getOrDefault(name, Map.of()));
-        mergeBestTiers(bestByKit, retired.getOrDefault(name, Map.of()));
-        mergeBestTiers(bestByKit, peaks.getOrDefault(name, Map.of()));
-        return bestByKit.values().stream().mapToInt(RankService::tierPoints).sum();
+    private static String stripRetiredPrefix(String tier) {
+        return tier != null && tier.startsWith("R") ? tier.substring(1) : tier;
     }
-
-    private static void mergeBestTiers(Map<String, String> bestByKit, Map<String, String> candidateTiers) {
-        candidateTiers.forEach((kit, tier) -> bestByKit.merge(kit, tier,
-                (current, candidate) -> tierPoints(candidate) > tierPoints(current) ? candidate : current));
-    }
-
-    private static int tierPoints(String tier) {
-        String base = tier != null && tier.startsWith("R") ? tier.substring(1) : tier;
-        return switch (base == null ? "" : base.toUpperCase(Locale.ROOT)) {
-            case "HT1" -> 60;
-            case "LT1" -> 45;
-            case "HT2" -> 30;
-            case "LT2" -> 20;
-            case "HT3" -> 10;
-            case "LT3" -> 6;
-            case "HT4" -> 4;
-            case "LT4" -> 3;
-            case "HT5" -> 2;
-            case "LT5" -> 1;
-            default -> 0;
-        };
-    }
-
-    private record PlacementEntry(String name, int points, int category, int sourceIndex) {}
 
     private static String decodeTabName(String enc) {
         if (enc == null) return null;
@@ -636,86 +578,65 @@ public final class RankService {
         return decodedTabName;
     }
 
-    private Map<String, OverallBest> parseObsoleteOverall(String json) {
-        Map<String, OverallBest> out = new HashMap<>();
+    static Map<String, Map<String, String>> parseTierMatrix(String json, MatrixKind kind) {
         JsonElement root = JsonParser.parseString(json);
-        if (!root.isJsonArray()) return out;
-        JsonArray arr = root.getAsJsonArray();
-        
-        
-        for (JsonElement el : arr) {
-            if (!el.isJsonObject()) continue;
-            JsonObject obj = el.getAsJsonObject();
-            // Name is typically 2nd column
-            String name = null;
-            List<String> keys = new ArrayList<>();
-            for (Map.Entry<String, JsonElement> e : obj.entrySet()) keys.add(e.getKey());
-            if (keys.size() >= 2) {
-                JsonElement ne = obj.get(keys.get(1));
-                if (ne != null && !ne.isJsonNull()) name = ne.getAsString();
-            }
-            if (name == null || name.isBlank()) continue;
-            
-            // Scan columns 3.. for R?HTn/R?LTn values and pick best by tierScore (ignoring R for comparison)
-            String bestTier = null; // include R if present for display
-            String bestBase = null; // HTn/LTn without R for color/score
-            String bestKit = null;
-            int bestScore = Integer.MAX_VALUE;
-            for (int i = 3; i < keys.size(); i++) {
-                JsonElement ve = obj.get(keys.get(i));
-                if (ve == null || ve.isJsonNull()) continue;
-                String v = ve.getAsString();
-                if (v == null) continue;
-                String up = v.trim().toUpperCase(Locale.ROOT);
-                if (!up.matches("R?[HL]T[1-5]")) continue;
-                String base = up.startsWith("R") ? up.substring(1) : up; // drop R
-                int sc = TierUtils.tierScore(base);
-                String kit = obsoleteIndexToKit(i);
-                
-                
-                if (sc < bestScore) {
-                    bestScore = sc;
-                    bestTier = up; // keep R if present
-                    bestBase = base;
-                    bestKit = kit;
-                } else if (sc == bestScore) {
-                    // tie-break by priority order
-                    if (kitPriority(kit) < kitPriority(bestKit)) {
-                        bestTier = up;
-                        bestBase = base;
-                        bestKit = kit;
-                    }
-                }
-            }
-            if (bestTier != null && bestKit != null) {
-                out.put(name.toLowerCase(Locale.ROOT), new OverallBest(bestKit, bestTier, bestBase));
+        if (!root.isJsonArray()) throw new JsonParseException("Tier sheet response must be an array");
+
+        Map<String, Map<String, String>> mutable = new LinkedHashMap<>();
+        for (JsonElement element : root.getAsJsonArray()) {
+            if (!element.isJsonObject()) continue;
+            JsonObject row = element.getAsJsonObject();
+            Iterator<Map.Entry<String, JsonElement>> entries = row.entrySet().iterator();
+            if (!entries.hasNext()) continue;
+            String playerKey = normalizePlayerKey(getString(entries.next().getValue()));
+            if (playerKey == null) continue;
+
+            Map<String, String> playerTiers = mutable.computeIfAbsent(playerKey, ignored -> new LinkedHashMap<>());
+            for (Map.Entry<String, JsonElement> cell : row.entrySet()) {
+                String kit = matrixHeaderToKit(cell.getKey());
+                if (kit == null) continue;
+                String tier = trimToNull(getString(cell.getValue()));
+                if (tier == null) continue;
+                tier = tier.toUpperCase(Locale.ROOT);
+                if (kind.accepts(tier)) playerTiers.put(kit, tier);
             }
         }
-        return out;
+
+        Map<String, Map<String, String>> result = new LinkedHashMap<>();
+        for (Map.Entry<String, Map<String, String>> entry : mutable.entrySet()) {
+            if (!entry.getValue().isEmpty()) result.put(entry.getKey(), Map.copyOf(entry.getValue()));
+        }
+        return immutableOrderedTierSnapshot(result);
     }
 
-    private static String obsoleteIndexToKit(int index) {
-        // Columns are typically: 0:A,1:B(name), 2+:C.. mapped as below
-        // Note: Made more flexible to handle different column orders
-        return switch (index) {
-            case 2 -> TierUtils.KIT_SWORD;  // Sometimes starts at column 2
-            case 3 -> TierUtils.KIT_SWORD;
-            case 4 -> TierUtils.KIT_AXE;
-            case 5 -> TierUtils.KIT_NETHPOT;
-            case 6 -> TierUtils.KIT_UHC;
-            case 7 -> TierUtils.KIT_DIAPOT;
-            case 8 -> TierUtils.KIT_CRYSTAL;
-            case 9 -> TierUtils.KIT_SMP;
-            case 10 -> TierUtils.KIT_MACE;
-            case 11 -> TierUtils.KIT_MACE;  // Alternative position for Mace
-            case 12 -> TierUtils.KIT_MACE;  // Even more alternative position for Mace
-            default -> {
-                if (index >= 10) {
-                    yield TierUtils.KIT_MACE;
-                }
-                yield null;
-            }
+    private static String matrixHeaderToKit(String header) {
+        if (header == null) return null;
+        return switch (header.trim().toLowerCase(Locale.ROOT)) {
+            case "sword" -> TierUtils.KIT_SWORD;
+            case "axe" -> TierUtils.KIT_AXE;
+            case "nethpot" -> TierUtils.KIT_NETHPOT;
+            case "uhc" -> TierUtils.KIT_UHC;
+            case "diapot" -> TierUtils.KIT_DIAPOT;
+            case "crystal" -> TierUtils.KIT_CRYSTAL;
+            case "smp" -> TierUtils.KIT_SMP;
+            case "mace" -> TierUtils.KIT_MACE;
+            default -> null;
         };
+    }
+
+    enum MatrixKind {
+        RETIRED("R[HL]T[1-5]"),
+        PEAK("[HL]T[1-5]");
+
+        private final java.util.regex.Pattern tierPattern;
+
+        MatrixKind(String pattern) {
+            this.tierPattern = java.util.regex.Pattern.compile(pattern);
+        }
+
+        boolean accepts(String tier) {
+            return tier != null && tierPattern.matcher(tier).matches();
+        }
     }
 
     private static int kitPriority(String kit) {
@@ -733,12 +654,29 @@ public final class RankService {
         };
     }
 
-    private static final class Best {
-        final String tierCode;
-        final String kit; // URL-encoded stored, decode for display when needed
-        final int score;
-        Best(String tierCode, String kit, int score) { this.tierCode = tierCode; this.kit = kit; this.score = score; }
+    private record Best(String tierCode, String kit, int score) {}
+
+    private record DataSnapshot(
+            Map<String, Best> nameToBest,
+            Map<String, Map<String, String>> nameToKits,
+            Map<String, Map<String, String>> nameToRetiredKits,
+            Map<String, Map<String, String>> nameToPeakKits
+    ) {
+        private static DataSnapshot empty() {
+            return new DataSnapshot(Map.of(), Map.of(), Map.of(), Map.of());
+        }
     }
+
+    public record SyncStatus(
+            long lastSuccessfulUpdateMillis,
+            List<String> failedEndpoints,
+            int loadedPlayerCount,
+            long dataAgeMillis,
+            long nextRefreshMillis,
+            boolean refreshInProgress
+    ) {}
+
+    record RefreshDecision(boolean commitSnapshot, boolean invalidateDisplayCache) {}
 
     public static final class OverallBest {
         public final String kit; // canonical kit name (Sword, Axe, ...)
@@ -748,4 +686,6 @@ public final class RankService {
             this.kit = kit; this.tierCode = tierCode; this.baseTierCode = baseTierCode;
         }
     }
+
+    public record OverallPlacement(int placement, int points) {}
 }
