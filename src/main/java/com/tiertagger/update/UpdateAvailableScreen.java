@@ -6,8 +6,8 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.widget.ButtonWidget;
+import net.minecraft.client.resource.language.I18n;
 import net.minecraft.text.Text;
-import net.minecraft.util.Identifier;
 
 import java.net.http.HttpClient;
 import java.nio.file.Path;
@@ -20,8 +20,6 @@ import java.util.concurrent.CompletableFuture;
  * can download the updated JAR into the mods directory.
  */
 public class UpdateAvailableScreen extends Screen {
-    private static final Identifier ICON_TEXTURE = Identifier.of("suomitiertagger", "icon2.png");
-
     private final Screen parent;
     private final UpdateChecker.UpdateInfo info;
 
@@ -39,7 +37,7 @@ public class UpdateAvailableScreen extends Screen {
     private ButtonWidget continueButton;
 
     public UpdateAvailableScreen(Screen parent, UpdateChecker.UpdateInfo info) {
-        super(Text.literal("Suomi Tier Tagger - päivitys"));
+        super(Text.translatable("tt.update.title"));
         this.parent = parent;
         this.info = info;
     }
@@ -50,7 +48,7 @@ public class UpdateAvailableScreen extends Screen {
         int centerY = this.height / 2;
 
         ignoreButton = ButtonWidget.builder(
-                        Text.literal("Ohita"),
+                        Text.translatable("tt.update.skip"),
                         button -> close()
                 )
                 .dimensions(centerX - 100, centerY + 40, 90, 20)
@@ -58,7 +56,7 @@ public class UpdateAvailableScreen extends Screen {
         this.addDrawableChild(ignoreButton);
 
         updateButton = ButtonWidget.builder(
-                        Text.literal("Päivitä nyt"),
+                        Text.translatable("tt.update.now"),
                         button -> startVerifiedDownload()
                 )
                 .dimensions(centerX + 10, centerY + 40, 90, 20)
@@ -69,12 +67,12 @@ public class UpdateAvailableScreen extends Screen {
     private void startVerifiedDownload() {
         if (downloading) return;
         if (info.sha256 == null || !info.sha256.trim().matches("(?i)[0-9a-f]{64}")) {
-            statusMessage = "P\u00E4ivitys estetty: SHA-256-tarkistussumma puuttuu";
+            statusMessage = I18n.translate("tt.update.missing_checksum");
             return;
         }
 
         downloading = true;
-        statusMessage = "Ladataan ja tarkistetaan p\u00E4ivityst\u00E4...";
+        statusMessage = I18n.translate("tt.update.downloading");
         setInitialButtonsVisible(false);
 
         Path modsDir = FabricLoader.getInstance().getGameDir().resolve("mods");
@@ -86,14 +84,14 @@ public class UpdateAvailableScreen extends Screen {
                         http, info, modsDir, minecraftVersion, currentJar);
                 MinecraftClient.getInstance().execute(() -> {
                     statusMessage = result.disabledOldJar() == null
-                            ? "P\u00E4ivitys asennettu. K\u00E4ynnist\u00E4 Minecraft uudelleen."
-                            : "P\u00E4ivitys asennettu; vanha JAR poistettu k\u00E4yt\u00F6st\u00E4. K\u00E4ynnist\u00E4 uudelleen.";
+                            ? I18n.translate("tt.update.installed")
+                            : I18n.translate("tt.update.installed_old_disabled");
                     downloading = false;
                     showPostDownloadButtons();
                 });
             } catch (Exception e) {
                 MinecraftClient.getInstance().execute(() -> {
-                    statusMessage = "P\u00E4ivitys ep\u00E4onnistui: " + safeErrorMessage(e);
+                    statusMessage = I18n.translate("tt.update.failed", safeErrorMessage(e));
                     downloading = false;
                     setInitialButtonsVisible(true);
                 });
@@ -160,7 +158,7 @@ public class UpdateAvailableScreen extends Screen {
         // Normal pre-download / error state: show full info.
         // Title in Finnish
         context.drawCenteredTextWithShadow(this.textRenderer,
-                Text.literal("Suomi Tier Taggeristä on uusi versio saatavilla!"),
+                Text.translatable("tt.update.available"),
                 centerX, y, 0xFF55FFFF); // light blue
         y += 14;
 
@@ -170,13 +168,13 @@ public class UpdateAvailableScreen extends Screen {
 
         // Old version in red
         context.drawCenteredTextWithShadow(this.textRenderer,
-                Text.literal("Nykyinen: " + currentDisplay),
+                Text.translatable("tt.update.current", currentDisplay),
                 centerX, y, 0xFFFF5555);
         y += 12;
 
         // New version in green
         context.drawCenteredTextWithShadow(this.textRenderer,
-                Text.literal("Uusin: " + latestDisplay),
+                Text.translatable("tt.update.latest", latestDisplay),
                 centerX, y, 0xFF55FF55);
         y += 12;
 
@@ -202,7 +200,7 @@ public class UpdateAvailableScreen extends Screen {
 
         if (restartButton == null) {
             restartButton = ButtonWidget.builder(
-                    Text.literal("Käynnistä uudelleen nyt"),
+                    Text.translatable("tt.update.restart"),
                     button -> {
                         MinecraftClient client = MinecraftClient.getInstance();
                         if (client != null) {
@@ -216,7 +214,7 @@ public class UpdateAvailableScreen extends Screen {
 
         if (continueButton == null) {
             continueButton = ButtonWidget.builder(
-                    Text.literal("Jatka peliin"),
+                    Text.translatable("tt.update.continue"),
                     button -> close()
             )
             .dimensions(centerX + 10, centerY + 40, 130, 20)

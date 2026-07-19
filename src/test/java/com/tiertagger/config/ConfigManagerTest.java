@@ -77,4 +77,18 @@ class ConfigManagerTest {
         assertFalse(normalized.showSelf);
         assertTrue(normalized.showPeakInNametag);
     }
+
+    @Test
+    void removesLegacyUnusedRenderSettingsOnWriteBack() {
+        ConfigManager.ConfigData loaded = GSON.fromJson(
+                "{\"configVersion\":9,\"drawDistanceBlocks\":32,\"yOffset\":1.0,\"scale\":0.5}",
+                ConfigManager.ConfigData.class
+        );
+
+        String normalizedJson = GSON.toJson(ConfigManager.withDefaults(loaded));
+
+        assertFalse(normalizedJson.contains("drawDistanceBlocks"));
+        assertFalse(normalizedJson.contains("yOffset"));
+        assertFalse(normalizedJson.contains("scale"));
+    }
 }

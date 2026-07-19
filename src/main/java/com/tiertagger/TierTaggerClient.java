@@ -116,7 +116,7 @@ public class TierTaggerClient implements ClientModInitializer {
                             clearNametagCache();
                             if (MC != null && MC.inGameHud != null)
                                 MC.inGameHud.getChatHud().addMessage(
-                                        net.minecraft.text.Text.literal("SuomiTierTagger: päivitetään dataa..."));
+                                        net.minecraft.text.Text.translatable("tt.message.refreshing"));
                             return 1;
                         })
                     )
@@ -125,10 +125,13 @@ public class TierTaggerClient implements ClientModInitializer {
                             showSyncStatus(RankService.getInstance().getSyncStatus());
                             if (MC != null && MC.inGameHud != null) {
                                 ConfigManager.SlotPosition a = ConfigManager.getSlotAPosition();
-                                MC.inGameHud.getChatHud().addMessage(net.minecraft.text.Text.literal(
-                                        "TierTagger | Slot A: " + a.name() +
-                                        " | Erotin: " + (ConfigManager.isSeparatorAdaptive() ? "adaptiivinen" : "staattinen") +
-                                        " | Huippu: " + (ConfigManager.isShowPeakInNametag() ? "päällä" : "pois")
+                                MC.inGameHud.getChatHud().addMessage(net.minecraft.text.Text.translatable(
+                                        "tt.status.settings",
+                                        a.name(),
+                                        net.minecraft.text.Text.translatable(ConfigManager.isSeparatorAdaptive()
+                                                ? "tt.separator.adaptive" : "tt.separator.static"),
+                                        net.minecraft.text.Text.translatable(ConfigManager.isShowPeakInNametag()
+                                                ? "tt.state.on" : "tt.state.off")
                                 ));
                             }
                             return 1;
@@ -136,7 +139,7 @@ public class TierTaggerClient implements ClientModInitializer {
                     )
                     .executes(ctx -> {
                         if (MC != null && MC.inGameHud != null) {
-                            MC.inGameHud.getChatHud().addMessage(net.minecraft.text.Text.literal("Käyttöohje: /stt <pelaajannimi>"));
+                            MC.inGameHud.getChatHud().addMessage(net.minecraft.text.Text.translatable("tt.command.usage"));
                         }
                         return 1;
                     })
@@ -167,42 +170,31 @@ public class TierTaggerClient implements ClientModInitializer {
         });
     }
 
-    private static String canonicalizeKitInput(String s) {
-        if (s == null) return null;
-        String t = s;
-        int i = 0;
-        while (i < t.length() && !Character.isLetterOrDigit(t.charAt(i))) i++;
-        t = t.substring(i).trim();
-        String[] choices = {"Disabled", "All", "Beast", "Axe", "NethPot", "UHC", "DiaPot", "Crystal", "SMP", "Mace"};
-        for (String c : choices) {
-            if (c.equalsIgnoreCase(t)) return c;
-        }
-        return null;
-    }
-
     private static void showSyncStatus(RankService.SyncStatus status) {
         if (MC == null || MC.inGameHud == null) return;
         long now = System.currentTimeMillis();
-        addStatusLine("TierTagger sync status");
-        addStatusLine("Last successful update: " + (status.lastSuccessfulUpdateMillis() == 0
-                ? "never"
+        addStatusLine(net.minecraft.text.Text.translatable("tt.status.title"));
+        addStatusLine(net.minecraft.text.Text.translatable("tt.status.last_success", status.lastSuccessfulUpdateMillis() == 0
+                ? net.minecraft.text.Text.translatable("tt.status.never")
                 : STATUS_TIME.format(Instant.ofEpochMilli(status.lastSuccessfulUpdateMillis()))));
-        addStatusLine("Failed endpoints: " + (status.failedEndpoints().isEmpty()
-                ? "none"
+        addStatusLine(net.minecraft.text.Text.translatable("tt.status.failed_endpoints", status.failedEndpoints().isEmpty()
+                ? net.minecraft.text.Text.translatable("tt.status.none")
                 : String.join(", ", status.failedEndpoints())));
-        addStatusLine("Loaded player count: " + status.loadedPlayerCount());
-        addStatusLine("Current data age: " + (status.dataAgeMillis() < 0
-                ? "no successful data"
+        addStatusLine(net.minecraft.text.Text.translatable("tt.status.player_count", status.loadedPlayerCount()));
+        addStatusLine(net.minecraft.text.Text.translatable("tt.status.data_age", status.dataAgeMillis() < 0
+                ? net.minecraft.text.Text.translatable("tt.status.no_data")
                 : formatDuration(status.dataAgeMillis())));
-        addStatusLine("Next refresh: " + (status.nextRefreshMillis() <= 0
-                ? "after current refresh"
-                : STATUS_TIME.format(Instant.ofEpochMilli(status.nextRefreshMillis()))
-                        + " (in " + formatDuration(Math.max(0, status.nextRefreshMillis() - now)) + ")"));
-        addStatusLine("Refresh in progress: " + (status.refreshInProgress() ? "yes" : "no"));
+        addStatusLine(net.minecraft.text.Text.translatable("tt.status.next_refresh", status.nextRefreshMillis() <= 0
+                ? net.minecraft.text.Text.translatable("tt.status.after_refresh")
+                : net.minecraft.text.Text.translatable("tt.status.at_in",
+                        STATUS_TIME.format(Instant.ofEpochMilli(status.nextRefreshMillis())),
+                        formatDuration(Math.max(0, status.nextRefreshMillis() - now)))));
+        addStatusLine(net.minecraft.text.Text.translatable("tt.status.in_progress",
+                net.minecraft.text.Text.translatable(status.refreshInProgress() ? "tt.state.yes" : "tt.state.no")));
     }
 
-    private static void addStatusLine(String text) {
-        MC.inGameHud.getChatHud().addMessage(net.minecraft.text.Text.literal(text));
+    private static void addStatusLine(net.minecraft.text.Text text) {
+        MC.inGameHud.getChatHud().addMessage(text);
     }
 
     private static String formatDuration(long millis) {
@@ -211,10 +203,10 @@ public class TierTaggerClient implements ClientModInitializer {
         long hours = (seconds % 86_400) / 3_600;
         long minutes = (seconds % 3_600) / 60;
         long remainingSeconds = seconds % 60;
-        if (days > 0) return days + "d " + hours + "h";
-        if (hours > 0) return hours + "h " + minutes + "m";
-        if (minutes > 0) return minutes + "m " + remainingSeconds + "s";
-        return remainingSeconds + "s";
+        if (days > 0) return net.minecraft.client.resource.language.I18n.translate("tt.duration.days_hours", days, hours);
+        if (hours > 0) return net.minecraft.client.resource.language.I18n.translate("tt.duration.hours_minutes", hours, minutes);
+        if (minutes > 0) return net.minecraft.client.resource.language.I18n.translate("tt.duration.minutes_seconds", minutes, remainingSeconds);
+        return net.minecraft.client.resource.language.I18n.translate("tt.duration.seconds", remainingSeconds);
     }
 
     private void displayPlayerTiers(String playerName) {

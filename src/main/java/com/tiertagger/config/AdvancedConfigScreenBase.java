@@ -16,6 +16,7 @@ import net.minecraft.client.gui.Selectable;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.client.gui.widget.ClickableWidget;
+import net.minecraft.client.resource.language.I18n;
 import net.minecraft.text.Text;
 import net.minecraft.util.math.MathHelper;
 
@@ -50,15 +51,19 @@ public class AdvancedConfigScreenBase extends Screen {
     private boolean draggingScrollbar;
 
     public enum Tab {
-        GENERAL("Yleiset"),
-        KIT("Kittivalinta"),
-        COLORS("V\u00E4rit"),
-        ADVANCED("Lis\u00E4asetukset");
+        GENERAL("tt.tab.general"),
+        KIT("tt.tab.kit"),
+        COLORS("tt.tab.colors"),
+        ADVANCED("tt.tab.advanced");
 
-        final String displayName;
+        final String translationKey;
 
-        Tab(String displayName) {
-            this.displayName = displayName;
+        Tab(String translationKey) {
+            this.translationKey = translationKey;
+        }
+
+        String displayName() {
+            return I18n.translate(translationKey);
         }
     }
 
@@ -69,7 +74,7 @@ public class AdvancedConfigScreenBase extends Screen {
     }
 
     public AdvancedConfigScreenBase(Screen parent) {
-        super(Text.literal("SuomiTierTaggerin asetukset"));
+        super(Text.translatable("tt.settings.title"));
         this.parent = parent;
     }
 
@@ -123,7 +128,7 @@ public class AdvancedConfigScreenBase extends Screen {
         for (int i = 0; i < count; i++) {
             Tab tab = Tab.values()[i];
             int x = startX + i * (buttonWidth + gap);
-            ButtonWidget button = ButtonWidget.builder(Text.literal(tab.displayName), ignored -> switchTab(tab))
+            ButtonWidget button = ButtonWidget.builder(Text.translatable(tab.translationKey), ignored -> switchTab(tab))
                     .dimensions(x, y, buttonWidth, 22)
                     .build();
             tabButtons.put(tab, addDrawableChild(button));
@@ -137,12 +142,12 @@ public class AdvancedConfigScreenBase extends Screen {
         int startX = getFooterLeft() + getFooterWidth() - totalBtnWidth - getBarPadding();
         int footerY = getFooterTop() + (FOOTER_HEIGHT - 20) / 2;
 
-        ButtonWidget cancel = ButtonWidget.builder(Text.literal("Peruuta"),
+        ButtonWidget cancel = ButtonWidget.builder(Text.translatable("gui.cancel"),
                 ignored -> MinecraftClient.getInstance().setScreen(parent))
                 .dimensions(startX, footerY, btnWidth, 20).build();
         addDrawableChild(cancel);
 
-        ButtonWidget done = ButtonWidget.builder(Text.literal("Tallenna"), ignored -> {
+        ButtonWidget done = ButtonWidget.builder(Text.translatable("gui.done"), ignored -> {
             saveAllSettings();
             close();
         }).dimensions(startX + btnWidth + gap, footerY, btnWidth, 20).build();
@@ -236,8 +241,9 @@ public class AdvancedConfigScreenBase extends Screen {
         int titleX = barLeft + getBarPadding();
         int titleY = barTop + 8;
         context.drawTextWithShadow(textRenderer, "SuomiTierTagger", titleX, titleY, OverlayTheme.TEXT_PRIMARY);
-        context.drawText(textRenderer, currentTab.displayName,
-                barLeft + barW - getBarPadding() - textRenderer.getWidth(currentTab.displayName),
+        String currentTabName = currentTab.displayName();
+        context.drawText(textRenderer, currentTabName,
+                barLeft + barW - getBarPadding() - textRenderer.getWidth(currentTabName),
                 barTop + 10, OverlayTheme.ACCENT, false);
 
         ButtonWidget activeTab = tabButtons.get(currentTab);

@@ -17,6 +17,7 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.widget.ButtonWidget;
+import net.minecraft.client.resource.language.I18n;
 import net.minecraft.client.gui.widget.PlayerSkinWidget;
 import net.minecraft.client.network.PlayerListEntry;
 import net.minecraft.component.type.ProfileComponent;
@@ -45,13 +46,13 @@ public class SttPlayerLookupScreen extends Screen {
     private PlayerSkinWidget skinWidget;
 
     public SttPlayerLookupScreen(ResultData data) {
-        super(Text.literal("Suomi Tier Tagger - STT Haku"));
+        super(Text.translatable("tt.lookup.title"));
         this.data = java.util.Objects.requireNonNull(data, "data");
     }
 
     @Override
     protected void init() {
-        addDrawableChild(ButtonWidget.builder(Text.literal("Sulje"), button -> close())
+        addDrawableChild(ButtonWidget.builder(Text.translatable("gui.close"), button -> close())
                 .dimensions(this.width - CLOSE_BUTTON_WIDTH - 10, 10, CLOSE_BUTTON_WIDTH, CLOSE_BUTTON_HEIGHT)
                 .build());
         if (client != null && !data.playerName().isBlank()) {
@@ -168,11 +169,11 @@ public class SttPlayerLookupScreen extends Screen {
     }
 
     private void drawPlayerName(DrawContext context, Layout layout) {
-        String name = data.playerName().isBlank() ? "Unknown Player" : data.playerName();
+        String name = data.playerName().isBlank() ? I18n.translate("tt.lookup.unknown_player") : data.playerName();
         drawScaledText(context, name, layout.infoX(), layout.nameY(), 1.5f, OverlayTheme.TEXT_PRIMARY);
         if (data.overallPlacement() != null && data.totalPoints() != null) {
-            String position = "Sija #" + data.overallPlacement();
-            String points = " \u2022 " + data.totalPoints() + " pistett\u00E4";
+            String position = I18n.translate("tt.lookup.position", data.overallPlacement());
+            String points = I18n.translate("tt.lookup.points", data.totalPoints());
             context.drawTextWithShadow(
                     this.textRenderer,
                     position,

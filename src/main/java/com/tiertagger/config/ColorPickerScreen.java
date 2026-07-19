@@ -41,7 +41,7 @@ public class ColorPickerScreen extends Screen {
     private static final Identifier SV_ID = Identifier.of("tiertagger", "color_picker_sv");
 
     public ColorPickerScreen(Screen parent, String initialHex, Consumer<String> onPick) {
-        super(Text.literal("Valitse väri"));
+        super(Text.translatable("tt.color_picker.title"));
         this.parent = parent;
         this.onPick = onPick;
         int rgb = parseHexSafe(initialHex);
@@ -68,13 +68,13 @@ public class ColorPickerScreen extends Screen {
 
         // Textures built lazily in render() to ensure GPU context is ready
 
-        this.addDrawableChild(ButtonWidget.builder(Text.literal("OK"), b -> {
+        this.addDrawableChild(ButtonWidget.builder(Text.translatable("gui.ok"), b -> {
             String hex = toHex(hsvToRgb(hue, sat, val));
             onPick.accept(hex);
             MinecraftClient.getInstance().setScreen(parent);
         }).dimensions(centerX - 90, svY + svH + 20, 80, 20).build());
 
-        this.addDrawableChild(ButtonWidget.builder(Text.literal("Peruuta"), b -> {
+        this.addDrawableChild(ButtonWidget.builder(Text.translatable("gui.cancel"), b -> {
             MinecraftClient.getInstance().setScreen(parent);
         }).dimensions(centerX + 10, svY + svH + 20, 80, 20).build());
     }
@@ -118,7 +118,7 @@ public class ColorPickerScreen extends Screen {
         ctx.fill(0, 0, this.width, this.height, 0x88000000);
         super.render(ctx, mouseX, mouseY, delta);
 
-        String title = "Valitse väri";
+        String title = this.title.getString();
         int tw = this.textRenderer.getWidth(title);
         int tx = (this.width - tw) / 2;
         ctx.fill(tx - 6, 14, tx + tw + 6, 32, 0xAA000000);

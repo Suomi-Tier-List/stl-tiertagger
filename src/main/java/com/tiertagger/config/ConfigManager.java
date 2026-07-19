@@ -23,7 +23,7 @@ public final class ConfigManager {
 
     private static final String FILE_NAME = "tiertagger.json";
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
-    private static final int CURRENT_CONFIG_VERSION = 9;
+    private static final int CURRENT_CONFIG_VERSION = 10;
     private static ConfigData cached;
 
     private ConfigManager() {}
@@ -235,9 +235,6 @@ public final class ConfigManager {
     static boolean needsWriteBack(ConfigData before, ConfigData after) {
         if (before == null) return true;
         if (before.refreshMinutes != after.refreshMinutes) return true;
-        if (Double.compare(before.drawDistanceBlocks, after.drawDistanceBlocks) != 0) return true;
-        if (!Objects.equals(before.yOffset, after.yOffset)) return true;
-        if (!Objects.equals(before.scale, after.scale)) return true;
         if (!Objects.equals(before.showSelf, after.showSelf)) return true;
         if (!Objects.equals(before.tierColors, after.tierColors)) return true;
         if (!Objects.equals(before.selectedKit, after.selectedKit)) return true;
@@ -259,9 +256,6 @@ public final class ConfigManager {
         ConfigData def = defaults();
         ConfigData d = new ConfigData();
         d.refreshMinutes = in.refreshMinutes <= 0 ? def.refreshMinutes : in.refreshMinutes;
-        d.drawDistanceBlocks = in.drawDistanceBlocks <= 0 ? def.drawDistanceBlocks : in.drawDistanceBlocks;
-        d.yOffset = in.yOffset == null ? def.yOffset : in.yOffset;
-        d.scale = in.scale == null ? def.scale : in.scale;
         d.showSelf = in.showSelf == null ? def.showSelf : in.showSelf;
         // Force color update for version 3 (new RGB color scheme)
         boolean forceColorUpdate = in.configVersion == null || in.configVersion < 3;
@@ -292,9 +286,6 @@ public final class ConfigManager {
     private static ConfigData defaults() {
         ConfigData d = new ConfigData();
         d.refreshMinutes = 5;
-        d.drawDistanceBlocks = 64.0;
-        d.yOffset = 0.5;
-        d.scale = 0.025f;
         d.showSelf = true;
         d.selectedKit = "All";
         d.configVersion = CURRENT_CONFIG_VERSION;
@@ -342,12 +333,6 @@ public final class ConfigManager {
     public static final class ConfigData {
         @SerializedName("refreshMinutes")
         public int refreshMinutes;
-        @SerializedName("drawDistanceBlocks")
-        public double drawDistanceBlocks;
-        @SerializedName("yOffset")
-        public Double yOffset;
-        @SerializedName("scale")
-        public Float scale;
         @SerializedName("showSelf")
         public Boolean showSelf;
         @SerializedName("tierColors")

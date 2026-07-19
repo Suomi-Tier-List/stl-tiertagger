@@ -138,4 +138,38 @@ class RankServiceTest {
         assertNull(RankService.overallPlacementForName("invalid", current, retired, peaks));
         assertNull(RankService.overallPlacementForName("missing", current, retired, peaks));
     }
+
+    @Test
+    void partialEndpointFailureKeepsPreviousSnapshotAndDisplayCache() {
+        RankService.RefreshDecision decision = RankService.refreshDecision(false, true);
+
+        assertFalse(decision.commitSnapshot());
+        assertFalse(decision.invalidateDisplayCache());
+    }
+
+    @Test
+    void unchangedRefreshKeepsValidDisplayCache() {
+        RankService.RefreshDecision decision = RankService.refreshDecision(true, false);
+
+        assertTrue(decision.commitSnapshot());
+        assertFalse(decision.invalidateDisplayCache());
+    }
+
+    @Test
+    void changedRefreshInvalidatesStaleDisplayCache() {
+        RankService.RefreshDecision decision = RankService.refreshDecision(true, true);
+
+        assertTrue(decision.commitSnapshot());
+        assertTrue(decision.invalidateDisplayCache());
+    }
+
+    @Test
+    void refreshReschedulingInvalidatesPreviousGeneration() {
+        long original = 4;
+        long rescheduled = RankService.nextScheduleGeneration(original);
+
+        assertEquals(5, rescheduled);
+        assertFalse(RankService.isCurrentSchedule(original, rescheduled));
+        assertTrue(RankService.isCurrentSchedule(rescheduled, rescheduled));
+    }
 }

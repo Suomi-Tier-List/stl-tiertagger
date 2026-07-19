@@ -4,6 +4,7 @@ import com.tiertagger.net.RankService;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.client.gui.widget.TextFieldWidget;
+import net.minecraft.client.resource.language.I18n;
 import net.minecraft.text.Text;
 
 public class AdvancedTab {
@@ -53,7 +54,7 @@ public class AdvancedTab {
                 refreshRow.controlY(),
                 refreshRow.controlWidth(),
                 refreshRow.controlHeight(),
-                Text.literal("P\u00E4ivitysv\u00E4li")
+                Text.translatable("tt.advanced.refresh_interval")
         );
         refreshField.setMaxLength(4);
         refreshField.setText(Integer.toString(tempRefreshMinutes));
@@ -68,16 +69,16 @@ public class AdvancedTab {
         });
         parent.addChild(refreshField);
 
-        autoUpdateButton = ButtonWidget.builder(stateLabel(tempAutoUpdate, "P\u00E4\u00E4ll\u00E4", "Pois"), button -> {
+        autoUpdateButton = ButtonWidget.builder(stateLabel(tempAutoUpdate), button -> {
             tempAutoUpdate = !tempAutoUpdate;
-            button.setMessage(stateLabel(tempAutoUpdate, "P\u00E4\u00E4ll\u00E4", "Pois"));
+            button.setMessage(stateLabel(tempAutoUpdate));
         }).dimensions(autoRow.controlX(), autoRow.controlY(), autoRow.controlWidth(), autoRow.controlHeight()).build();
         parent.addChild(autoUpdateButton);
 
-        ButtonWidget refreshNow = ButtonWidget.builder(Text.literal("P\u00E4ivit\u00E4"), ignored -> {
+        ButtonWidget refreshNow = ButtonWidget.builder(Text.translatable("tt.action.refresh"), ignored -> {
             RankService.getInstance().refreshNow();
             if (parent.getClient() != null && parent.getClient().player != null) {
-                parent.getClient().player.sendMessage(Text.literal("SuomiTierTagger: p\u00E4ivitet\u00E4\u00E4n dataa..."), false);
+                parent.getClient().player.sendMessage(Text.translatable("tt.message.refreshing"), false);
             }
         }).dimensions(
                 refreshNowRow.controlX(),
@@ -87,7 +88,7 @@ public class AdvancedTab {
         ).build();
         parent.addChild(refreshNow);
 
-        ButtonWidget reset = ButtonWidget.builder(Text.literal("Palauta"), ignored -> {
+        ButtonWidget reset = ButtonWidget.builder(Text.translatable("tt.action.reset"), ignored -> {
             ConfigManager.resetToDefaults();
             RankService.getInstance().reschedule();
             parent.reloadAllTabsFromConfig();
@@ -103,11 +104,11 @@ public class AdvancedTab {
                 layout.actionsX, layout.actionsWidth, layout.actionsY,
                 layout.clearCacheOffset, layout.actionControlWidth
         );
-        ButtonWidget clearCache = ButtonWidget.builder(Text.literal("Tyhjennä välimuisti"), ignored -> {
+        ButtonWidget clearCache = ButtonWidget.builder(Text.translatable("tt.action.clear_cache"), ignored -> {
             com.tiertagger.TierTaggerClient.clearNametagCache();
             if (parent.getClient() != null && parent.getClient().player != null)
                 parent.getClient().player.sendMessage(
-                        net.minecraft.text.Text.literal("SuomiTierTagger: nimikylttien välimuisti tyhjennetty"), false);
+                        net.minecraft.text.Text.translatable("tt.message.cache_cleared"), false);
         }).dimensions(
                 clearCacheRow.controlX(), clearCacheRow.controlY(),
                 clearCacheRow.controlWidth(), clearCacheRow.controlHeight()
@@ -138,29 +139,29 @@ public class AdvancedTab {
         parent.drawCard(context, layout.settingsX, settingsY, layout.settingsWidth, SETTINGS_CARD_HEIGHT, true);
         parent.drawCardTitle(
                 context,
-                "P\u00E4ivitykset ja n\u00E4kyvyys",
-                "S\u00E4\u00E4d\u00E4 p\u00E4ivityksi\u00E4 ja nimen lis\u00E4koristeita.",
+                tr("tt.advanced.title"),
+                tr("tt.advanced.help"),
                 layout.settingsX + pad,
                 settingsY + 12
         );
-        context.drawTextWithShadow(parent.getTextRenderer(), "P\u00E4ivitysv\u00E4li (min)", refreshRow.labelX(), refreshRow.labelY(), parent.getPrimaryTextColor());
-        parent.drawMutedText(context, "Virheellinen sy\u00F6te ei korvaa nykyist\u00E4 arvoa.", refreshRow.labelX(), refreshRow.helpY());
-        context.drawTextWithShadow(parent.getTextRenderer(), "Automaattiset p\u00E4ivitykset", autoRow.labelX(), autoRow.labelY(), parent.getPrimaryTextColor());
-        parent.drawMutedText(context, "Hakee uudet tiedot taustalla.", autoRow.labelX(), autoRow.helpY());
+        context.drawTextWithShadow(parent.getTextRenderer(), tr("tt.advanced.refresh_minutes"), refreshRow.labelX(), refreshRow.labelY(), parent.getPrimaryTextColor());
+        parent.drawMutedText(context, tr("tt.advanced.refresh_minutes.help"), refreshRow.labelX(), refreshRow.helpY());
+        context.drawTextWithShadow(parent.getTextRenderer(), tr("tt.advanced.auto_update"), autoRow.labelX(), autoRow.labelY(), parent.getPrimaryTextColor());
+        parent.drawMutedText(context, tr("tt.advanced.auto_update.help"), autoRow.labelX(), autoRow.helpY());
         parent.drawCard(context, layout.actionsX, actionsY, layout.actionsWidth, layout.actionsHeight, false);
-        parent.drawCardTitle(context, "Toiminnot", "P\u00E4ivit\u00E4 data tai palauta asetukset.", layout.actionsX + pad, actionsY + 12);
-        context.drawTextWithShadow(parent.getTextRenderer(), "P\u00E4ivit\u00E4 tiedot nyt", refreshNowRow.labelX(), refreshNowRow.labelY(), parent.getPrimaryTextColor());
-        parent.drawMutedText(context, "K\u00E4ynnist\u00E4\u00E4 uuden haun heti.", refreshNowRow.labelX(), refreshNowRow.helpY());
-        context.drawTextWithShadow(parent.getTextRenderer(), "Palauta oletukset", resetRow.labelX(), resetRow.labelY(), parent.getPrimaryTextColor());
-        parent.drawMutedText(context, "Palauttaa kaikki asetukset oletusarvoihin.", resetRow.labelX(), resetRow.helpY());
+        parent.drawCardTitle(context, tr("tt.advanced.actions"), tr("tt.advanced.actions.help"), layout.actionsX + pad, actionsY + 12);
+        context.drawTextWithShadow(parent.getTextRenderer(), tr("tt.advanced.refresh_now"), refreshNowRow.labelX(), refreshNowRow.labelY(), parent.getPrimaryTextColor());
+        parent.drawMutedText(context, tr("tt.advanced.refresh_now.help"), refreshNowRow.labelX(), refreshNowRow.helpY());
+        context.drawTextWithShadow(parent.getTextRenderer(), tr("tt.advanced.reset"), resetRow.labelX(), resetRow.labelY(), parent.getPrimaryTextColor());
+        parent.drawMutedText(context, tr("tt.advanced.reset.help"), resetRow.labelX(), resetRow.helpY());
 
         AdvancedConfigScreen.SettingRowLayout clearCacheRow = parent.layoutAdaptiveSettingRow(
                 layout.actionsX, layout.actionsWidth, layout.actionsY,
                 layout.clearCacheOffset, layout.actionControlWidth
         );
-        context.drawTextWithShadow(parent.getTextRenderer(), "Nimikylttien v\u00E4limuisti",
+        context.drawTextWithShadow(parent.getTextRenderer(), tr("tt.advanced.cache"),
                 clearCacheRow.labelX(), clearCacheRow.labelY(), parent.getPrimaryTextColor());
-        parent.drawMutedText(context, "Pakottaa nimitagien uudelleenlaskennan.",
+        parent.drawMutedText(context, tr("tt.advanced.cache.help"),
                 clearCacheRow.labelX(), clearCacheRow.helpY());
 
     }
@@ -227,8 +228,12 @@ public class AdvancedTab {
         );
     }
 
-    private Text stateLabel(boolean enabled, String onText, String offText) {
-        return Text.literal(enabled ? onText : offText);
+    private Text stateLabel(boolean enabled) {
+        return Text.translatable(enabled ? "tt.state.on" : "tt.state.off");
+    }
+
+    private static String tr(String key) {
+        return I18n.translate(key);
     }
 
     private record Layout(

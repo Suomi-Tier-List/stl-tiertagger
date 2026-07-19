@@ -28,7 +28,6 @@ public final class RankService {
     );
     private static final String RETIRED_TAB = "Retired";
     private static final String PEAK_TIER_TAB = "Peak Tier";
-    private static final String NAMEPLATE_TEXT_TAB = "NimiAPI";
     private static final List<String> SCORING_KITS = List.of(
             TierUtils.KIT_SWORD,
             TierUtils.KIT_AXE,
@@ -56,7 +55,6 @@ public final class RankService {
     private volatile List<String> kitEndpoints = new ArrayList<>();
     private volatile String retiredEndpoint = null;
     private volatile String peakTierEndpoint = null;
-    private volatile String nameplateTextEndpoint = null;
     private volatile long refreshMillis = DEFAULT_REFRESH_MILLIS;
     private volatile boolean started = false;
     private final Object scheduleLock = new Object();
@@ -86,7 +84,6 @@ public final class RankService {
         this.kitEndpoints = eps;
         this.retiredEndpoint = "https://opensheet.elk.sh/" + SHEET_ID + "/" + encodeTab(RETIRED_TAB);
         this.peakTierEndpoint = "https://opensheet.elk.sh/" + SHEET_ID + "/" + encodeTab(PEAK_TIER_TAB);
-        this.nameplateTextEndpoint = "https://opensheet.elk.sh/" + SHEET_ID + "/" + encodeTab(NAMEPLATE_TEXT_TAB);
     }
 
     private static String normalizeTabName(String tab) {
@@ -123,7 +120,8 @@ public final class RankService {
     }
 
     private void scheduleLocked() {
-        long generation = ++scheduleGeneration;
+        long generation = nextScheduleGeneration(scheduleGeneration);
+        scheduleGeneration = generation;
         long interval = refreshMillis;
         nextRefreshMillis = System.currentTimeMillis() + interval;
         scheduledRefresh = exec.scheduleWithFixedDelay(
@@ -135,12 +133,12 @@ public final class RankService {
     }
 
     private void runScheduledRefresh(long generation, long interval) {
-        if (generation != scheduleGeneration) return;
+        if (!isCurrentSchedule(generation, scheduleGeneration)) return;
         nextRefreshMillis = 0;
         try {
             refresh();
         } finally {
-            if (generation == scheduleGeneration) {
+            if (isCurrentSchedule(generation, scheduleGeneration)) {
                 nextRefreshMillis = System.currentTimeMillis() + interval;
             }
         }
@@ -188,23 +186,12 @@ public final class RankService {
         return m == null ? Map.of() : m;
     }
 
-    public String getCustomNameplateValueForName(String name) {
-        String key = normalizePlayerKey(name);
-        if (key == null) return null;
-        return snapshot.nameToCustomNameplateText.get(key);
-    }
-
-    public String getCustomNameplateDisplayTextForName(String name) {
-        return getCustomNameplateValueForName(name);
-    }
-
     private void refresh() {
         if (!refreshInProgress.compareAndSet(false, true)) return;
         Map<String, Best> aggregateBest = new HashMap<>();
         Map<String, Map<String, String>> aggregateKits = new LinkedHashMap<>();
         Map<String, Map<String, String>> retired = null;
         Map<String, Map<String, String>> peaks = null;
-        Map<String, String> customText = null;
         List<String> failures = new ArrayList<>();
 
         try {
@@ -226,25 +213,22 @@ public final class RankService {
             } catch (IOException | InterruptedException | RuntimeException e) {
                 recordFailure(failures, peakTierEndpoint, e);
             }
-            try {
-                customText = parseCustomNameplateText(fetchJson(nameplateTextEndpoint));
-            } catch (IOException | InterruptedException | RuntimeException e) {
-                recordFailure(failures, nameplateTextEndpoint, e);
-            }
-
             failedEndpoints = List.copyOf(failures);
-            if (failures.isEmpty()) {
+            RefreshDecision endpointDecision = refreshDecision(failures.isEmpty(), false);
+            if (endpointDecision.commitSnapshot()) {
                 DataSnapshot next = new DataSnapshot(
                         Collections.unmodifiableMap(new HashMap<>(aggregateBest)),
                         immutableOrderedTierSnapshot(aggregateKits),
                         immutableOrderedTierSnapshot(retired),
-                        immutableOrderedTierSnapshot(peaks),
-                        Collections.unmodifiableMap(new LinkedHashMap<>(customText))
+                        immutableOrderedTierSnapshot(peaks)
                 );
                 DataSnapshot previous = snapshot;
-                snapshot = next;
-                lastSuccessfulUpdateMillis = System.currentTimeMillis();
-                if (!next.equals(previous)) TierTaggerClient.clearNametagCache();
+                RefreshDecision decision = refreshDecision(true, !next.equals(previous));
+                if (decision.commitSnapshot()) {
+                    snapshot = next;
+                    lastSuccessfulUpdateMillis = System.currentTimeMillis();
+                    if (decision.invalidateDisplayCache()) TierTaggerClient.clearNametagCache();
+                }
             }
         } finally {
             refreshInProgress.set(false);
@@ -268,6 +252,18 @@ public final class RankService {
     private static void recordFailure(List<String> failures, String endpoint, Exception error) {
         failures.add(endpointLabel(endpoint));
         if (error instanceof InterruptedException) Thread.currentThread().interrupt();
+    }
+
+    static RefreshDecision refreshDecision(boolean allEndpointsSucceeded, boolean snapshotChanged) {
+        return new RefreshDecision(allEndpointsSucceeded, allEndpointsSucceeded && snapshotChanged);
+    }
+
+    static long nextScheduleGeneration(long currentGeneration) {
+        return currentGeneration + 1;
+    }
+
+    static boolean isCurrentSchedule(long scheduledGeneration, long currentGeneration) {
+        return scheduledGeneration == currentGeneration;
     }
 
     private static String endpointLabel(String endpoint) {
@@ -366,43 +362,6 @@ public final class RankService {
             if (!x.isEmpty()) out.add(x);
         }
         return out;
-    }
-
-    private Map<String, String> parseCustomNameplateText(String json) {
-        Map<String, String> out = new LinkedHashMap<>();
-        JsonElement root = JsonParser.parseString(json);
-        if (!root.isJsonArray()) throw new JsonParseException("Nameplate sheet response must be an array");
-        JsonArray arr = root.getAsJsonArray();
-
-        for (JsonElement el : arr) {
-            if (!el.isJsonObject()) continue;
-            JsonObject obj = el.getAsJsonObject();
-
-            String name = trimToNull(getAsStringIgnoreCase(obj, "Nimi"));
-            String text = trimToNull(getAsStringIgnoreCase(obj, "Teksti"));
-            if (name == null || text == null) continue;
-
-            String key = normalizePlayerKey(name);
-            if (key != null) {
-                out.put(key, text);
-            }
-        }
-        return out;
-    }
-
-    private static String getAsStringIgnoreCase(JsonObject obj, String key) {
-        if (obj == null || key == null) return null;
-
-        JsonElement e = obj.get(key);
-        if (e == null) {
-            for (Map.Entry<String, JsonElement> entry : obj.entrySet()) {
-                if (entry.getKey() != null && entry.getKey().equalsIgnoreCase(key)) {
-                    e = entry.getValue();
-                    break;
-                }
-            }
-        }
-        return getString(e);
     }
 
     private static String normalizePlayerKey(String name) {
@@ -701,11 +660,10 @@ public final class RankService {
             Map<String, Best> nameToBest,
             Map<String, Map<String, String>> nameToKits,
             Map<String, Map<String, String>> nameToRetiredKits,
-            Map<String, Map<String, String>> nameToPeakKits,
-            Map<String, String> nameToCustomNameplateText
+            Map<String, Map<String, String>> nameToPeakKits
     ) {
         private static DataSnapshot empty() {
-            return new DataSnapshot(Map.of(), Map.of(), Map.of(), Map.of(), Map.of());
+            return new DataSnapshot(Map.of(), Map.of(), Map.of(), Map.of());
         }
     }
 
@@ -717,6 +675,8 @@ public final class RankService {
             long nextRefreshMillis,
             boolean refreshInProgress
     ) {}
+
+    record RefreshDecision(boolean commitSnapshot, boolean invalidateDisplayCache) {}
 
     public static final class OverallBest {
         public final String kit; // canonical kit name (Sword, Axe, ...)

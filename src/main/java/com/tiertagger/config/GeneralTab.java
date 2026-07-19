@@ -2,6 +2,7 @@ package com.tiertagger.config;
 
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.widget.ButtonWidget;
+import net.minecraft.client.resource.language.I18n;
 import net.minecraft.text.Text;
 
 public class GeneralTab {
@@ -66,18 +67,18 @@ public class GeneralTab {
 
         AdvancedConfigScreen.SettingRowLayout separatorRow = row(
                 layout.presentationX, layout.presentationWidth, layout.presentationY, 1, controlWidth);
-        separatorButton = ButtonWidget.builder(Text.literal(separatorModeLabel(tempSeparatorMode)), button -> {
+        separatorButton = ButtonWidget.builder(Text.translatable(separatorModeKey(tempSeparatorMode)), button -> {
             tempSeparatorMode = cycleSeparatorMode(tempSeparatorMode);
-            button.setMessage(Text.literal(separatorModeLabel(tempSeparatorMode)));
+            button.setMessage(Text.translatable(separatorModeKey(tempSeparatorMode)));
             clearPreviewCache();
         }).dimensions(separatorRow.controlX(), separatorRow.controlY(), separatorRow.controlWidth(), separatorRow.controlHeight()).build();
         parent.addChild(separatorButton);
 
         AdvancedConfigScreen.SettingRowLayout slotRow = row(
                 layout.presentationX, layout.presentationWidth, layout.presentationY, 2, controlWidth);
-        slotButton = ButtonWidget.builder(Text.literal(slotPositionLabel(tempSlot)), button -> {
+        slotButton = ButtonWidget.builder(Text.translatable(slotPositionKey(tempSlot)), button -> {
             tempSlot = cyclePosition(tempSlot);
-            button.setMessage(Text.literal(slotPositionLabel(tempSlot)));
+            button.setMessage(Text.translatable(slotPositionKey(tempSlot)));
             clearPreviewCache();
         }).dimensions(slotRow.controlX(), slotRow.controlY(), slotRow.controlWidth(), slotRow.controlHeight()).build();
         parent.addChild(slotButton);
@@ -105,35 +106,35 @@ public class GeneralTab {
         int presentationY = parent.contentY(layout.presentationY);
 
         parent.drawCard(context, layout.visibilityX, visibilityY, layout.visibilityWidth, VISIBILITY_CARD_HEIGHT, true);
-        parent.drawCardTitle(context, "Näkyvyys", "Valitse missä tierit näkyvät.",
+        parent.drawCardTitle(context, tr("tt.general.visibility"), tr("tt.general.visibility.help"),
                 layout.visibilityX + pad, visibilityY + 12);
         drawSetting(context, layout.visibilityX, layout.visibilityWidth, layout.visibilityY, 0, controlWidth,
-                "Modin tila", "Ottaa kaikki Tier Tagger -toiminnot käyttöön tai pois.");
+                "tt.general.enabled", "tt.general.enabled.help");
         drawSetting(context, layout.visibilityX, layout.visibilityWidth, layout.visibilityY, 1, controlWidth,
-                "Maailman nimikyltit", "Näyttää tierit pelaajien päiden päällä.");
+                "tt.general.world", "tt.general.world.help");
         drawSetting(context, layout.visibilityX, layout.visibilityWidth, layout.visibilityY, 2, controlWidth,
-                "Tab-lista", "Näyttää tierit tavallisessa pelaajalistassa.");
+                "tt.general.tab", "tt.general.tab.help");
         drawSetting(context, layout.visibilityX, layout.visibilityWidth, layout.visibilityY, 3, controlWidth,
-                "Chat", "Näyttää tierin chat-viesteissä.");
+                "tt.general.chat", "tt.general.chat.help");
         drawSetting(context, layout.visibilityX, layout.visibilityWidth, layout.visibilityY, 4, controlWidth,
-                "Oma nimikyltti", "Näyttää tierin omassa nimikyltissä.");
+                "tt.general.self", "tt.general.self.help");
 
         parent.drawCard(context, layout.presentationX, presentationY, layout.presentationWidth, PRESENTATION_CARD_HEIGHT, false);
-        parent.drawCardTitle(context, "Esitystapa", "Säädä tierien sisältöä ja ulkoasua.",
+        parent.drawCardTitle(context, tr("tt.general.presentation"), tr("tt.general.presentation.help"),
                 layout.presentationX + pad, presentationY + 12);
         drawSetting(context, layout.presentationX, layout.presentationWidth, layout.presentationY, 0, controlWidth,
-                "Peak tier", "Korvaa nykyisen tierin paremmalla peak-tierillä.");
+                "tt.general.peak", "tt.general.peak.help");
         drawSetting(context, layout.presentationX, layout.presentationWidth, layout.presentationY, 1, controlWidth,
-                "Erotin", "Adaptiivinen, staattinen tai pois.");
+                "tt.general.separator", "tt.general.separator.help");
         drawSetting(context, layout.presentationX, layout.presentationWidth, layout.presentationY, 2, controlWidth,
-                "Tierin sijainti", "Tier pelaajan nimen vasemmalla tai oikealla.");
+                "tt.general.position", "tt.general.position.help");
     }
 
     private void drawSetting(DrawContext context, int cardX, int cardWidth, int cardY,
-                             int rowIndex, int controlWidth, String label, String help) {
+                             int rowIndex, int controlWidth, String labelKey, String helpKey) {
         AdvancedConfigScreen.SettingRowLayout row = row(cardX, cardWidth, cardY, rowIndex, controlWidth);
-        context.drawTextWithShadow(parent.getTextRenderer(), label, row.labelX(), row.labelY(), parent.getPrimaryTextColor());
-        parent.drawMutedText(context, help, row.labelX(), row.helpY());
+        context.drawTextWithShadow(parent.getTextRenderer(), tr(labelKey), row.labelX(), row.labelY(), parent.getPrimaryTextColor());
+        parent.drawMutedText(context, tr(helpKey), row.labelX(), row.helpY());
     }
 
     private AdvancedConfigScreen.SettingRowLayout row(int cardX, int cardWidth, int cardY,
@@ -168,7 +169,7 @@ public class GeneralTab {
     }
 
     private Text stateLabel(boolean enabled) {
-        return Text.literal(enabled ? "Päällä" : "Pois");
+        return Text.translatable(enabled ? "tt.state.on" : "tt.state.off");
     }
 
     private ConfigManager.SlotPosition cyclePosition(ConfigManager.SlotPosition current) {
@@ -177,8 +178,10 @@ public class GeneralTab {
                 : ConfigManager.SlotPosition.RIGHT;
     }
 
-    private String slotPositionLabel(ConfigManager.SlotPosition position) {
-        return position == ConfigManager.SlotPosition.RIGHT ? "Oikea" : "Vasen";
+    private String slotPositionKey(ConfigManager.SlotPosition position) {
+        return position == ConfigManager.SlotPosition.RIGHT
+                ? "tt.position.right"
+                : "tt.position.left";
     }
 
     private ConfigManager.SeparatorMode cycleSeparatorMode(ConfigManager.SeparatorMode current) {
@@ -189,12 +192,16 @@ public class GeneralTab {
         };
     }
 
-    private String separatorModeLabel(ConfigManager.SeparatorMode mode) {
+    private String separatorModeKey(ConfigManager.SeparatorMode mode) {
         return switch (mode) {
-            case ADAPTIVE -> "Adaptiivinen";
-            case STATIC -> "Staattinen";
-            case OFF -> "Pois";
+            case ADAPTIVE -> "tt.separator.adaptive";
+            case STATIC -> "tt.separator.static";
+            case OFF -> "tt.state.off";
         };
+    }
+
+    private static String tr(String key) {
+        return I18n.translate(key);
     }
 
     private void clearPreviewCache() {

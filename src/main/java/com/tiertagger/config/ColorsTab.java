@@ -2,6 +2,7 @@ package com.tiertagger.config;
 
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.widget.TextFieldWidget;
+import net.minecraft.client.resource.language.I18n;
 import net.minecraft.text.Text;
 
 import java.util.LinkedHashMap;
@@ -12,7 +13,7 @@ public class ColorsTab {
     private static final String[] HT_CODES = {"HT1", "HT2", "HT3", "HT4", "HT5"};
     private static final String[] LT_CODES = {"LT1", "LT2", "LT3", "LT4", "LT5"};
     private static final String[] EXTRA_CODES  = {"SEPARATOR_STATIC", "PEAK_INDICATOR"};
-    private static final String[] EXTRA_LABELS = {"Erotin", "Peak tieri"};
+    private static final String[] EXTRA_LABEL_KEYS = {"tt.colors.separator", "tt.colors.peak"};
     private static final int FIELD_WIDTH = 86;
     private static final int PREVIEW_SIZE = 18;
     private static final int GROUP_WIDTH = FIELD_WIDTH + 10 + PREVIEW_SIZE;
@@ -100,7 +101,7 @@ public class ColorsTab {
         int pad = parent.getCardPadding();
 
         parent.drawCard(context, layout.cardX(), renderY, layout.cardWidth(), layout.cardHeight(), true);
-        parent.drawCardTitle(context, "V\u00E4rit", "Muokkaa korkean ja matalan tierin v\u00E4rej\u00E4 rinnakkain.", layout.cardX() + pad, renderY + 12);
+        parent.drawCardTitle(context, tr("tt.colors.title"), tr("tt.colors.help"), layout.cardX() + pad, renderY + 12);
 
         if (layout.stacked()) {
             renderStacked(context, layout, renderY, pad);
@@ -108,12 +109,12 @@ public class ColorsTab {
             renderComparison(context, layout, renderY, pad);
         }
 
-        parent.drawMutedText(context, "Sy\u00F6t\u00E4 #RRGGBB tai klikkaa v\u00E4riesikatselua.", layout.cardX() + pad, renderY + layout.cardHeight() - 16);
+        parent.drawMutedText(context, tr("tt.colors.input_help"), layout.cardX() + pad, renderY + layout.cardHeight() - 16);
     }
 
     private void renderComparison(DrawContext context, Layout layout, int renderY, int pad) {
         int headerY = renderY + 48;
-        context.drawTextWithShadow(parent.getTextRenderer(), "Tier", layout.tierLabelX(), headerY, parent.getPrimaryTextColor());
+        context.drawTextWithShadow(parent.getTextRenderer(), tr("tt.colors.tier"), layout.tierLabelX(), headerY, parent.getPrimaryTextColor());
         drawGroupHeader(context, "HT", layout.htFieldX(), headerY);
         drawGroupHeader(context, "LT", layout.ltFieldX(), headerY);
 
@@ -121,7 +122,7 @@ public class ColorsTab {
             TextFieldWidget htField = fields.get(HT_CODES[i]);
             int rowY = htField.getY() + 4;
 
-            context.drawTextWithShadow(parent.getTextRenderer(), "Tier " + (i + 1), layout.tierLabelX(), rowY, parent.getPrimaryTextColor());
+            context.drawTextWithShadow(parent.getTextRenderer(), tr("tt.colors.tier_number", i + 1), layout.tierLabelX(), rowY, parent.getPrimaryTextColor());
             drawPreview(context, HT_CODES[i]);
             drawPreview(context, LT_CODES[i]);
 
@@ -133,7 +134,7 @@ public class ColorsTab {
         int extraBaseY = parent.contentY(layout.firstRowY() + HT_CODES.length * layout.rowGap() + 12);
         for (int i = 0; i < EXTRA_CODES.length; i++) {
             int rowY = extraBaseY + i * 28;
-            context.drawTextWithShadow(parent.getTextRenderer(), EXTRA_LABELS[i], layout.tierLabelX(), rowY + 4, parent.getPrimaryTextColor());
+            context.drawTextWithShadow(parent.getTextRenderer(), tr(EXTRA_LABEL_KEYS[i]), layout.tierLabelX(), rowY + 4, parent.getPrimaryTextColor());
             drawPreview(context, EXTRA_CODES[i]);
         }
     }
@@ -146,7 +147,7 @@ public class ColorsTab {
             TextFieldWidget htField = fields.get(HT_CODES[i]);
             TextFieldWidget ltField = fields.get(LT_CODES[i]);
 
-            context.drawTextWithShadow(parent.getTextRenderer(), "Tier " + (i + 1), labelX, blockY, parent.getPrimaryTextColor());
+            context.drawTextWithShadow(parent.getTextRenderer(), tr("tt.colors.tier_number", i + 1), labelX, blockY, parent.getPrimaryTextColor());
             parent.drawMutedText(context, "HT", labelX, htField.getY() + 4);
             parent.drawMutedText(context, "LT", labelX, ltField.getY() + 4);
             drawPreview(context, HT_CODES[i]);
@@ -160,7 +161,7 @@ public class ColorsTab {
         int extraBaseY = parent.contentY(layout.firstRowY() + HT_CODES.length * layout.rowGap() + 12);
         for (int i = 0; i < EXTRA_CODES.length; i++) {
             int rowY = extraBaseY + i * 28;
-            context.drawTextWithShadow(parent.getTextRenderer(), EXTRA_LABELS[i], layout.tierLabelX(), rowY + 4, parent.getPrimaryTextColor());
+            context.drawTextWithShadow(parent.getTextRenderer(), tr(EXTRA_LABEL_KEYS[i]), layout.tierLabelX(), rowY + 4, parent.getPrimaryTextColor());
             drawPreview(context, EXTRA_CODES[i]);
         }
     }
@@ -278,6 +279,10 @@ public class ColorsTab {
         } catch (NumberFormatException ignored) {
             return 0xFFFFFF;
         }
+    }
+
+    private static String tr(String key, Object... args) {
+        return I18n.translate(key, args);
     }
 
     private record Layout(

@@ -3,6 +3,7 @@ package com.tiertagger.config;
 import com.tiertagger.util.TierUtils;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.widget.ButtonWidget;
+import net.minecraft.client.resource.language.I18n;
 import net.minecraft.text.Text;
 
 import java.util.ArrayList;
@@ -55,7 +56,7 @@ public class KitTab {
         int pad = parent.getCardPadding();
 
         parent.drawCard(context, parent.getContentX(), cardY, parent.getContentWidth(), layout.cardHeight, true);
-        parent.drawCardTitle(context, "Kittivalinta", "Valitse, mitä kittiä nimikylttissä näytetään.", parent.getContentX() + pad, cardY + 14);
+        parent.drawCardTitle(context, tr("tt.kit.title"), tr("tt.kit.help"), parent.getContentX() + pad, cardY + 14);
 
         ButtonWidget selectedButton = getSelectedButton();
         if (selectedButton != null) {
@@ -63,9 +64,9 @@ public class KitTab {
         }
 
         String selected = options.isEmpty() ? "All" : options.get(selectedIndex);
-        context.drawTextWithShadow(parent.getTextRenderer(), "Valittu kitti", parent.getContentX() + pad, cardY + 46, parent.getPrimaryTextColor());
+        context.drawTextWithShadow(parent.getTextRenderer(), tr("tt.kit.selected"), parent.getContentX() + pad, cardY + 46, parent.getPrimaryTextColor());
         context.drawTextWithShadow(parent.getTextRenderer(), displayOption(selected), parent.getContentX() + pad, cardY + 60, parent.getAccentColor());
-        parent.drawMutedText(context, "Kaikki n\u00E4ytt\u00E4\u00E4 parhaan tierin. Yksitt\u00E4inen valinta lukitsee tierin ja ikonin valittuun kittiin.", parent.getContentX() + pad, cardY + layout.cardHeight - 16);
+        parent.drawMutedText(context, tr("tt.kit.selection_help"), parent.getContentX() + pad, cardY + layout.cardHeight - 16);
     }
 
     public void save() {
@@ -118,7 +119,11 @@ public class KitTab {
     }
 
     private String displayOption(String value) {
-        return "All".equalsIgnoreCase(value) ? "Kaikki" : value;
+        return "All".equalsIgnoreCase(value) ? tr("tt.kit.all") : value;
+    }
+
+    private static String tr(String key) {
+        return I18n.translate(key);
     }
 
     private record Layout(int columns, int buttonWidth, int gridX, int gridY, int cardHeight) {
