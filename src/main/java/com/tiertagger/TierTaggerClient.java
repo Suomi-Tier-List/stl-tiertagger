@@ -8,29 +8,31 @@ import com.tiertagger.screen.SttPlayerLookupScreen;
 import com.tiertagger.update.UpdateAvailableScreen;
 import com.tiertagger.update.UpdateChecker;
 import com.tiertagger.util.GameProfileCompat;
-import net.minecraft.resources.Identifier;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.multiplayer.PlayerInfo;
-import net.minecraft.client.KeyMapping;
-import com.mojang.blaze3d.platform.InputConstants;
+import net.minecraft.resources.Identifier;
 import org.lwjgl.glfw.GLFW;
 
 import org.jetbrains.annotations.Nullable;
 
-import com.tiertagger.net.PlayerSkinCache;
-
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 import java.util.Map;
-import java.util.UUID;
 
 public class TierTaggerClient implements ClientModInitializer {
+    private static final DateTimeFormatter STATUS_TIME = DateTimeFormatter
+            .ofPattern("yyyy-MM-dd HH:mm:ss")
+            .withZone(ZoneId.systemDefault());
     private static final Minecraft MC = Minecraft.getInstance();
 
     private static final int NAMETAG_CACHE_MAX = 500;
@@ -78,8 +80,8 @@ public class TierTaggerClient implements ClientModInitializer {
                 KeyMapping.Category.register(Identifier.fromNamespaceAndPath("suomitiertagger", "suomitiertagger"))
         ));
 
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> clearNametagCache());
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> clearNametagCache());
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> clearNametagCache());
 
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> {
             dispatcher.register(ClientCommands.literal("stt")
@@ -101,22 +103,26 @@ public class TierTaggerClient implements ClientModInitializer {
                     )
                     .then(ClientCommands.literal("refresh")
                         .executes(ctx -> {
-                            RankService.getInstance().start();
+                            RankService.getInstance().refreshNow();
                             clearNametagCache();
                             if (MC != null && MC.player != null)
                                 MC.player.sendSystemMessage(
-                                        net.minecraft.network.chat.Component.literal("SuomiTierTagger: päivitetään dataa..."));
+                                        net.minecraft.network.chat.Component.translatable("tt.message.refreshing"));
                             return 1;
                         })
                     )
                     .then(ClientCommands.literal("status")
                         .executes(ctx -> {
+                            showSyncStatus(RankService.getInstance().getSyncStatus());
                             if (MC != null && MC.player != null) {
                                 ConfigManager.SlotPosition a = ConfigManager.getSlotAPosition();
-                                MC.player.sendSystemMessage(net.minecraft.network.chat.Component.literal(
-                                        "TierTagger | Slot A: " + a.name() +
-                                        " | Erotin: " + (ConfigManager.isSeparatorAdaptive() ? "adaptiivinen" : "staattinen") +
-                                        " | Huippu: " + (ConfigManager.isShowPeakInNametag() ? "päällä" : "pois")
+                                MC.player.sendSystemMessage(net.minecraft.network.chat.Component.translatable(
+                                        "tt.status.settings",
+                                        a.name(),
+                                        net.minecraft.network.chat.Component.translatable(ConfigManager.isSeparatorAdaptive()
+                                                ? "tt.separator.adaptive" : "tt.separator.static"),
+                                        net.minecraft.network.chat.Component.translatable(ConfigManager.isShowPeakInNametag()
+                                                ? "tt.state.on" : "tt.state.off")
                                 ));
                             }
                             return 1;
@@ -124,7 +130,7 @@ public class TierTaggerClient implements ClientModInitializer {
                     )
                     .executes(ctx -> {
                         if (MC != null && MC.player != null) {
-                            MC.player.sendSystemMessage(net.minecraft.network.chat.Component.literal("Käyttöohje: /stt <pelaajannimi>"));
+                            MC.player.sendSystemMessage(net.minecraft.network.chat.Component.translatable("tt.command.usage"));
                         }
                         return 1;
                     })
@@ -138,7 +144,6 @@ public class TierTaggerClient implements ClientModInitializer {
                     MC.gui.setScreen(new AdvancedConfigScreen(null));
                 }
             }
-
 
             if (queuedScreen != null) {
                 client.gui.setScreen(queuedScreen);
@@ -156,47 +161,49 @@ public class TierTaggerClient implements ClientModInitializer {
         });
     }
 
-    private static String canonicalizeKitInput(String s) {
-        if (s == null) return null;
-        String t = s;
-        int i = 0;
-        while (i < t.length() && !Character.isLetterOrDigit(t.charAt(i))) i++;
-        t = t.substring(i).trim();
-        String[] choices = {"Disabled", "All", "Beast", "Axe", "NethPot", "UHC", "DiaPot", "Crystal", "SMP", "Mace"};
-        for (String c : choices) {
-            if (c.equalsIgnoreCase(t)) return c;
-        }
-        return null;
+    private static void showSyncStatus(RankService.SyncStatus status) {
+        if (MC == null || MC.player == null) return;
+        long now = System.currentTimeMillis();
+        addStatusLine(net.minecraft.network.chat.Component.translatable("tt.status.title"));
+        addStatusLine(net.minecraft.network.chat.Component.translatable("tt.status.last_success", status.lastSuccessfulUpdateMillis() == 0
+                ? net.minecraft.network.chat.Component.translatable("tt.status.never")
+                : STATUS_TIME.format(Instant.ofEpochMilli(status.lastSuccessfulUpdateMillis()))));
+        addStatusLine(net.minecraft.network.chat.Component.translatable("tt.status.failed_endpoints", status.failedEndpoints().isEmpty()
+                ? net.minecraft.network.chat.Component.translatable("tt.status.none")
+                : String.join(", ", status.failedEndpoints())));
+        addStatusLine(net.minecraft.network.chat.Component.translatable("tt.status.player_count", status.loadedPlayerCount()));
+        addStatusLine(net.minecraft.network.chat.Component.translatable("tt.status.data_age", status.dataAgeMillis() < 0
+                ? net.minecraft.network.chat.Component.translatable("tt.status.no_data")
+                : formatDuration(status.dataAgeMillis())));
+        addStatusLine(net.minecraft.network.chat.Component.translatable("tt.status.next_refresh", status.nextRefreshMillis() <= 0
+                ? net.minecraft.network.chat.Component.translatable("tt.status.after_refresh")
+                : net.minecraft.network.chat.Component.translatable("tt.status.at_in",
+                        STATUS_TIME.format(Instant.ofEpochMilli(status.nextRefreshMillis())),
+                        formatDuration(Math.max(0, status.nextRefreshMillis() - now)))));
+        addStatusLine(net.minecraft.network.chat.Component.translatable("tt.status.in_progress",
+                net.minecraft.network.chat.Component.translatable(status.refreshInProgress() ? "tt.state.yes" : "tt.state.no")));
+    }
+
+    private static void addStatusLine(net.minecraft.network.chat.Component text) {
+        MC.player.sendSystemMessage(text);
+    }
+
+    private static String formatDuration(long millis) {
+        long seconds = Math.max(0, millis / 1_000);
+        long days = seconds / 86_400;
+        long hours = (seconds % 86_400) / 3_600;
+        long minutes = (seconds % 3_600) / 60;
+        long remainingSeconds = seconds % 60;
+        if (days > 0) return net.minecraft.client.resources.language.I18n.get("tt.duration.days_hours", days, hours);
+        if (hours > 0) return net.minecraft.client.resources.language.I18n.get("tt.duration.hours_minutes", hours, minutes);
+        if (minutes > 0) return net.minecraft.client.resources.language.I18n.get("tt.duration.minutes_seconds", minutes, remainingSeconds);
+        return net.minecraft.client.resources.language.I18n.get("tt.duration.seconds", remainingSeconds);
     }
 
     private void displayPlayerTiers(String playerName) {
         if (MC == null) return;
-        String resolved = resolveSttPlayerName(playerName);
-
-        // If player is online, UUID is already known — open screen immediately
-        if (MC.getConnection() != null && resolved != null) {
-            String lower = resolved.toLowerCase(Locale.ROOT);
-            for (PlayerInfo entry : MC.getConnection().getOnlinePlayers()) {
-                String profileName = GameProfileCompat.getName(entry.getProfile());
-                if (profileName != null && profileName.toLowerCase(Locale.ROOT).equals(lower)) {
-                    UUID uuid = GameProfileCompat.getUuid(entry.getProfile());
-                    queuedScreen = new SttPlayerLookupScreen(SttPlayerLookupScreen.buildResult(MC, resolved, uuid));
-                    return;
-                }
-            }
-        }
-
-        // Player offline — fetch UUID from Mojang, then open screen on game thread
-        final String finalResolved = resolved;
-        PlayerSkinCache.resolveUuidAsync(finalResolved).thenAccept(uuid ->
-                MC.execute(() -> queuedScreen = new SttPlayerLookupScreen(
-                        SttPlayerLookupScreen.buildResult(MC, finalResolved, uuid)))
-        ).exceptionally(ex -> {
-            System.err.println("[TierTagger] UUID resolve error for '" + finalResolved + "': " + ex);
-            MC.execute(() -> queuedScreen = new SttPlayerLookupScreen(
-                    SttPlayerLookupScreen.buildResult(MC, finalResolved, null)));
-            return null;
-        });
+        SttPlayerLookupScreen.ResultData result = SttPlayerLookupScreen.buildResult(MC, resolveSttPlayerName(playerName));
+        queuedScreen = new SttPlayerLookupScreen(result);
     }
 
 

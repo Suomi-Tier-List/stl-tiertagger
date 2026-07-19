@@ -4,18 +4,14 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.resources.language.I18n;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
-
-import java.net.URI;
 import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 
 /**
@@ -23,15 +19,12 @@ import java.util.concurrent.CompletableFuture;
  * can download the updated JAR into the mods directory.
  */
 public class UpdateAvailableScreen extends Screen {
-    private static final Identifier ICON_TEXTURE = Identifier.fromNamespaceAndPath("suomitiertagger", "icon.png");
-    private static final int ICON_SIZE = 48;
-
     private final Screen parent;
     private final UpdateChecker.UpdateInfo info;
 
     private final HttpClient http = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(10))
-            .followRedirects(HttpClient.Redirect.ALWAYS)
+            .followRedirects(HttpClient.Redirect.NORMAL)
             .build();
 
     private boolean downloading = false;
@@ -43,7 +36,7 @@ public class UpdateAvailableScreen extends Screen {
     private Button continueButton;
 
     public UpdateAvailableScreen(Screen parent, UpdateChecker.UpdateInfo info) {
-        super(Component.literal("Suomi Tier Tagger - päivitys"));
+        super(Component.translatable("tt.update.title"));
         this.parent = parent;
         this.info = info;
     }
@@ -54,7 +47,7 @@ public class UpdateAvailableScreen extends Screen {
         int centerY = this.height / 2;
 
         ignoreButton = Button.builder(
-                        Component.literal("Ohita"),
+                        Component.translatable("tt.update.skip"),
                         button -> onClose()
                 )
                 .bounds(centerX - 100, centerY + 40, 90, 20)
@@ -62,106 +55,71 @@ public class UpdateAvailableScreen extends Screen {
         this.addRenderableWidget(ignoreButton);
 
         updateButton = Button.builder(
-                        Component.literal("Päivitä nyt"),
-                        button -> startDownload()
+                        Component.translatable("tt.update.now"),
+                        button -> startVerifiedDownload()
                 )
                 .bounds(centerX + 10, centerY + 40, 90, 20)
                 .build();
         this.addRenderableWidget(updateButton);
     }
 
-    private void startDownload() {
+    private void startVerifiedDownload() {
         if (downloading) return;
-        downloading = true;
-        statusMessage = "Ladataan päivitystä...";
+        if (info.sha256 == null || !info.sha256.trim().matches("(?i)[0-9a-f]{64}")) {
+            statusMessage = I18n.get("tt.update.missing_checksum");
+            return;
+        }
 
-        // Piilota alkuperäiset Ohita/Päivitä-napit latauksen ajaksi
-        if (ignoreButton != null) {
-            ignoreButton.visible = false;
-            ignoreButton.active = false;
-        }
-        if (updateButton != null) {
-            updateButton.visible = false;
-            updateButton.active = false;
-        }
+        downloading = true;
+        statusMessage = I18n.get("tt.update.downloading");
+        setInitialButtonsVisible(false);
 
         Path modsDir = FabricLoader.getInstance().getGameDir().resolve("mods");
-        String mcVer = UpdateChecker.resolveMinecraftVersion();
-        String versionForFile = info.latestVersion;
-        if (versionForFile != null && !versionForFile.contains("mc" + mcVer)) {
-            versionForFile = versionForFile + "+mc" + mcVer;
-        }
-        String fileName = "suomitiertagger-" + versionForFile + ".jar";
-        Path target = modsDir.resolve(fileName);
-
+        Path currentJar = findCurrentJar().orElse(null);
+        String minecraftVersion = UpdateChecker.resolveMinecraftVersion();
         CompletableFuture.runAsync(() -> {
             try {
-                // Ensure mods directory exists before we stream to the file path.
-                java.nio.file.Files.createDirectories(modsDir);
-                HttpRequest req = HttpRequest.newBuilder(URI.create(info.downloadUrl))
-                        .timeout(Duration.ofMinutes(5))
-                        .GET()
-                        .build();
-
-                HttpResponse<Path> resp = http.send(req, HttpResponse.BodyHandlers.ofFile(target));
-                int code = resp.statusCode();
-                if (code / 100 == 2) {
-                    java.util.OptionalLong contentLength = resp.headers().firstValueAsLong("content-length");
-                    long written = java.nio.file.Files.size(target);
-                    if (contentLength.isPresent() && contentLength.getAsLong() != written) {
-                        try { java.nio.file.Files.deleteIfExists(target); } catch (Exception ignored) {}
-                        Minecraft.getInstance().execute(() -> {
-                            statusMessage = "Lataus epäonnistui: tiedosto epätäydellinen";
-                            downloading = false;
-                            if (ignoreButton != null) { ignoreButton.visible = true; ignoreButton.active = true; }
-                            if (updateButton != null) { updateButton.visible = true; updateButton.active = true; }
-                        });
-                    } else {
-                        Minecraft.getInstance().execute(() -> {
-                            statusMessage = "Lataus valmis. Käynnistä Minecraft uudelleen ja poista vanha suomitiertagger-jar mods-kansiosta manuaalisesti.";
-                            downloading = false;
-                            showPostDownloadButtons();
-                        });
-                    }
-                } else {
-                    // Clean up the tiny/invalid file so it doesn't look like a broken mod.
-                    try {
-                        java.nio.file.Files.deleteIfExists(target);
-                    } catch (Exception ignored) {}
-
-                    Minecraft.getInstance().execute(() -> {
-                        statusMessage = "Lataus epäonnistui: HTTP " + code;
-                        downloading = false;
-                        // Näytä alkuperäiset napit uudelleen, jotta käyttäjä voi yrittää uudestaan.
-                        if (ignoreButton != null) {
-                            ignoreButton.visible = true;
-                            ignoreButton.active = true;
-                        }
-                        if (updateButton != null) {
-                            updateButton.visible = true;
-                            updateButton.active = true;
-                        }
-                    });
-                }
-            } catch (Exception e) {
-                try {
-                    java.nio.file.Files.deleteIfExists(target);
-                } catch (Exception ignored) {}
-
+                UpdateInstaller.InstallResult result = UpdateInstaller.downloadAndInstall(
+                        http, info, modsDir, minecraftVersion, currentJar);
                 Minecraft.getInstance().execute(() -> {
-                    statusMessage = "Latausvirhe: " + e.getClass().getSimpleName();
+                    statusMessage = result.disabledOldJar() == null
+                            ? I18n.get("tt.update.installed")
+                            : I18n.get("tt.update.installed_old_disabled");
                     downloading = false;
-                    if (ignoreButton != null) {
-                        ignoreButton.visible = true;
-                        ignoreButton.active = true;
-                    }
-                    if (updateButton != null) {
-                        updateButton.visible = true;
-                        updateButton.active = true;
-                    }
+                    showPostDownloadButtons();
+                });
+            } catch (Exception e) {
+                Minecraft.getInstance().execute(() -> {
+                    statusMessage = I18n.get("tt.update.failed", safeErrorMessage(e));
+                    downloading = false;
+                    setInitialButtonsVisible(true);
                 });
             }
         });
+    }
+
+    private Optional<Path> findCurrentJar() {
+        return FabricLoader.getInstance().getModContainer("suomitiertagger")
+                .stream()
+                .flatMap(container -> container.getOrigin().getPaths().stream())
+                .filter(path -> path.getFileName() != null && path.getFileName().toString().endsWith(".jar"))
+                .findFirst();
+    }
+
+    private void setInitialButtonsVisible(boolean visible) {
+        if (ignoreButton != null) {
+            ignoreButton.visible = visible;
+            ignoreButton.active = visible;
+        }
+        if (updateButton != null) {
+            updateButton.visible = visible;
+            updateButton.active = visible;
+        }
+    }
+
+    private static String safeErrorMessage(Exception error) {
+        String message = error.getMessage();
+        return message == null || message.isBlank() ? error.getClass().getSimpleName() : message;
     }
 
     @Override
@@ -197,13 +155,9 @@ public class UpdateAvailableScreen extends Screen {
         }
 
         // Normal pre-download / error state: show full info.
-        context.blit(RenderPipelines.GUI_TEXTURED, ICON_TEXTURE,
-                centerX - ICON_SIZE / 2, y - ICON_SIZE - 10,
-                0f, 0f, ICON_SIZE, ICON_SIZE, ICON_SIZE, ICON_SIZE);
-
         // Title in Finnish
         context.centeredText(this.font,
-                Component.literal("Suomi Tier Taggeristä on uusi versio saatavilla!"),
+                Component.translatable("tt.update.available"),
                 centerX, y, 0xFF55FFFF); // light blue
         y += 14;
 
@@ -213,13 +167,13 @@ public class UpdateAvailableScreen extends Screen {
 
         // Old version in red
         context.centeredText(this.font,
-                Component.literal("Nykyinen: " + currentDisplay),
+                Component.translatable("tt.update.current", currentDisplay),
                 centerX, y, 0xFFFF5555);
         y += 12;
 
         // New version in green
         context.centeredText(this.font,
-                Component.literal("Uusin: " + latestDisplay),
+                Component.translatable("tt.update.latest", latestDisplay),
                 centerX, y, 0xFF55FF55);
         y += 12;
 
@@ -245,7 +199,7 @@ public class UpdateAvailableScreen extends Screen {
 
         if (restartButton == null) {
             restartButton = Button.builder(
-                    Component.literal("Käynnistä uudelleen nyt"),
+                    Component.translatable("tt.update.restart"),
                     button -> {
                         Minecraft client = Minecraft.getInstance();
                         if (client != null) {
@@ -259,7 +213,7 @@ public class UpdateAvailableScreen extends Screen {
 
         if (continueButton == null) {
             continueButton = Button.builder(
-                    Component.literal("Jatka peliin"),
+                    Component.translatable("tt.update.continue"),
                     button -> onClose()
             )
             .bounds(centerX + 10, centerY + 40, 130, 20)

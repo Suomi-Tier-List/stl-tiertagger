@@ -4,13 +4,14 @@ import com.tiertagger.net.RankService;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.resources.language.I18n;
 import net.minecraft.network.chat.Component;
 
 public class AdvancedTab {
-    private static final int SETTINGS_CARD_HEIGHT = 168;
-    private static final int ACTIONS_CARD_HEIGHT = 188;
-    private static final int FIRST_ROW_OFFSET = 50;
-    private static final int ROW_SPACING = 38;
+    private static final int SETTINGS_CARD_HEIGHT = 148;
+    private static final int ACTIONS_CARD_HEIGHT = 166;
+    private static final int FIRST_ROW_OFFSET = 42;
+    private static final int ROW_SPACING = 36;
 
     private final AdvancedConfigScreen parent;
 
@@ -33,12 +34,12 @@ public class AdvancedTab {
 
     public void init() {
         Layout layout = layout();
-        int controlWidth = Math.min(108, parent.getControlWidth());
-        AdvancedConfigScreen.SettingRowLayout refreshRow = parent.layoutSettingRow(
+        int controlWidth = Math.min(92, parent.getControlWidth());
+        AdvancedConfigScreen.SettingRowLayout refreshRow = parent.layoutAdaptiveSettingRow(
                 layout.settingsX, layout.settingsWidth, layout.settingsY, FIRST_ROW_OFFSET, controlWidth
         );
-        AdvancedConfigScreen.SettingRowLayout autoRow = parent.layoutSettingRow(
-                layout.settingsX, layout.settingsWidth, layout.settingsY, FIRST_ROW_OFFSET + ROW_SPACING, controlWidth
+        AdvancedConfigScreen.SettingRowLayout autoRow = parent.layoutAdaptiveSettingRow(
+                layout.settingsX, layout.settingsWidth, layout.settingsY, layout.autoUpdateOffset, controlWidth
         );
         AdvancedConfigScreen.SettingRowLayout refreshNowRow = parent.layoutAdaptiveSettingRow(
                 layout.actionsX, layout.actionsWidth, layout.actionsY, layout.refreshNowOffset, layout.actionControlWidth
@@ -53,10 +54,11 @@ public class AdvancedTab {
                 refreshRow.controlY(),
                 refreshRow.controlWidth(),
                 refreshRow.controlHeight(),
-                Component.literal("P\u00E4ivitysv\u00E4li")
+                Component.translatable("tt.advanced.refresh_interval")
         );
         refreshField.setMaxLength(4);
         refreshField.setValue(Integer.toString(tempRefreshMinutes));
+        refreshField.setCentered(true);
         refreshField.setResponder(value -> {
             try {
                 int parsed = Integer.parseInt(value);
@@ -65,64 +67,64 @@ public class AdvancedTab {
                 }
             } catch (NumberFormatException ignored) {
             }
+            parent.markDirty();
         });
         parent.addChild(refreshField);
 
-        autoUpdateButton = Button.builder(stateLabel(tempAutoUpdate, "P\u00E4\u00E4ll\u00E4", "Pois"), button -> {
+        autoUpdateButton = parent.addThemedButton(stateLabel(tempAutoUpdate), button -> {
             tempAutoUpdate = !tempAutoUpdate;
-            button.setMessage(stateLabel(tempAutoUpdate, "P\u00E4\u00E4ll\u00E4", "Pois"));
-        }).bounds(autoRow.controlX(), autoRow.controlY(), autoRow.controlWidth(), autoRow.controlHeight()).build();
-        parent.addChild(autoUpdateButton);
+            button.setMessage(stateLabel(tempAutoUpdate));
+            parent.markDirty();
+        }, autoRow.controlX(), autoRow.controlY(), autoRow.controlWidth(), autoRow.controlHeight(),
+                AdvancedConfigScreen.ButtonStyle.TOGGLE, () -> tempAutoUpdate);
 
-        Button refreshNow = Button.builder(Component.literal("P\u00E4ivit\u00E4"), ignored -> {
-            RankService.getInstance().start();
+        parent.addThemedButton(Component.translatable("tt.action.refresh"), ignored -> {
+            RankService.getInstance().refreshNow();
             if (parent.getClient() != null && parent.getClient().player != null) {
-                parent.getClient().player.sendSystemMessage(Component.literal("SuomiTierTagger: p\u00E4ivitet\u00E4\u00E4n dataa..."));
+                parent.getClient().player.sendSystemMessage(Component.translatable("tt.message.refreshing"));
             }
-        }).bounds(
+        },
                 refreshNowRow.controlX(),
                 refreshNowRow.controlY(),
                 refreshNowRow.controlWidth(),
-                refreshNowRow.controlHeight()
-        ).build();
-        parent.addChild(refreshNow);
+                refreshNowRow.controlHeight(),
+                AdvancedConfigScreen.ButtonStyle.SECONDARY, () -> false);
 
-        Button reset = Button.builder(Component.literal("Palauta"), ignored -> {
+        parent.addThemedButton(Component.translatable("tt.action.reset"), ignored -> {
             ConfigManager.resetToDefaults();
+            RankService.getInstance().reschedule();
             parent.reloadAllTabsFromConfig();
-        }).bounds(
+        },
                 resetRow.controlX(),
                 resetRow.controlY(),
                 resetRow.controlWidth(),
-                resetRow.controlHeight()
-        ).build();
-        parent.addChild(reset);
+                resetRow.controlHeight(),
+                AdvancedConfigScreen.ButtonStyle.DANGER, () -> false);
 
         AdvancedConfigScreen.SettingRowLayout clearCacheRow = parent.layoutAdaptiveSettingRow(
                 layout.actionsX, layout.actionsWidth, layout.actionsY,
                 layout.clearCacheOffset, layout.actionControlWidth
         );
-        Button clearCache = Button.builder(Component.literal("Tyhjennä välimuisti"), ignored -> {
+        parent.addThemedButton(Component.translatable("tt.action.clear_cache"), ignored -> {
             com.tiertagger.TierTaggerClient.clearNametagCache();
             if (parent.getClient() != null && parent.getClient().player != null)
                 parent.getClient().player.sendSystemMessage(
-                        net.minecraft.network.chat.Component.literal("SuomiTierTagger: nimikylttien välimuisti tyhjennetty"));
-        }).bounds(
+                        net.minecraft.network.chat.Component.translatable("tt.message.cache_cleared"));
+        },
                 clearCacheRow.controlX(), clearCacheRow.controlY(),
-                clearCacheRow.controlWidth(), clearCacheRow.controlHeight()
-        ).build();
-        parent.addChild(clearCache);
+                clearCacheRow.controlWidth(), clearCacheRow.controlHeight(),
+                AdvancedConfigScreen.ButtonStyle.SECONDARY, () -> false);
     }
 
     public void render(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
         Layout layout = layout();
-        int controlWidth = Math.min(108, parent.getControlWidth());
+        int controlWidth = Math.min(92, parent.getControlWidth());
         int pad = parent.getCardPadding();
-        AdvancedConfigScreen.SettingRowLayout refreshRow = parent.layoutSettingRow(
+        AdvancedConfigScreen.SettingRowLayout refreshRow = parent.layoutAdaptiveSettingRow(
                 layout.settingsX, layout.settingsWidth, layout.settingsY, FIRST_ROW_OFFSET, controlWidth
         );
-        AdvancedConfigScreen.SettingRowLayout autoRow = parent.layoutSettingRow(
-                layout.settingsX, layout.settingsWidth, layout.settingsY, FIRST_ROW_OFFSET + ROW_SPACING, controlWidth
+        AdvancedConfigScreen.SettingRowLayout autoRow = parent.layoutAdaptiveSettingRow(
+                layout.settingsX, layout.settingsWidth, layout.settingsY, layout.autoUpdateOffset, controlWidth
         );
         AdvancedConfigScreen.SettingRowLayout refreshNowRow = parent.layoutAdaptiveSettingRow(
                 layout.actionsX, layout.actionsWidth, layout.actionsY, layout.refreshNowOffset, layout.actionControlWidth
@@ -134,45 +136,54 @@ public class AdvancedTab {
         int settingsY = parent.contentY(layout.settingsY);
         int actionsY = parent.contentY(layout.actionsY);
 
-        parent.drawCard(context, layout.settingsX, settingsY, layout.settingsWidth, SETTINGS_CARD_HEIGHT, true);
+        parent.drawCard(context, layout.settingsX, settingsY, layout.settingsWidth, layout.settingsHeight, true);
         parent.drawCardTitle(
                 context,
-                "P\u00E4ivitykset ja n\u00E4kyvyys",
-                "S\u00E4\u00E4d\u00E4 p\u00E4ivityksi\u00E4 ja nimen lis\u00E4koristeita.",
+                tr("tt.advanced.title"),
+                tr("tt.advanced.help"),
                 layout.settingsX + pad,
-                settingsY + 12
+                settingsY + 10
         );
-        context.text(parent.getFont(), Component.literal("P\u00E4ivitysv\u00E4li (min)"), refreshRow.labelX(), refreshRow.labelY(), parent.getPrimaryTextColor());
-        parent.drawMutedText(context, "Virheellinen sy\u00F6te ei korvaa nykyist\u00E4 arvoa.", refreshRow.labelX(), refreshRow.helpY());
-        context.text(parent.getFont(), Component.literal("Automaattiset p\u00E4ivitykset"), autoRow.labelX(), autoRow.labelY(), parent.getPrimaryTextColor());
-        parent.drawMutedText(context, "Hakee uudet tiedot taustalla.", autoRow.labelX(), autoRow.helpY());
+        context.text(parent.getFont(), tr("tt.advanced.refresh_minutes"), refreshRow.labelX(), refreshRow.labelY(), parent.getPrimaryTextColor());
+        parent.drawSettingHelp(context, tr("tt.advanced.refresh_minutes.help"), refreshRow,
+                layout.settingsX, layout.settingsWidth);
+        context.text(parent.getFont(), tr("tt.advanced.auto_update"), autoRow.labelX(), autoRow.labelY(), parent.getPrimaryTextColor());
+        parent.drawSettingHelp(context, tr("tt.advanced.auto_update.help"), autoRow,
+                layout.settingsX, layout.settingsWidth);
         parent.drawCard(context, layout.actionsX, actionsY, layout.actionsWidth, layout.actionsHeight, false);
-        parent.drawCardTitle(context, "Toiminnot", "P\u00E4ivit\u00E4 data tai palauta asetukset.", layout.actionsX + pad, actionsY + 12);
-        context.text(parent.getFont(), Component.literal("P\u00E4ivit\u00E4 tiedot nyt"), refreshNowRow.labelX(), refreshNowRow.labelY(), parent.getPrimaryTextColor());
-        parent.drawMutedText(context, "K\u00E4ynnist\u00E4\u00E4 uuden haun heti.", refreshNowRow.labelX(), refreshNowRow.helpY());
-        context.text(parent.getFont(), Component.literal("Palauta oletukset"), resetRow.labelX(), resetRow.labelY(), parent.getPrimaryTextColor());
-        parent.drawMutedText(context, "Palauttaa kaikki asetukset oletusarvoihin.", resetRow.labelX(), resetRow.helpY());
+        parent.drawCardTitle(context, tr("tt.advanced.actions"), tr("tt.advanced.actions.help"), layout.actionsX + pad, actionsY + 10);
+        context.text(parent.getFont(), tr("tt.advanced.refresh_now"), refreshNowRow.labelX(), refreshNowRow.labelY(), parent.getPrimaryTextColor());
+        parent.drawSettingHelp(context, tr("tt.advanced.refresh_now.help"), refreshNowRow,
+                layout.actionsX, layout.actionsWidth);
+        context.text(parent.getFont(), tr("tt.advanced.reset"), resetRow.labelX(), resetRow.labelY(), parent.getPrimaryTextColor());
+        parent.drawSettingHelp(context, tr("tt.advanced.reset.help"), resetRow,
+                layout.actionsX, layout.actionsWidth);
 
         AdvancedConfigScreen.SettingRowLayout clearCacheRow = parent.layoutAdaptiveSettingRow(
                 layout.actionsX, layout.actionsWidth, layout.actionsY,
                 layout.clearCacheOffset, layout.actionControlWidth
         );
-        context.text(parent.getFont(), Component.literal("Nimikylttien v\u00E4limuisti"),
+        context.text(parent.getFont(), tr("tt.advanced.cache"),
                 clearCacheRow.labelX(), clearCacheRow.labelY(), parent.getPrimaryTextColor());
-        parent.drawMutedText(context, "Pakottaa nimitagien uudelleenlaskennan.",
-                clearCacheRow.labelX(), clearCacheRow.helpY());
+        parent.drawSettingHelp(context, tr("tt.advanced.cache.help"), clearCacheRow,
+                layout.actionsX, layout.actionsWidth);
+
+        parent.drawDangerText(context, tr("tt.advanced.danger_help"),
+                layout.actionsX + pad, actionsY + layout.actionsHeight - 16);
 
     }
 
     public void save() {
         var cfg = ConfigManager.get();
+        boolean refreshIntervalChanged = cfg.refreshMinutes != tempRefreshMinutes;
         cfg.refreshMinutes = tempRefreshMinutes;
         cfg.autoUpdate = tempAutoUpdate;
+        if (refreshIntervalChanged) RankService.getInstance().reschedule();
     }
 
     public int getContentHeight() {
         Layout layout = layout();
-        return Math.max(layout.settingsY + SETTINGS_CARD_HEIGHT, layout.actionsY + layout.actionsHeight);
+        return Math.max(layout.settingsY + layout.settingsHeight, layout.actionsY + layout.actionsHeight);
     }
 
     private Layout layout() {
@@ -180,38 +191,62 @@ public class AdvancedTab {
         int fullWidth = parent.getContentWidth();
 
         if (parent.isNarrowLayout()) {
-            int actionControlWidth = Math.min(104, Math.max(86, fullWidth - parent.getCardPadding() * 2 - 96));
-            int resetOffset = FIRST_ROW_OFFSET + ROW_SPACING;
-            int clearCacheOffset = resetOffset + ROW_SPACING;
+            int controlWidth = Math.min(92, parent.getControlWidth());
+            boolean stackedSettings = parent.useStackedSettingRowLayout(fullWidth, controlWidth);
+            int autoUpdateOffset = stackedSettings
+                    ? FIRST_ROW_OFFSET + parent.getStackedRowHeight() + 8
+                    : FIRST_ROW_OFFSET + ROW_SPACING;
+            int settingsHeight = stackedSettings ? autoUpdateOffset + parent.getStackedRowHeight() + 20 : SETTINGS_CARD_HEIGHT;
+            int actionControlWidth = Math.min(124, Math.max(104, fullWidth - parent.getCardPadding() * 2 - 60));
+            boolean stackedActions = parent.useStackedSettingRowLayout(fullWidth, actionControlWidth);
+            int resetOffset = stackedActions
+                    ? FIRST_ROW_OFFSET + parent.getStackedRowHeight() + 8
+                    : FIRST_ROW_OFFSET + ROW_SPACING;
+            int clearCacheOffset = stackedActions
+                    ? resetOffset + parent.getStackedRowHeight() + 8
+                    : resetOffset + ROW_SPACING;
+            int actionsHeight = stackedActions
+                    ? clearCacheOffset + parent.getStackedRowHeight() + 28
+                    : ACTIONS_CARD_HEIGHT;
             return new Layout(
                     parent.getContentX(),
                     0,
                     fullWidth,
+                    settingsHeight,
+                    autoUpdateOffset,
                     parent.getContentX(),
-                    SETTINGS_CARD_HEIGHT + gap,
+                    settingsHeight + gap,
                     fullWidth,
                     actionControlWidth,
                     FIRST_ROW_OFFSET,
                     resetOffset,
                     clearCacheOffset,
-                    ACTIONS_CARD_HEIGHT,
-                    170
+                    actionsHeight,
+                    actionsHeight - 18
             );
         }
 
         int settingsWidth = Math.max(280, (fullWidth - gap) * 58 / 100);
         int actionsWidth = fullWidth - settingsWidth - gap;
-        int actionControlWidth = Math.min(104, Math.max(86, actionsWidth - parent.getCardPadding() * 2 - 96));
+        int settingsControlWidth = Math.min(92, parent.getControlWidth());
+        boolean stackedSettings = parent.useStackedSettingRowLayout(settingsWidth, settingsControlWidth);
+        int autoUpdateOffset = stackedSettings
+                ? FIRST_ROW_OFFSET + parent.getStackedRowHeight() + 8
+                : FIRST_ROW_OFFSET + ROW_SPACING;
+        int settingsHeight = stackedSettings ? autoUpdateOffset + parent.getStackedRowHeight() + 20 : SETTINGS_CARD_HEIGHT;
+        int actionControlWidth = Math.min(124, Math.max(104, actionsWidth - parent.getCardPadding() * 2 - 60));
         boolean stackedActions = parent.useStackedSettingRowLayout(actionsWidth, actionControlWidth);
         int refreshNowOffset = FIRST_ROW_OFFSET;
-        int resetOffset = stackedActions ? refreshNowOffset + parent.getStackedRowHeight() + 10 : FIRST_ROW_OFFSET + ROW_SPACING;
-        int clearCacheOffset = stackedActions ? resetOffset + parent.getStackedRowHeight() + 10 : resetOffset + ROW_SPACING;
-        int actionsHeight = stackedActions ? clearCacheOffset + parent.getStackedRowHeight() + 40 : ACTIONS_CARD_HEIGHT;
-        int dangerOffset = stackedActions ? clearCacheOffset + parent.getStackedRowHeight() + 16 : 170;
+        int resetOffset = stackedActions ? refreshNowOffset + parent.getStackedRowHeight() + 8 : FIRST_ROW_OFFSET + ROW_SPACING;
+        int clearCacheOffset = stackedActions ? resetOffset + parent.getStackedRowHeight() + 8 : resetOffset + ROW_SPACING;
+        int actionsHeight = stackedActions ? clearCacheOffset + parent.getStackedRowHeight() + 28 : ACTIONS_CARD_HEIGHT;
+        int dangerOffset = actionsHeight - 16;
         return new Layout(
                 parent.getContentX(),
                 0,
                 settingsWidth,
+                settingsHeight,
+                autoUpdateOffset,
                 parent.getContentX() + settingsWidth + gap,
                 0,
                 actionsWidth,
@@ -224,14 +259,20 @@ public class AdvancedTab {
         );
     }
 
-    private Component stateLabel(boolean enabled, String onText, String offText) {
-        return Component.literal(enabled ? onText : offText);
+    private Component stateLabel(boolean enabled) {
+        return Component.translatable(enabled ? "tt.state.on" : "tt.state.off");
+    }
+
+    private static String tr(String key) {
+        return I18n.get(key);
     }
 
     private record Layout(
             int settingsX,
             int settingsY,
             int settingsWidth,
+            int settingsHeight,
+            int autoUpdateOffset,
             int actionsX,
             int actionsY,
             int actionsWidth,

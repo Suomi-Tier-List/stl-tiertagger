@@ -32,8 +32,8 @@ public final class TierUtils {
     }
 
     public static int tierPoints(String tier) {
-        if (tier == null) return 0;
-        String normalized = tier.toUpperCase(Locale.ROOT);
+        if (tier == null || tier.isBlank()) return 0;
+        String normalized = tier.trim().toUpperCase(Locale.ROOT);
         if (normalized.startsWith("R")) normalized = normalized.substring(1);
         return switch (normalized) {
             case "HT1" -> 60;
