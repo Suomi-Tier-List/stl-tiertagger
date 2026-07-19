@@ -5,7 +5,8 @@ import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.text.Text;
 
 public class GeneralTab {
-    private static final int CARD_HEIGHT = 244;
+    private static final int VISIBILITY_CARD_HEIGHT = 244;
+    private static final int PRESENTATION_CARD_HEIGHT = 168;
     private static final int FIRST_ROW_OFFSET = 50;
     private static final int ROW_SPACING = 38;
 
@@ -16,8 +17,6 @@ public class GeneralTab {
     private ButtonWidget tabButton;
     private ButtonWidget chatButton;
     private ButtonWidget selfButton;
-    private ButtonWidget iconsButton;
-    private ButtonWidget retiredPrefixButton;
     private ButtonWidget peakButton;
     private ButtonWidget separatorButton;
     private ButtonWidget slotButton;
@@ -27,8 +26,6 @@ public class GeneralTab {
     private boolean tempTab;
     private boolean tempChat;
     private boolean tempSelf;
-    private boolean tempIcons;
-    private boolean tempRetiredPrefix;
     private boolean tempPeak;
     private ConfigManager.SeparatorMode tempSeparatorMode;
     private ConfigManager.SlotPosition tempSlot;
@@ -44,8 +41,6 @@ public class GeneralTab {
         tempTab = ConfigManager.isShowTabTiers();
         tempChat = ConfigManager.isShowChatTiers();
         tempSelf = ConfigManager.get().showSelf == null || ConfigManager.get().showSelf;
-        tempIcons = ConfigManager.isShowIcons();
-        tempRetiredPrefix = ConfigManager.isShowRetiredPrefix();
         tempPeak = ConfigManager.isShowPeakInNametag();
         tempSeparatorMode = ConfigManager.getSeparatorMode();
         tempSlot = ConfigManager.getSlotAPosition();
@@ -66,15 +61,11 @@ public class GeneralTab {
         selfButton = toggleButton(tempSelf, layout.visibilityX, layout.visibilityWidth,
                 layout.visibilityY, 4, controlWidth, value -> tempSelf = value);
 
-        iconsButton = toggleButton(tempIcons, layout.presentationX, layout.presentationWidth,
-                layout.presentationY, 0, controlWidth, value -> tempIcons = value);
-        retiredPrefixButton = toggleButton(tempRetiredPrefix, layout.presentationX, layout.presentationWidth,
-                layout.presentationY, 1, controlWidth, value -> tempRetiredPrefix = value);
         peakButton = toggleButton(tempPeak, layout.presentationX, layout.presentationWidth,
-                layout.presentationY, 2, controlWidth, value -> tempPeak = value);
+                layout.presentationY, 0, controlWidth, value -> tempPeak = value);
 
         AdvancedConfigScreen.SettingRowLayout separatorRow = row(
-                layout.presentationX, layout.presentationWidth, layout.presentationY, 3, controlWidth);
+                layout.presentationX, layout.presentationWidth, layout.presentationY, 1, controlWidth);
         separatorButton = ButtonWidget.builder(Text.literal(separatorModeLabel(tempSeparatorMode)), button -> {
             tempSeparatorMode = cycleSeparatorMode(tempSeparatorMode);
             button.setMessage(Text.literal(separatorModeLabel(tempSeparatorMode)));
@@ -83,7 +74,7 @@ public class GeneralTab {
         parent.addChild(separatorButton);
 
         AdvancedConfigScreen.SettingRowLayout slotRow = row(
-                layout.presentationX, layout.presentationWidth, layout.presentationY, 4, controlWidth);
+                layout.presentationX, layout.presentationWidth, layout.presentationY, 2, controlWidth);
         slotButton = ButtonWidget.builder(Text.literal(slotPositionLabel(tempSlot)), button -> {
             tempSlot = cyclePosition(tempSlot);
             button.setMessage(Text.literal(slotPositionLabel(tempSlot)));
@@ -113,7 +104,7 @@ public class GeneralTab {
         int visibilityY = parent.contentY(layout.visibilityY);
         int presentationY = parent.contentY(layout.presentationY);
 
-        parent.drawCard(context, layout.visibilityX, visibilityY, layout.visibilityWidth, CARD_HEIGHT, true);
+        parent.drawCard(context, layout.visibilityX, visibilityY, layout.visibilityWidth, VISIBILITY_CARD_HEIGHT, true);
         parent.drawCardTitle(context, "Näkyvyys", "Valitse missä tierit näkyvät.",
                 layout.visibilityX + pad, visibilityY + 12);
         drawSetting(context, layout.visibilityX, layout.visibilityWidth, layout.visibilityY, 0, controlWidth,
@@ -121,24 +112,20 @@ public class GeneralTab {
         drawSetting(context, layout.visibilityX, layout.visibilityWidth, layout.visibilityY, 1, controlWidth,
                 "Maailman nimikyltit", "Näyttää tierit pelaajien päiden päällä.");
         drawSetting(context, layout.visibilityX, layout.visibilityWidth, layout.visibilityY, 2, controlWidth,
-                "Tab-lista", "Näyttää tierit interaktiivisessa pelaajalistassa.");
+                "Tab-lista", "Näyttää tierit tavallisessa pelaajalistassa.");
         drawSetting(context, layout.visibilityX, layout.visibilityWidth, layout.visibilityY, 3, controlWidth,
                 "Chat", "Näyttää klikattavan tierin chat-viesteissä.");
         drawSetting(context, layout.visibilityX, layout.visibilityWidth, layout.visibilityY, 4, controlWidth,
                 "Oma nimikyltti", "Näyttää tierin omassa nimikyltissä.");
 
-        parent.drawCard(context, layout.presentationX, presentationY, layout.presentationWidth, CARD_HEIGHT, false);
+        parent.drawCard(context, layout.presentationX, presentationY, layout.presentationWidth, PRESENTATION_CARD_HEIGHT, false);
         parent.drawCardTitle(context, "Esitystapa", "Säädä tierien sisältöä ja ulkoasua.",
                 layout.presentationX + pad, presentationY + 12);
         drawSetting(context, layout.presentationX, layout.presentationWidth, layout.presentationY, 0, controlWidth,
-                "Kit-kuvakkeet", "Näyttää kitin kuvakkeen tierin vieressä.");
-        drawSetting(context, layout.presentationX, layout.presentationWidth, layout.presentationY, 1, controlWidth,
-                "Retired-etuliite", "Näyttää R-etuliitteen retired-tiereissä.");
-        drawSetting(context, layout.presentationX, layout.presentationWidth, layout.presentationY, 2, controlWidth,
                 "Peak tier", "Korvaa nykyisen tierin paremmalla peak-tierillä.");
-        drawSetting(context, layout.presentationX, layout.presentationWidth, layout.presentationY, 3, controlWidth,
+        drawSetting(context, layout.presentationX, layout.presentationWidth, layout.presentationY, 1, controlWidth,
                 "Erotin", "Adaptiivinen, staattinen tai pois.");
-        drawSetting(context, layout.presentationX, layout.presentationWidth, layout.presentationY, 4, controlWidth,
+        drawSetting(context, layout.presentationX, layout.presentationWidth, layout.presentationY, 2, controlWidth,
                 "Tierin sijainti", "Tier pelaajan nimen vasemmalla tai oikealla.");
     }
 
@@ -161,8 +148,6 @@ public class GeneralTab {
         ConfigManager.setShowWorldNametags(tempWorld);
         ConfigManager.setShowTabTiers(tempTab);
         ConfigManager.setShowChatTiers(tempChat);
-        ConfigManager.setShowIcons(tempIcons);
-        ConfigManager.setShowRetiredPrefix(tempRetiredPrefix);
         ConfigManager.setShowPeakInNametag(tempPeak);
         ConfigManager.setSeparatorMode(tempSeparatorMode);
         ConfigManager.setSlotAPosition(tempSlot);
@@ -171,14 +156,15 @@ public class GeneralTab {
 
     public int getContentHeight() {
         Layout layout = layout();
-        return Math.max(layout.visibilityY + CARD_HEIGHT, layout.presentationY + CARD_HEIGHT);
+        return Math.max(layout.visibilityY + VISIBILITY_CARD_HEIGHT,
+                layout.presentationY + PRESENTATION_CARD_HEIGHT);
     }
 
     private Layout layout() {
         int gap = parent.getSectionGap();
         int fullWidth = parent.getContentWidth();
         int x = parent.getContentX();
-        return new Layout(x, 0, fullWidth, x, CARD_HEIGHT + gap, fullWidth);
+        return new Layout(x, 0, fullWidth, x, VISIBILITY_CARD_HEIGHT + gap, fullWidth);
     }
 
     private Text stateLabel(boolean enabled) {

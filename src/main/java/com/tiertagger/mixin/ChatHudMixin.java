@@ -38,7 +38,6 @@ public abstract class ChatHudMixin {
         String name = m.group(1);
 
         String cacheKey = "chat:" + name.toLowerCase(java.util.Locale.ROOT) + ":" + ConfigManager.get().selectedKit
-                + ":" + ConfigManager.isShowIcons() + ":" + ConfigManager.isShowRetiredPrefix()
                 + ":" + ConfigManager.isShowPeakInNametag();
         Text hit = TierTaggerClient.nametagCache.get(cacheKey);
 
@@ -98,16 +97,14 @@ public abstract class ChatHudMixin {
         String base = tier.startsWith("R") ? tier.substring(1) : tier;
         int rgb = ConfigManager.colorFor(base);
         MutableText t = Text.empty();
-        if (ConfigManager.isShowIcons() && kit != null) {
+        if (kit != null) {
             String icon = iconForCanonicalKit(kit);
             if (icon != null) {
                 net.minecraft.util.Identifier iconFont = net.minecraft.util.Identifier.of("minecraft", "tiertagger-icons-sm");
                 t.append(Text.literal(icon).setStyle(Style.EMPTY.withFont(new net.minecraft.text.StyleSpriteSource.Font(iconFont))));
             }
         }
-        String displayTier = !ConfigManager.isShowRetiredPrefix() && tier.startsWith("R")
-                ? tier.substring(1) : tier;
-        t.append(Text.literal(displayTier).setStyle(Style.EMPTY.withColor(TextColor.fromRgb(rgb))));
+        t.append(Text.literal(tier).setStyle(Style.EMPTY.withColor(TextColor.fromRgb(rgb))));
         return t;
     }
 

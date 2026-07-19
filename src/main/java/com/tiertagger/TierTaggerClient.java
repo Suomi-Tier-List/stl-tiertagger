@@ -5,7 +5,6 @@ import com.tiertagger.config.AdvancedConfigScreen;
 import com.tiertagger.config.ConfigManager;
 import com.tiertagger.net.RankService;
 import com.tiertagger.screen.SttPlayerLookupScreen;
-import com.tiertagger.screen.SttInteractivePlayerListScreen;
 import com.tiertagger.update.UpdateAvailableScreen;
 import com.tiertagger.update.UpdateChecker;
 import com.tiertagger.util.GameProfileCompat;
@@ -53,7 +52,6 @@ public class TierTaggerClient implements ClientModInitializer {
 
     private KeyBinding openMenuKey;
     private Screen queuedScreen;
-    private boolean playerListKeyWasPressed;
 
     @Override
     public void onInitializeClient() {
@@ -145,18 +143,6 @@ public class TierTaggerClient implements ClientModInitializer {
                     MC.setScreen(new AdvancedConfigScreen(null));
                 }
             }
-
-            boolean playerListPressed = client.options.playerListKey.isPressed();
-            if (playerListPressed && !playerListKeyWasPressed
-                    && client.currentScreen == null
-                    && client.getNetworkHandler() != null
-                    && !ConfigManager.isDisabled()
-                    && ConfigManager.isShowTabTiers()) {
-                client.inGameHud.getPlayerListHud().setVisible(false);
-                client.setScreen(new SttInteractivePlayerListScreen());
-            }
-            playerListKeyWasPressed = playerListPressed;
-
 
             if (queuedScreen != null) {
                 client.setScreen(queuedScreen);

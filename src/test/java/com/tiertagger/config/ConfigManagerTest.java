@@ -52,8 +52,6 @@ class ConfigManagerTest {
         assertTrue(normalized.showTabTiers);
         assertTrue(normalized.showChatTiers);
         assertTrue(normalized.showSelf);
-        assertTrue(normalized.showIcons);
-        assertTrue(normalized.showRetiredPrefix);
         assertFalse(normalized.showPeakInNametag);
         assertTrue(ConfigManager.needsWriteBack(loaded, normalized));
     }
@@ -67,8 +65,6 @@ class ConfigManagerTest {
                   "showTabTiers": false,
                   "showChatTiers": false,
                   "showSelf": false,
-                  "showIcons": false,
-                  "showRetiredPrefix": false,
                   "showPeakInNametag": true
                 }
                 """, ConfigManager.ConfigData.class);
@@ -79,8 +75,6 @@ class ConfigManagerTest {
         assertFalse(normalized.showTabTiers);
         assertFalse(normalized.showChatTiers);
         assertFalse(normalized.showSelf);
-        assertFalse(normalized.showIcons);
-        assertFalse(normalized.showRetiredPrefix);
         assertTrue(normalized.showPeakInNametag);
     }
 }

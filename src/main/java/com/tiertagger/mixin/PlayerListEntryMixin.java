@@ -46,8 +46,7 @@ public abstract class PlayerListEntryMixin {
 
         // Cache tier component only — server display name fetched live each render to avoid stale prefix/suffix
         String cacheKey = "tabtier:" + name.toLowerCase(java.util.Locale.ROOT) + ":" + cfg.selectedKit
-                + ":" + slotAPos.name() + ":" + sepMode.name() + ":" + showPeak
-                + ":" + ConfigManager.isShowIcons() + ":" + ConfigManager.isShowRetiredPrefix();
+                + ":" + slotAPos.name() + ":" + sepMode.name() + ":" + showPeak;
         Text cachedTier = TierTaggerClient.nametagCache.get(cacheKey);
 
         MutableText slotA;
@@ -146,7 +145,7 @@ public abstract class PlayerListEntryMixin {
             }
         }
 
-        if (ConfigManager.isShowIcons() && kit != null) {
+        if (kit != null) {
             String icon = iconForCanonicalKit(kit);
             if (icon != null) {
                 net.minecraft.util.Identifier iconFont = net.minecraft.util.Identifier.of("minecraft", "tiertagger-icons-md");
@@ -166,9 +165,6 @@ public abstract class PlayerListEntryMixin {
             }
         }
         String displayBase = displayTier.startsWith("R") ? displayTier.substring(1) : displayTier;
-        if (!ConfigManager.isShowRetiredPrefix() && displayTier.startsWith("R")) {
-            displayTier = displayTier.substring(1);
-        }
         int displayRgb = ConfigManager.colorFor(displayBase);
         t.append(Text.literal(displayTier).setStyle(Style.EMPTY.withColor(TextColor.fromRgb(displayRgb))));
 

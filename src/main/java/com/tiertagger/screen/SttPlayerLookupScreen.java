@@ -204,23 +204,20 @@ public class SttPlayerLookupScreen extends Screen {
         int tierColor = hasTier
                 ? toArgb(ConfigManager.colorFor(stripRetiredPrefix(entry.tierCode())))
                 : OverlayTheme.TEXT_MUTED;
-        String tierText = hasTier ? displayTier(entry.tierCode()) : "—";
+        String tierText = hasTier ? entry.tierCode() : "—";
 
         int textY = y + (TIER_ROW_HEIGHT - this.textRenderer.fontHeight) / 2;
-        boolean showIcon = ConfigManager.isShowIcons();
-        if (showIcon) {
-            int boxSize = TIER_CHIP_SIZE;
-            int boxX = x;
-            int boxY = y + (TIER_ROW_HEIGHT - boxSize) / 2;
-            context.fill(boxX, boxY, boxX + boxSize, boxY + boxSize, 0x66000000);
-            context.fill(boxX, boxY, boxX + boxSize, boxY + 1, 0xFF444444);
-            context.fill(boxX, boxY + boxSize - 1, boxX + boxSize, boxY + boxSize, 0xFF444444);
-            context.fill(boxX, boxY, boxX + 1, boxY + boxSize, 0xFF444444);
-            context.fill(boxX + boxSize - 1, boxY, boxX + boxSize, boxY + boxSize, 0xFF444444);
-            drawKitGlyphCentered(context, boxX, boxY, boxSize, glyphForKit(entry.kit()), 0xFFFFFFFF);
-        }
+        int boxSize = TIER_CHIP_SIZE;
+        int boxX = x;
+        int boxY = y + (TIER_ROW_HEIGHT - boxSize) / 2;
+        context.fill(boxX, boxY, boxX + boxSize, boxY + boxSize, 0x66000000);
+        context.fill(boxX, boxY, boxX + boxSize, boxY + 1, 0xFF444444);
+        context.fill(boxX, boxY + boxSize - 1, boxX + boxSize, boxY + boxSize, 0xFF444444);
+        context.fill(boxX, boxY, boxX + 1, boxY + boxSize, 0xFF444444);
+        context.fill(boxX + boxSize - 1, boxY, boxX + boxSize, boxY + boxSize, 0xFF444444);
+        drawKitGlyphCentered(context, boxX, boxY, boxSize, glyphForKit(entry.kit()), 0xFFFFFFFF);
 
-        int textX = showIcon ? x + TIER_CHIP_SIZE + TIER_ROW_GAP : x;
+        int textX = x + TIER_CHIP_SIZE + TIER_ROW_GAP;
         context.drawTextWithShadow(this.textRenderer, tierText, textX, textY, tierColor);
 
         if (hasTier && ConfigManager.isShowPeakInNametag()) {
@@ -230,18 +227,12 @@ public class SttPlayerLookupScreen extends Screen {
                 String baseCurrent = stripRetiredPrefix(entry.tierCode());
                 if (TierUtils.tierScore(basePeak) < TierUtils.tierScore(baseCurrent)) {
                     int peakColor  = toArgb(ConfigManager.colorFor("PEAK_INDICATOR"));
-                    String peakLabel = " ↑" + displayTier(peak);
+                    String peakLabel = " ↑" + peak;
                     int peakX = textX + this.textRenderer.getWidth(tierText) + 2;
                     context.drawTextWithShadow(this.textRenderer, peakLabel, peakX, textY, peakColor);
                 }
             }
         }
-    }
-
-    private static String displayTier(String tier) {
-        if (tier == null) return "";
-        return !ConfigManager.isShowRetiredPrefix() && tier.startsWith("R")
-                ? tier.substring(1) : tier;
     }
 
     private void drawKitGlyphCentered(DrawContext context, int boxX, int boxY, int boxSize, char glyph, int color) {
