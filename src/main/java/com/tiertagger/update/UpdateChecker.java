@@ -30,8 +30,6 @@ public final class UpdateChecker {
     private final HttpClient http = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(10))
             .build();
-    private final Gson gson = new GsonBuilder().create();
-
     private UpdateChecker() {}
 
     public static UpdateChecker getInstance() {
@@ -43,13 +41,15 @@ public final class UpdateChecker {
         public final String latestVersion;
         public final String downloadUrl;
         public final String changelog;
+        public final String sha256;
 
         public UpdateInfo(String currentVersion, String latestVersion,
-                          String downloadUrl, String changelog) {
+                          String downloadUrl, String changelog, String sha256) {
             this.currentVersion = currentVersion;
             this.latestVersion = latestVersion;
             this.downloadUrl = downloadUrl;
             this.changelog = changelog;
+            this.sha256 = sha256;
         }
     }
 
@@ -219,11 +219,16 @@ public final class UpdateChecker {
             String url = getAsString(entry, "downloadUrl");
             String changelog = getAsString(entry, "changelog");
             if (changelog == null) changelog = "";
+            String sha256 = firstNonBlank(
+                    getAsString(entry, "sha256"),
+                    getAsString(entry, "sha-256"),
+                    getAsString(entry, "checksum")
+            );
 
             if (latest == null || url == null) return null;
             if (!isNewer(latest, currentVersion)) return null;
 
-            return new UpdateInfo(currentVersion, latest, url, changelog);
+            return new UpdateInfo(currentVersion, latest, url, changelog, sha256);
         }
 
         // --- Case 2: Google Sheet via opensheet.elk.sh (array of rows) ---
@@ -289,8 +294,22 @@ public final class UpdateChecker {
         String url = trimToNull(getAsString(best, "LatausLinkki"));
         String changelog = getAsString(best, "Muutosloki");
         if (changelog == null) changelog = "";
+        String sha256 = firstNonBlank(
+                getAsString(best, "SHA256"),
+                getAsString(best, "SHA-256"),
+                getAsString(best, "Sha256"),
+                getAsString(best, "Checksum")
+        );
 
-        return new UpdateInfo(currentVersion, bestLatest, url, changelog);
+        return new UpdateInfo(currentVersion, bestLatest, url, changelog, sha256);
+    }
+
+    private static String firstNonBlank(String... values) {
+        for (String value : values) {
+            String candidate = trimToNull(value);
+            if (candidate != null) return candidate;
+        }
+        return null;
     }
 
     private String getAsString(JsonObject obj, String key) {

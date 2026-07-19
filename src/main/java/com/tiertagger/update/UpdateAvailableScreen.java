@@ -9,12 +9,10 @@ import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
 
-import java.net.URI;
 import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 
 /**
@@ -29,7 +27,7 @@ public class UpdateAvailableScreen extends Screen {
 
     private final HttpClient http = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(10))
-            .followRedirects(HttpClient.Redirect.ALWAYS)
+            .followRedirects(HttpClient.Redirect.NORMAL)
             .build();
 
     private boolean downloading = false;
@@ -61,105 +59,70 @@ public class UpdateAvailableScreen extends Screen {
 
         updateButton = ButtonWidget.builder(
                         Text.literal("Päivitä nyt"),
-                        button -> startDownload()
+                        button -> startVerifiedDownload()
                 )
                 .dimensions(centerX + 10, centerY + 40, 90, 20)
                 .build();
         this.addDrawableChild(updateButton);
     }
 
-    private void startDownload() {
+    private void startVerifiedDownload() {
         if (downloading) return;
-        downloading = true;
-        statusMessage = "Ladataan päivitystä...";
+        if (info.sha256 == null || !info.sha256.trim().matches("(?i)[0-9a-f]{64}")) {
+            statusMessage = "P\u00E4ivitys estetty: SHA-256-tarkistussumma puuttuu";
+            return;
+        }
 
-        // Piilota alkuperäiset Ohita/Päivitä-napit latauksen ajaksi
-        if (ignoreButton != null) {
-            ignoreButton.visible = false;
-            ignoreButton.active = false;
-        }
-        if (updateButton != null) {
-            updateButton.visible = false;
-            updateButton.active = false;
-        }
+        downloading = true;
+        statusMessage = "Ladataan ja tarkistetaan p\u00E4ivityst\u00E4...";
+        setInitialButtonsVisible(false);
 
         Path modsDir = FabricLoader.getInstance().getGameDir().resolve("mods");
-        String mcVer = UpdateChecker.resolveMinecraftVersion();
-        String versionForFile = info.latestVersion;
-        if (versionForFile != null && !versionForFile.contains("mc" + mcVer)) {
-            versionForFile = versionForFile + "+mc" + mcVer;
-        }
-        String fileName = "suomitiertagger-" + versionForFile + ".jar";
-        Path target = modsDir.resolve(fileName);
-
+        Path currentJar = findCurrentJar().orElse(null);
+        String minecraftVersion = UpdateChecker.resolveMinecraftVersion();
         CompletableFuture.runAsync(() -> {
             try {
-                // Ensure mods directory exists before we stream to the file path.
-                java.nio.file.Files.createDirectories(modsDir);
-                HttpRequest req = HttpRequest.newBuilder(URI.create(info.downloadUrl))
-                        .timeout(Duration.ofMinutes(5))
-                        .GET()
-                        .build();
-
-                HttpResponse<Path> resp = http.send(req, HttpResponse.BodyHandlers.ofFile(target));
-                int code = resp.statusCode();
-                if (code / 100 == 2) {
-                    java.util.OptionalLong contentLength = resp.headers().firstValueAsLong("content-length");
-                    long written = java.nio.file.Files.size(target);
-                    if (contentLength.isPresent() && contentLength.getAsLong() != written) {
-                        try { java.nio.file.Files.deleteIfExists(target); } catch (Exception ignored) {}
-                        MinecraftClient.getInstance().execute(() -> {
-                            statusMessage = "Lataus epäonnistui: tiedosto epätäydellinen";
-                            downloading = false;
-                            if (ignoreButton != null) { ignoreButton.visible = true; ignoreButton.active = true; }
-                            if (updateButton != null) { updateButton.visible = true; updateButton.active = true; }
-                        });
-                    } else {
-                        MinecraftClient.getInstance().execute(() -> {
-                            statusMessage = "Lataus valmis. Käynnistä Minecraft uudelleen ja poista vanha suomitiertagger-jar mods-kansiosta manuaalisesti.";
-                            downloading = false;
-                            showPostDownloadButtons();
-                        });
-                    }
-                } else {
-                    // Clean up the tiny/invalid file so it doesn't look like a broken mod.
-                    try {
-                        java.nio.file.Files.deleteIfExists(target);
-                    } catch (Exception ignored) {}
-
-                    MinecraftClient.getInstance().execute(() -> {
-                        statusMessage = "Lataus epäonnistui: HTTP " + code;
-                        downloading = false;
-                        // Näytä alkuperäiset napit uudelleen, jotta käyttäjä voi yrittää uudestaan.
-                        if (ignoreButton != null) {
-                            ignoreButton.visible = true;
-                            ignoreButton.active = true;
-                        }
-                        if (updateButton != null) {
-                            updateButton.visible = true;
-                            updateButton.active = true;
-                        }
-                    });
-                }
-            } catch (Exception e) {
-                try {
-                    java.nio.file.Files.deleteIfExists(target);
-                } catch (Exception ignored) {}
-
+                UpdateInstaller.InstallResult result = UpdateInstaller.downloadAndInstall(
+                        http, info, modsDir, minecraftVersion, currentJar);
                 MinecraftClient.getInstance().execute(() -> {
-                    statusMessage = "Latausvirhe: " + e.getClass().getSimpleName();
+                    statusMessage = result.disabledOldJar() == null
+                            ? "P\u00E4ivitys asennettu. K\u00E4ynnist\u00E4 Minecraft uudelleen."
+                            : "P\u00E4ivitys asennettu; vanha JAR poistettu k\u00E4yt\u00F6st\u00E4. K\u00E4ynnist\u00E4 uudelleen.";
                     downloading = false;
-                    if (ignoreButton != null) {
-                        ignoreButton.visible = true;
-                        ignoreButton.active = true;
-                    }
-                    if (updateButton != null) {
-                        updateButton.visible = true;
-                        updateButton.active = true;
-                    }
+                    showPostDownloadButtons();
+                });
+            } catch (Exception e) {
+                MinecraftClient.getInstance().execute(() -> {
+                    statusMessage = "P\u00E4ivitys ep\u00E4onnistui: " + safeErrorMessage(e);
+                    downloading = false;
+                    setInitialButtonsVisible(true);
                 });
             }
         });
+    }
+
+    private Optional<Path> findCurrentJar() {
+        return FabricLoader.getInstance().getModContainer("suomitiertagger")
+                .stream()
+                .flatMap(container -> container.getOrigin().getPaths().stream())
+                .filter(path -> path.getFileName() != null && path.getFileName().toString().endsWith(".jar"))
+                .findFirst();
+    }
+
+    private void setInitialButtonsVisible(boolean visible) {
+        if (ignoreButton != null) {
+            ignoreButton.visible = visible;
+            ignoreButton.active = visible;
+        }
+        if (updateButton != null) {
+            updateButton.visible = visible;
+            updateButton.active = visible;
+        }
+    }
+
+    private static String safeErrorMessage(Exception error) {
+        String message = error.getMessage();
+        return message == null || message.isBlank() ? error.getClass().getSimpleName() : message;
     }
 
     @Override

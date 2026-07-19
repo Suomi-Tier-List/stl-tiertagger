@@ -27,10 +27,16 @@ import org.lwjgl.glfw.GLFW;
 
 import org.jetbrains.annotations.Nullable;
 
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 import java.util.Map;
 
 public class TierTaggerClient implements ClientModInitializer {
+    private static final DateTimeFormatter STATUS_TIME = DateTimeFormatter
+            .ofPattern("yyyy-MM-dd HH:mm:ss")
+            .withZone(ZoneId.systemDefault());
     private static final MinecraftClient MC = MinecraftClient.getInstance();
 
     private static final int NAMETAG_CACHE_MAX = 500;
@@ -106,7 +112,7 @@ public class TierTaggerClient implements ClientModInitializer {
                     )
                     .then(ClientCommandManager.literal("refresh")
                         .executes(ctx -> {
-                            RankService.getInstance().start();
+                            RankService.getInstance().refreshNow();
                             clearNametagCache();
                             if (MC != null && MC.inGameHud != null)
                                 MC.inGameHud.getChatHud().addMessage(
@@ -116,6 +122,7 @@ public class TierTaggerClient implements ClientModInitializer {
                     )
                     .then(ClientCommandManager.literal("status")
                         .executes(ctx -> {
+                            showSyncStatus(RankService.getInstance().getSyncStatus());
                             if (MC != null && MC.inGameHud != null) {
                                 ConfigManager.SlotPosition a = ConfigManager.getSlotAPosition();
                                 MC.inGameHud.getChatHud().addMessage(net.minecraft.text.Text.literal(
@@ -171,6 +178,43 @@ public class TierTaggerClient implements ClientModInitializer {
             if (c.equalsIgnoreCase(t)) return c;
         }
         return null;
+    }
+
+    private static void showSyncStatus(RankService.SyncStatus status) {
+        if (MC == null || MC.inGameHud == null) return;
+        long now = System.currentTimeMillis();
+        addStatusLine("TierTagger sync status");
+        addStatusLine("Last successful update: " + (status.lastSuccessfulUpdateMillis() == 0
+                ? "never"
+                : STATUS_TIME.format(Instant.ofEpochMilli(status.lastSuccessfulUpdateMillis()))));
+        addStatusLine("Failed endpoints: " + (status.failedEndpoints().isEmpty()
+                ? "none"
+                : String.join(", ", status.failedEndpoints())));
+        addStatusLine("Loaded player count: " + status.loadedPlayerCount());
+        addStatusLine("Current data age: " + (status.dataAgeMillis() < 0
+                ? "no successful data"
+                : formatDuration(status.dataAgeMillis())));
+        addStatusLine("Next refresh: " + (status.nextRefreshMillis() <= 0
+                ? "after current refresh"
+                : STATUS_TIME.format(Instant.ofEpochMilli(status.nextRefreshMillis()))
+                        + " (in " + formatDuration(Math.max(0, status.nextRefreshMillis() - now)) + ")"));
+        addStatusLine("Refresh in progress: " + (status.refreshInProgress() ? "yes" : "no"));
+    }
+
+    private static void addStatusLine(String text) {
+        MC.inGameHud.getChatHud().addMessage(net.minecraft.text.Text.literal(text));
+    }
+
+    private static String formatDuration(long millis) {
+        long seconds = Math.max(0, millis / 1_000);
+        long days = seconds / 86_400;
+        long hours = (seconds % 86_400) / 3_600;
+        long minutes = (seconds % 3_600) / 60;
+        long remainingSeconds = seconds % 60;
+        if (days > 0) return days + "d " + hours + "h";
+        if (hours > 0) return hours + "h " + minutes + "m";
+        if (minutes > 0) return minutes + "m " + remainingSeconds + "s";
+        return remainingSeconds + "s";
     }
 
     private void displayPlayerTiers(String playerName) {

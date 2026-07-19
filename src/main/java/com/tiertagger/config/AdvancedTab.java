@@ -75,7 +75,7 @@ public class AdvancedTab {
         parent.addChild(autoUpdateButton);
 
         ButtonWidget refreshNow = ButtonWidget.builder(Text.literal("P\u00E4ivit\u00E4"), ignored -> {
-            RankService.getInstance().start();
+            RankService.getInstance().refreshNow();
             if (parent.getClient() != null && parent.getClient().player != null) {
                 parent.getClient().player.sendMessage(Text.literal("SuomiTierTagger: p\u00E4ivitet\u00E4\u00E4n dataa..."), false);
             }
@@ -89,6 +89,7 @@ public class AdvancedTab {
 
         ButtonWidget reset = ButtonWidget.builder(Text.literal("Palauta"), ignored -> {
             ConfigManager.resetToDefaults();
+            RankService.getInstance().reschedule();
             parent.reloadAllTabsFromConfig();
         }).dimensions(
                 resetRow.controlX(),
@@ -166,8 +167,10 @@ public class AdvancedTab {
 
     public void save() {
         var cfg = ConfigManager.get();
+        boolean refreshIntervalChanged = cfg.refreshMinutes != tempRefreshMinutes;
         cfg.refreshMinutes = tempRefreshMinutes;
         cfg.autoUpdate = tempAutoUpdate;
+        if (refreshIntervalChanged) RankService.getInstance().reschedule();
     }
 
     public int getContentHeight() {

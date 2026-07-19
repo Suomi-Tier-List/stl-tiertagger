@@ -2,8 +2,6 @@ Highest priority fixes
 Atomic rank refresh
 Current refresh replaces data when only one endpoint succeeds. Temporary API failure can make kits disappear. Commit new snapshot only after full success, or merge each successful kit with previous snapshot. [RankService.java (line 145)](C:/Users/josta/Desktop/Kaikki/Projektit/testaan/tiertagger5.0.2UUSIN/src/main/java/com/tiertagger/net/RankService.java:145)
 
-Offline disk cache
-Save last successful rank data locally. Players keep tiers during Opensheet/Google outages. Show “last updated 12 min ago.”
 
 Real sync status
 Expand /stt status with:
@@ -32,26 +30,6 @@ Retired prefix
 Peak tier
 Currently chat cannot be disabled independently.
 
-Clickable player profiles
-Clicking tier/name in chat or tab opens /stt profile. Biggest usability improvement.
-
-Better player search
-Add search box, autocomplete from whole tier dataset, recent searches, favorites. Current suggestions only include online players.
-
-Comparison screen
-/stt compare Player1 Player2. Show eight kits, tier differences, points, overall placement.
-
-Server-specific profiles
-Remember selected kit and visibility settings per server. Example: Crystal on one server, Sword on another.
-
-Compact and detailed modes
-Compact: icon + tier. Detailed: kit name, current, peak, retired status, placement.
-
-Data-change notifications
-Optional message when player tier changes between refreshes: Player: LT2 → HT2 Sword.
-
-Colorblind presets
-Add high-contrast, deuteranopia, protanopia presets. Keep custom colors.
 
 Code-quality improvements
 Extract duplicated tier selection/rendering from three mixins into shared TierDisplayResolver and TierTextFormatter. [PlayerEntityMixin.java (line 24)](C:/Users/josta/Desktop/Kaikki/Projektit/testaan/tiertagger5.0.2UUSIN/src/main/java/com/tiertagger/mixin/PlayerEntityMixin.java:24), [PlayerListEntryMixin.java (line 29)](C:/Users/josta/Desktop/Kaikki/Projektit/testaan/tiertagger5.0.2UUSIN/src/main/java/com/tiertagger/mixin/PlayerListEntryMixin.java:29), [ChatHudMixin.java (line 27)](C:/Users/josta/Desktop/Kaikki/Projektit/testaan/tiertagger5.0.2UUSIN/src/main/java/com/tiertagger/mixin/ChatHudMixin.java:27)
