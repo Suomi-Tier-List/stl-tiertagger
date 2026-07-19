@@ -13,11 +13,11 @@ import net.minecraft.util.Identifier;
 import java.util.function.BooleanSupplier;
 
 public class GeneralTab {
-    private static final int VISIBILITY_CARD_HEIGHT = 170;
-    private static final int PRESENTATION_CARD_HEIGHT = 136;
+    private static final int VISIBILITY_CARD_HEIGHT = 184;
+    private static final int PRESENTATION_CARD_HEIGHT = 148;
     private static final int PREVIEW_CARD_HEIGHT = 170;
     private static final int FIRST_ROW_OFFSET = 42;
-    private static final int ROW_SPACING = 32;
+    private static final int ROW_SPACING = 36;
     private static final Identifier ICON_FONT = Identifier.of("minecraft", "tiertagger-icons-md");
 
     private final AdvancedConfigScreen parent;
@@ -191,7 +191,7 @@ public class GeneralTab {
                              int rowIndex, int controlWidth, String labelKey, String helpKey) {
         AdvancedConfigScreen.SettingRowLayout row = row(cardX, cardWidth, cardY, rowIndex, controlWidth);
         context.drawTextWithShadow(parent.getTextRenderer(), tr(labelKey), row.labelX(), row.labelY(), parent.getPrimaryTextColor());
-        parent.drawMutedText(context, tr(helpKey), row.labelX(), row.helpY());
+        parent.drawSettingHelp(context, tr(helpKey), row, cardX, cardWidth);
     }
 
     private AdvancedConfigScreen.SettingRowLayout row(int cardX, int cardWidth, int cardY,

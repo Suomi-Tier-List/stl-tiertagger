@@ -73,8 +73,12 @@ public class KitTab {
         context.drawTextWithShadow(parent.getTextRenderer(), selectedPreview(selected),
                 previewX + 8, previewY + 17, OverlayTheme.TEXT_PRIMARY);
 
-        parent.drawMutedText(context, tr("tt.kit.selection_help"),
-                parent.getContentX() + pad, cardY + layout.cardHeight - 14);
+        int helpWidth = parent.getContentWidth() - pad * 2;
+        var helpLines = parent.getTextRenderer().wrapLines(Text.literal(tr("tt.kit.selection_help")), helpWidth);
+        for (int i = 0; i < Math.min(2, helpLines.size()); i++) {
+            context.drawText(parent.getTextRenderer(), helpLines.get(i), parent.getContentX() + pad,
+                    cardY + layout.cardHeight - 25 + i * 9, OverlayTheme.TEXT_MUTED, false);
+        }
     }
 
     private Text selectedPreview(String kit) {

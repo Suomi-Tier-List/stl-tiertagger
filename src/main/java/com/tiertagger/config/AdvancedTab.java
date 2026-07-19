@@ -8,10 +8,10 @@ import net.minecraft.client.resource.language.I18n;
 import net.minecraft.text.Text;
 
 public class AdvancedTab {
-    private static final int SETTINGS_CARD_HEIGHT = 140;
-    private static final int ACTIONS_CARD_HEIGHT = 158;
+    private static final int SETTINGS_CARD_HEIGHT = 148;
+    private static final int ACTIONS_CARD_HEIGHT = 166;
     private static final int FIRST_ROW_OFFSET = 42;
-    private static final int ROW_SPACING = 32;
+    private static final int ROW_SPACING = 36;
 
     private final AdvancedConfigScreen parent;
 
@@ -58,7 +58,7 @@ public class AdvancedTab {
         );
         refreshField.setMaxLength(4);
         refreshField.setText(Integer.toString(tempRefreshMinutes));
-        refreshField.setDrawsBackground(false);
+        refreshField.setCentered(true);
         refreshField.setChangedListener(value -> {
             try {
                 int parsed = Integer.parseInt(value);
@@ -137,7 +137,6 @@ public class AdvancedTab {
         int actionsY = parent.contentY(layout.actionsY);
 
         parent.drawCard(context, layout.settingsX, settingsY, layout.settingsWidth, layout.settingsHeight, true);
-        parent.drawTextField(context, refreshField, validRefreshValue());
         parent.drawCardTitle(
                 context,
                 tr("tt.advanced.title"),
@@ -146,15 +145,19 @@ public class AdvancedTab {
                 settingsY + 10
         );
         context.drawTextWithShadow(parent.getTextRenderer(), tr("tt.advanced.refresh_minutes"), refreshRow.labelX(), refreshRow.labelY(), parent.getPrimaryTextColor());
-        parent.drawMutedText(context, tr("tt.advanced.refresh_minutes.help"), refreshRow.labelX(), refreshRow.helpY());
+        parent.drawSettingHelp(context, tr("tt.advanced.refresh_minutes.help"), refreshRow,
+                layout.settingsX, layout.settingsWidth);
         context.drawTextWithShadow(parent.getTextRenderer(), tr("tt.advanced.auto_update"), autoRow.labelX(), autoRow.labelY(), parent.getPrimaryTextColor());
-        parent.drawMutedText(context, tr("tt.advanced.auto_update.help"), autoRow.labelX(), autoRow.helpY());
+        parent.drawSettingHelp(context, tr("tt.advanced.auto_update.help"), autoRow,
+                layout.settingsX, layout.settingsWidth);
         parent.drawCard(context, layout.actionsX, actionsY, layout.actionsWidth, layout.actionsHeight, false);
         parent.drawCardTitle(context, tr("tt.advanced.actions"), tr("tt.advanced.actions.help"), layout.actionsX + pad, actionsY + 10);
         context.drawTextWithShadow(parent.getTextRenderer(), tr("tt.advanced.refresh_now"), refreshNowRow.labelX(), refreshNowRow.labelY(), parent.getPrimaryTextColor());
-        parent.drawMutedText(context, tr("tt.advanced.refresh_now.help"), refreshNowRow.labelX(), refreshNowRow.helpY());
+        parent.drawSettingHelp(context, tr("tt.advanced.refresh_now.help"), refreshNowRow,
+                layout.actionsX, layout.actionsWidth);
         context.drawTextWithShadow(parent.getTextRenderer(), tr("tt.advanced.reset"), resetRow.labelX(), resetRow.labelY(), parent.getPrimaryTextColor());
-        parent.drawMutedText(context, tr("tt.advanced.reset.help"), resetRow.labelX(), resetRow.helpY());
+        parent.drawSettingHelp(context, tr("tt.advanced.reset.help"), resetRow,
+                layout.actionsX, layout.actionsWidth);
 
         AdvancedConfigScreen.SettingRowLayout clearCacheRow = parent.layoutAdaptiveSettingRow(
                 layout.actionsX, layout.actionsWidth, layout.actionsY,
@@ -162,8 +165,8 @@ public class AdvancedTab {
         );
         context.drawTextWithShadow(parent.getTextRenderer(), tr("tt.advanced.cache"),
                 clearCacheRow.labelX(), clearCacheRow.labelY(), parent.getPrimaryTextColor());
-        parent.drawMutedText(context, tr("tt.advanced.cache.help"),
-                clearCacheRow.labelX(), clearCacheRow.helpY());
+        parent.drawSettingHelp(context, tr("tt.advanced.cache.help"), clearCacheRow,
+                layout.actionsX, layout.actionsWidth);
 
         parent.drawDangerText(context, tr("tt.advanced.danger_help"),
                 layout.actionsX + pad, actionsY + layout.actionsHeight - 16);
@@ -258,15 +261,6 @@ public class AdvancedTab {
 
     private Text stateLabel(boolean enabled) {
         return Text.translatable(enabled ? "tt.state.on" : "tt.state.off");
-    }
-
-    private boolean validRefreshValue() {
-        try {
-            int value = Integer.parseInt(refreshField.getText());
-            return value > 0 && value <= 1440;
-        } catch (NumberFormatException ignored) {
-            return false;
-        }
     }
 
     private static String tr(String key) {

@@ -23,6 +23,7 @@ import net.minecraft.client.gui.widget.ClickableWidget;
 import net.minecraft.client.gui.widget.TextFieldWidget;
 import net.minecraft.client.resource.language.I18n;
 import net.minecraft.text.Text;
+import net.minecraft.text.OrderedText;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.MathHelper;
 import net.fabricmc.loader.api.FabricLoader;
@@ -387,6 +388,20 @@ public class AdvancedConfigScreenBase extends Screen {
 
     public void drawMutedText(DrawContext context, String text, int x, int y) {
         context.drawText(textRenderer, text, x, y, OverlayTheme.TEXT_MUTED, false);
+    }
+
+    public void drawSettingHelp(DrawContext context, String text, SettingRowLayout row,
+                                int cardX, int cardWidth) {
+        int right = row.stacked()
+                ? cardX + cardWidth - getCardPadding()
+                : row.controlX() - INLINE_CONTROL_GAP;
+        int maxWidth = Math.max(40, right - row.labelX());
+        int maxLines = row.stacked() ? 1 : 2;
+        List<OrderedText> lines = textRenderer.wrapLines(Text.literal(text), maxWidth);
+        for (int i = 0; i < Math.min(maxLines, lines.size()); i++) {
+            context.drawText(textRenderer, lines.get(i), row.labelX(), row.helpY() + i * 9,
+                    OverlayTheme.TEXT_MUTED, false);
+        }
     }
 
     public void drawDangerText(DrawContext context, String text, int x, int y) {
