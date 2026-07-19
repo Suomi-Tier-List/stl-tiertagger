@@ -8,10 +8,10 @@ import net.minecraft.client.resource.language.I18n;
 import net.minecraft.text.Text;
 
 public class AdvancedTab {
-    private static final int SETTINGS_CARD_HEIGHT = 168;
-    private static final int ACTIONS_CARD_HEIGHT = 188;
-    private static final int FIRST_ROW_OFFSET = 50;
-    private static final int ROW_SPACING = 38;
+    private static final int SETTINGS_CARD_HEIGHT = 140;
+    private static final int ACTIONS_CARD_HEIGHT = 158;
+    private static final int FIRST_ROW_OFFSET = 42;
+    private static final int ROW_SPACING = 32;
 
     private final AdvancedConfigScreen parent;
 
@@ -34,7 +34,7 @@ public class AdvancedTab {
 
     public void init() {
         Layout layout = layout();
-        int controlWidth = Math.min(108, parent.getControlWidth());
+        int controlWidth = Math.min(92, parent.getControlWidth());
         AdvancedConfigScreen.SettingRowLayout refreshRow = parent.layoutAdaptiveSettingRow(
                 layout.settingsX, layout.settingsWidth, layout.settingsY, FIRST_ROW_OFFSET, controlWidth
         );
@@ -118,7 +118,7 @@ public class AdvancedTab {
 
     public void render(DrawContext context, int mouseX, int mouseY, float delta) {
         Layout layout = layout();
-        int controlWidth = Math.min(108, parent.getControlWidth());
+        int controlWidth = Math.min(92, parent.getControlWidth());
         int pad = parent.getCardPadding();
         AdvancedConfigScreen.SettingRowLayout refreshRow = parent.layoutAdaptiveSettingRow(
                 layout.settingsX, layout.settingsWidth, layout.settingsY, FIRST_ROW_OFFSET, controlWidth
@@ -143,14 +143,14 @@ public class AdvancedTab {
                 tr("tt.advanced.title"),
                 tr("tt.advanced.help"),
                 layout.settingsX + pad,
-                settingsY + 12
+                settingsY + 10
         );
         context.drawTextWithShadow(parent.getTextRenderer(), tr("tt.advanced.refresh_minutes"), refreshRow.labelX(), refreshRow.labelY(), parent.getPrimaryTextColor());
         parent.drawMutedText(context, tr("tt.advanced.refresh_minutes.help"), refreshRow.labelX(), refreshRow.helpY());
         context.drawTextWithShadow(parent.getTextRenderer(), tr("tt.advanced.auto_update"), autoRow.labelX(), autoRow.labelY(), parent.getPrimaryTextColor());
         parent.drawMutedText(context, tr("tt.advanced.auto_update.help"), autoRow.labelX(), autoRow.helpY());
         parent.drawCard(context, layout.actionsX, actionsY, layout.actionsWidth, layout.actionsHeight, false);
-        parent.drawCardTitle(context, tr("tt.advanced.actions"), tr("tt.advanced.actions.help"), layout.actionsX + pad, actionsY + 12);
+        parent.drawCardTitle(context, tr("tt.advanced.actions"), tr("tt.advanced.actions.help"), layout.actionsX + pad, actionsY + 10);
         context.drawTextWithShadow(parent.getTextRenderer(), tr("tt.advanced.refresh_now"), refreshNowRow.labelX(), refreshNowRow.labelY(), parent.getPrimaryTextColor());
         parent.drawMutedText(context, tr("tt.advanced.refresh_now.help"), refreshNowRow.labelX(), refreshNowRow.helpY());
         context.drawTextWithShadow(parent.getTextRenderer(), tr("tt.advanced.reset"), resetRow.labelX(), resetRow.labelY(), parent.getPrimaryTextColor());
@@ -166,7 +166,7 @@ public class AdvancedTab {
                 clearCacheRow.labelX(), clearCacheRow.helpY());
 
         parent.drawDangerText(context, tr("tt.advanced.danger_help"),
-                layout.actionsX + pad, actionsY + layout.actionsHeight - 18);
+                layout.actionsX + pad, actionsY + layout.actionsHeight - 16);
 
     }
 
@@ -188,22 +188,22 @@ public class AdvancedTab {
         int fullWidth = parent.getContentWidth();
 
         if (parent.isNarrowLayout()) {
-            int controlWidth = Math.min(108, parent.getControlWidth());
+            int controlWidth = Math.min(92, parent.getControlWidth());
             boolean stackedSettings = parent.useStackedSettingRowLayout(fullWidth, controlWidth);
             int autoUpdateOffset = stackedSettings
-                    ? FIRST_ROW_OFFSET + parent.getStackedRowHeight() + 10
+                    ? FIRST_ROW_OFFSET + parent.getStackedRowHeight() + 8
                     : FIRST_ROW_OFFSET + ROW_SPACING;
-            int settingsHeight = stackedSettings ? autoUpdateOffset + parent.getStackedRowHeight() + 28 : SETTINGS_CARD_HEIGHT;
-            int actionControlWidth = Math.min(104, Math.max(86, fullWidth - parent.getCardPadding() * 2 - 96));
+            int settingsHeight = stackedSettings ? autoUpdateOffset + parent.getStackedRowHeight() + 20 : SETTINGS_CARD_HEIGHT;
+            int actionControlWidth = Math.min(90, Math.max(76, fullWidth - parent.getCardPadding() * 2 - 84));
             boolean stackedActions = parent.useStackedSettingRowLayout(fullWidth, actionControlWidth);
             int resetOffset = stackedActions
-                    ? FIRST_ROW_OFFSET + parent.getStackedRowHeight() + 10
+                    ? FIRST_ROW_OFFSET + parent.getStackedRowHeight() + 8
                     : FIRST_ROW_OFFSET + ROW_SPACING;
             int clearCacheOffset = stackedActions
-                    ? resetOffset + parent.getStackedRowHeight() + 10
+                    ? resetOffset + parent.getStackedRowHeight() + 8
                     : resetOffset + ROW_SPACING;
             int actionsHeight = stackedActions
-                    ? clearCacheOffset + parent.getStackedRowHeight() + 40
+                    ? clearCacheOffset + parent.getStackedRowHeight() + 28
                     : ACTIONS_CARD_HEIGHT;
             return new Layout(
                     parent.getContentX(),
@@ -225,19 +225,19 @@ public class AdvancedTab {
 
         int settingsWidth = Math.max(280, (fullWidth - gap) * 58 / 100);
         int actionsWidth = fullWidth - settingsWidth - gap;
-        int settingsControlWidth = Math.min(108, parent.getControlWidth());
+        int settingsControlWidth = Math.min(92, parent.getControlWidth());
         boolean stackedSettings = parent.useStackedSettingRowLayout(settingsWidth, settingsControlWidth);
         int autoUpdateOffset = stackedSettings
-                ? FIRST_ROW_OFFSET + parent.getStackedRowHeight() + 10
+                ? FIRST_ROW_OFFSET + parent.getStackedRowHeight() + 8
                 : FIRST_ROW_OFFSET + ROW_SPACING;
-        int settingsHeight = stackedSettings ? autoUpdateOffset + parent.getStackedRowHeight() + 28 : SETTINGS_CARD_HEIGHT;
-        int actionControlWidth = Math.min(104, Math.max(86, actionsWidth - parent.getCardPadding() * 2 - 96));
+        int settingsHeight = stackedSettings ? autoUpdateOffset + parent.getStackedRowHeight() + 20 : SETTINGS_CARD_HEIGHT;
+        int actionControlWidth = Math.min(90, Math.max(76, actionsWidth - parent.getCardPadding() * 2 - 84));
         boolean stackedActions = parent.useStackedSettingRowLayout(actionsWidth, actionControlWidth);
         int refreshNowOffset = FIRST_ROW_OFFSET;
-        int resetOffset = stackedActions ? refreshNowOffset + parent.getStackedRowHeight() + 10 : FIRST_ROW_OFFSET + ROW_SPACING;
-        int clearCacheOffset = stackedActions ? resetOffset + parent.getStackedRowHeight() + 10 : resetOffset + ROW_SPACING;
-        int actionsHeight = stackedActions ? clearCacheOffset + parent.getStackedRowHeight() + 40 : ACTIONS_CARD_HEIGHT;
-        int dangerOffset = stackedActions ? clearCacheOffset + parent.getStackedRowHeight() + 16 : 170;
+        int resetOffset = stackedActions ? refreshNowOffset + parent.getStackedRowHeight() + 8 : FIRST_ROW_OFFSET + ROW_SPACING;
+        int clearCacheOffset = stackedActions ? resetOffset + parent.getStackedRowHeight() + 8 : resetOffset + ROW_SPACING;
+        int actionsHeight = stackedActions ? clearCacheOffset + parent.getStackedRowHeight() + 28 : ACTIONS_CARD_HEIGHT;
+        int dangerOffset = actionsHeight - 16;
         return new Layout(
                 parent.getContentX(),
                 0,

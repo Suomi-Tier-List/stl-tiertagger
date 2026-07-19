@@ -13,11 +13,11 @@ import net.minecraft.util.Identifier;
 import java.util.function.BooleanSupplier;
 
 public class GeneralTab {
-    private static final int VISIBILITY_CARD_HEIGHT = 206;
-    private static final int PRESENTATION_CARD_HEIGHT = 168;
-    private static final int PREVIEW_CARD_HEIGHT = 230;
-    private static final int FIRST_ROW_OFFSET = 50;
-    private static final int ROW_SPACING = 38;
+    private static final int VISIBILITY_CARD_HEIGHT = 170;
+    private static final int PRESENTATION_CARD_HEIGHT = 136;
+    private static final int PREVIEW_CARD_HEIGHT = 170;
+    private static final int FIRST_ROW_OFFSET = 42;
+    private static final int ROW_SPACING = 32;
     private static final Identifier ICON_FONT = Identifier.of("minecraft", "tiertagger-icons-md");
 
     private final AdvancedConfigScreen parent;
@@ -101,9 +101,9 @@ public class GeneralTab {
         int presentationY = parent.contentY(layout.presentationY);
         int previewY = parent.contentY(layout.previewY);
 
-        parent.drawCard(context, layout.visibilityX, visibilityY, layout.visibilityWidth, visibilityCardHeight(), true);
+        parent.drawCard(context, layout.visibilityX, visibilityY, layout.visibilityWidth, visibilityCardHeight(layout.visibilityWidth), true);
         parent.drawCardTitle(context, tr("tt.general.visibility"), tr("tt.general.visibility.help"),
-                layout.visibilityX + pad, visibilityY + 12);
+                layout.visibilityX + pad, visibilityY + 10);
         drawSetting(context, layout.visibilityX, layout.visibilityWidth, layout.visibilityY, 0, controlWidth,
                 "tt.general.world", "tt.general.world.help");
         drawSetting(context, layout.visibilityX, layout.visibilityWidth, layout.visibilityY, 1, controlWidth,
@@ -113,9 +113,9 @@ public class GeneralTab {
         drawSetting(context, layout.visibilityX, layout.visibilityWidth, layout.visibilityY, 3, controlWidth,
                 "tt.general.self", "tt.general.self.help");
 
-        parent.drawCard(context, layout.presentationX, presentationY, layout.presentationWidth, presentationCardHeight(), false);
+        parent.drawCard(context, layout.presentationX, presentationY, layout.presentationWidth, presentationCardHeight(layout.presentationWidth), false);
         parent.drawCardTitle(context, tr("tt.general.presentation"), tr("tt.general.presentation.help"),
-                layout.presentationX + pad, presentationY + 12);
+                layout.presentationX + pad, presentationY + 10);
         drawSetting(context, layout.presentationX, layout.presentationWidth, layout.presentationY, 0, controlWidth,
                 "tt.general.peak", "tt.general.peak.help");
         drawSetting(context, layout.presentationX, layout.presentationWidth, layout.presentationY, 1, controlWidth,
@@ -129,20 +129,20 @@ public class GeneralTab {
     private void drawLivePreview(DrawContext context, int x, int y, int width) {
         int pad = parent.getCardPadding();
         parent.drawCard(context, x, y, width, PREVIEW_CARD_HEIGHT, true);
-        parent.drawCardTitle(context, tr("tt.preview.title"), tr("tt.preview.help"), x + pad, y + 12);
+        parent.drawCardTitle(context, tr("tt.preview.title"), tr("tt.preview.help"), x + pad, y + 10);
 
-        drawPreviewRow(context, x + pad, y + 48, width - pad * 2,
+        drawPreviewRow(context, x + pad, y + 40, width - pad * 2,
                 tr("tt.preview.nametag"), tempEnabled && tempWorld ? previewNametag() : hiddenText());
-        drawPreviewRow(context, x + pad, y + 98, width - pad * 2,
+        drawPreviewRow(context, x + pad, y + 80, width - pad * 2,
                 tr("tt.preview.tab"), tempEnabled && tempTab ? previewNametag() : hiddenText());
-        drawPreviewRow(context, x + pad, y + 148, width - pad * 2,
+        drawPreviewRow(context, x + pad, y + 120, width - pad * 2,
                 tr("tt.preview.chat"), tempEnabled && tempChat ? previewChat() : hiddenText());
     }
 
     private void drawPreviewRow(DrawContext context, int x, int y, int width, String label, Text preview) {
-        OverlayTheme.drawInset(context, x, y, width, 40);
-        context.drawText(parent.getTextRenderer(), label, x + 8, y + 6, OverlayTheme.TEXT_MUTED, false);
-        context.drawTextWithShadow(parent.getTextRenderer(), preview, x + 8, y + 21, OverlayTheme.TEXT_PRIMARY);
+        OverlayTheme.drawInset(context, x, y, width, 32);
+        context.drawText(parent.getTextRenderer(), label, x + 7, y + 4, OverlayTheme.TEXT_MUTED, false);
+        context.drawTextWithShadow(parent.getTextRenderer(), preview, x + 7, y + 17, OverlayTheme.TEXT_PRIMARY);
     }
 
     private Text previewNametag() {
@@ -196,7 +196,7 @@ public class GeneralTab {
 
     private AdvancedConfigScreen.SettingRowLayout row(int cardX, int cardWidth, int cardY,
                                                        int rowIndex, int controlWidth) {
-        int spacing = parent.isNarrowLayout() ? 56 : ROW_SPACING;
+        int spacing = parent.useStackedSettingRowLayout(cardWidth, controlWidth) ? 48 : ROW_SPACING;
         return parent.layoutAdaptiveSettingRow(cardX, cardWidth, cardY,
                 FIRST_ROW_OFFSET + spacing * rowIndex, controlWidth);
     }
@@ -225,7 +225,8 @@ public class GeneralTab {
     public int getContentHeight() {
         Layout layout = layout();
         return Math.max(
-                Math.max(layout.visibilityY + visibilityCardHeight(), layout.presentationY + presentationCardHeight()),
+                Math.max(layout.visibilityY + visibilityCardHeight(layout.visibilityWidth),
+                        layout.presentationY + presentationCardHeight(layout.presentationWidth)),
                 layout.previewY + PREVIEW_CARD_HEIGHT
         );
     }
@@ -234,11 +235,10 @@ public class GeneralTab {
         int gap = parent.getSectionGap();
         int fullWidth = parent.getContentWidth();
         int x = parent.getContentX();
-        int visibilityHeight = visibilityCardHeight();
-        int presentationHeight = presentationCardHeight();
         if (parent.getLayoutTier() == AdvancedConfigScreen.LayoutTier.WIDE) {
             int leftWidth = (fullWidth - gap) * 58 / 100;
             int rightWidth = fullWidth - leftWidth - gap;
+            int visibilityHeight = visibilityCardHeight(leftWidth);
             return new Layout(
                     x, 0, leftWidth,
                     x, visibilityHeight + gap, leftWidth,
@@ -246,17 +246,23 @@ public class GeneralTab {
             );
         }
 
+        int visibilityHeight = visibilityCardHeight(fullWidth);
+        int presentationHeight = presentationCardHeight(fullWidth);
         int presentationY = visibilityHeight + gap;
         int previewY = presentationY + presentationHeight + gap;
         return new Layout(x, 0, fullWidth, x, presentationY, fullWidth, x, previewY, fullWidth);
     }
 
-    private int visibilityCardHeight() {
-        return parent.isNarrowLayout() ? 278 : VISIBILITY_CARD_HEIGHT;
+    private int visibilityCardHeight(int cardWidth) {
+        return usesStackedRows(cardWidth) ? 240 : VISIBILITY_CARD_HEIGHT;
     }
 
-    private int presentationCardHeight() {
-        return parent.isNarrowLayout() ? 222 : PRESENTATION_CARD_HEIGHT;
+    private int presentationCardHeight(int cardWidth) {
+        return usesStackedRows(cardWidth) ? 194 : PRESENTATION_CARD_HEIGHT;
+    }
+
+    private boolean usesStackedRows(int cardWidth) {
+        return parent.useStackedSettingRowLayout(cardWidth, parent.getControlWidth());
     }
 
     private void settingChanged() {

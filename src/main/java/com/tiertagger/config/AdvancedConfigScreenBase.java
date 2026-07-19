@@ -28,21 +28,21 @@ import net.minecraft.util.math.MathHelper;
 import net.fabricmc.loader.api.FabricLoader;
 
 public class AdvancedConfigScreenBase extends Screen {
-    private static final int HEADER_HEIGHT = 48;
-    private static final int TOP_NAV_HEIGHT = 34;
-    private static final int SIDEBAR_WIDTH = 138;
-    private static final int FOOTER_HEIGHT = 44;
-    private static final int OUTER_MARGIN = 12;
-    private static final int SHELL_INSET = 8;
-    private static final int CONTENT_PADDING_WIDE = 16;
-    private static final int CONTENT_PADDING_NARROW = 12;
-    private static final int SCROLLBAR_WIDTH = 6;
-    private static final int SCROLLBAR_GUTTER = 10;
-    private static final int SCROLL_STEP = 28;
-    private static final int INLINE_CONTROL_GAP = 12;
-    private static final int MIN_INLINE_LABEL_WIDTH = 170;
-    private static final int STACKED_CONTROL_TOP_GAP = 12;
-    private static final int STACKED_ROW_HEIGHT = 50;
+    private static final int HEADER_HEIGHT = 44;
+    private static final int TOP_NAV_HEIGHT = 30;
+    private static final int SIDEBAR_WIDTH = 112;
+    private static final int FOOTER_HEIGHT = 36;
+    private static final int OUTER_MARGIN = 10;
+    private static final int SHELL_INSET = 6;
+    private static final int CONTENT_PADDING_WIDE = 10;
+    private static final int CONTENT_PADDING_NARROW = 8;
+    private static final int SCROLLBAR_WIDTH = 5;
+    private static final int SCROLLBAR_GUTTER = 7;
+    private static final int SCROLL_STEP = 24;
+    private static final int INLINE_CONTROL_GAP = 10;
+    private static final int MIN_INLINE_LABEL_WIDTH = 145;
+    private static final int STACKED_CONTROL_TOP_GAP = 10;
+    private static final int STACKED_ROW_HEIGHT = 42;
     private static final Identifier LOGO_TEXTURE = Identifier.of("suomitiertagger", "icon.png");
 
 
@@ -149,9 +149,9 @@ public class AdvancedConfigScreenBase extends Screen {
     }
 
     private void initHeaderControls() {
-        int buttonWidth = isNarrowLayout() ? 58 : 72;
+        int buttonWidth = isNarrowLayout() ? 54 : 66;
         int x = getShellRight() - SHELL_INSET - getBarPadding() - buttonWidth;
-        int y = getShellTop() + SHELL_INSET + 14;
+        int y = getShellTop() + SHELL_INSET + 12;
         enabledButton = addFixedThemedButton(
                 Text.translatable(generalTab.isEnabled() ? "tt.state.on" : "tt.state.off"),
                 button -> {
@@ -159,62 +159,62 @@ public class AdvancedConfigScreenBase extends Screen {
                     button.setMessage(Text.translatable(generalTab.isEnabled() ? "tt.state.on" : "tt.state.off"));
                     markDirty();
                 },
-                x, y, buttonWidth, 22, ButtonStyle.TOGGLE, generalTab::isEnabled
+                x, y, buttonWidth, 20, ButtonStyle.TOGGLE, generalTab::isEnabled
         );
     }
 
     private void initTabButtons() {
         int count = Tab.values().length;
         if (getLayoutTier() == LayoutTier.WIDE) {
-            int x = getTabStripLeft() + 10;
-            int y = getTabStripTop() + 12;
-            int width = getTabStripWidth() - 20;
+            int x = getTabStripLeft() + 8;
+            int y = getTabStripTop() + 8;
+            int width = getTabStripWidth() - 16;
             for (int i = 0; i < count; i++) {
                 Tab tab = Tab.values()[i];
                 ButtonWidget button = addFixedThemedButton(Text.translatable(tab.translationKey), ignored -> switchTab(tab),
-                        x, y + i * 38, width, 30, ButtonStyle.NAVIGATION, () -> currentTab == tab);
+                        x, y + i * 32, width, 26, ButtonStyle.NAVIGATION, () -> currentTab == tab);
                 tabButtons.put(tab, button);
             }
             return;
         }
 
-        int left = getTabStripLeft() + 8;
-        int availableWidth = getTabStripWidth() - 16;
+        int left = getTabStripLeft() + 6;
+        int availableWidth = getTabStripWidth() - 12;
         int gap = getTabGap();
         int buttonWidth = Math.max(58, (availableWidth - gap * (count - 1)) / count);
-        int y = getTabStripTop() + 5;
+        int y = getTabStripTop() + 4;
         for (int i = 0; i < count; i++) {
             Tab tab = Tab.values()[i];
             int x = left + i * (buttonWidth + gap);
             String labelKey = isNarrowLayout() ? tab.shortTranslationKey : tab.translationKey;
             ButtonWidget button = addFixedThemedButton(Text.translatable(labelKey), ignored -> switchTab(tab),
-                    x, y, buttonWidth, 24, ButtonStyle.NAVIGATION, () -> currentTab == tab);
+                    x, y, buttonWidth, 22, ButtonStyle.NAVIGATION, () -> currentTab == tab);
             tabButtons.put(tab, button);
         }
     }
 
     private void initFooterButtons() {
-        int btnWidth = isNarrowLayout() ? 72 : 96;
-        int gap = 8;
+        int btnWidth = isNarrowLayout() ? 68 : 88;
+        int gap = 6;
         int totalBtnWidth = btnWidth * 2 + gap;
         int startX = getFooterLeft() + getFooterWidth() - totalBtnWidth - getBarPadding();
-        int footerY = getFooterTop() + (FOOTER_HEIGHT - 22) / 2;
+        int footerY = getFooterTop() + (FOOTER_HEIGHT - 20) / 2;
 
         addFixedThemedButton(Text.translatable("gui.cancel"),
                 ignored -> MinecraftClient.getInstance().setScreen(parent),
-                startX, footerY, btnWidth, 22, ButtonStyle.SECONDARY, () -> false);
+                startX, footerY, btnWidth, 20, ButtonStyle.SECONDARY, () -> false);
 
         saveButton = addFixedThemedButton(Text.translatable("tt.action.save"), ignored -> {
             saveAllSettings();
             close();
-        }, startX + btnWidth + gap, footerY, btnWidth, 22, ButtonStyle.PRIMARY, () -> false);
+        }, startX + btnWidth + gap, footerY, btnWidth, 20, ButtonStyle.PRIMARY, () -> false);
         saveButton.active = dirty;
 
         if (!isNarrowLayout()) {
             revertButton = addFixedThemedButton(Text.translatable("tt.action.revert"), ignored -> {
                 reloadAllTabsFromConfig();
                 setDirty(false);
-            }, getFooterLeft() + getBarPadding(), footerY, 126, 22, ButtonStyle.SECONDARY, () -> false);
+            }, getFooterLeft() + getBarPadding(), footerY, 112, 20, ButtonStyle.SECONDARY, () -> false);
             revertButton.active = dirty;
         } else {
             revertButton = null;
@@ -325,11 +325,13 @@ public class AdvancedConfigScreenBase extends Screen {
         context.fill(barLeft, barTop + HEADER_HEIGHT - 2, barLeft + barW, barTop + HEADER_HEIGHT, OverlayTheme.ACCENT_DARK);
 
         int logoX = barLeft + getBarPadding();
-        int logoY = barTop + 8;
-        context.drawTexture(RenderPipelines.GUI_TEXTURED, LOGO_TEXTURE, logoX, logoY, 0f, 0f, 30, 30, 256, 256);
-        int titleX = logoX + 38;
-        context.drawTextWithShadow(textRenderer, "SuomiTierTagger", titleX, barTop + 11, OverlayTheme.TEXT_PRIMARY);
-        context.drawText(textRenderer, versionLabel(), titleX, barTop + 25, OverlayTheme.TEXT_MUTED, false);
+        int logoY = barTop + 4;
+        context.drawTexture(RenderPipelines.GUI_TEXTURED, LOGO_TEXTURE,
+                logoX, logoY, 0f, 0f,
+                36, 36, 256, 256, 256, 256);
+        int titleX = logoX + 44;
+        context.drawTextWithShadow(textRenderer, "SuomiTierTagger", titleX, barTop + 9, OverlayTheme.TEXT_PRIMARY);
+        context.drawText(textRenderer, versionLabel(), titleX, barTop + 23, OverlayTheme.TEXT_MUTED, false);
 
         if (!isNarrowLayout()) {
             String enabledLabel = I18n.translate("tt.general.enabled");
@@ -344,8 +346,6 @@ public class AdvancedConfigScreenBase extends Screen {
             context.fill(getTabStripLeft() + getTabStripWidth() - 1, getTabStripTop(),
                     getTabStripLeft() + getTabStripWidth(), getTabStripTop() + getTabStripHeight(),
                     OverlayTheme.SHELL_EDGE_SOFT);
-            context.drawText(textRenderer, I18n.translate("tt.settings.categories"),
-                    getTabStripLeft() + 14, getTabStripTop() + 174, OverlayTheme.TEXT_MUTED, false);
         } else {
             context.fill(getTabStripLeft(), getTabStripTop(), getTabStripLeft() + getTabStripWidth(),
                     getTabStripTop() + TOP_NAV_HEIGHT, OverlayTheme.SIDEBAR_BG);
@@ -358,8 +358,8 @@ public class AdvancedConfigScreenBase extends Screen {
         String status = I18n.translate(dirty ? "tt.state.unsaved" : "tt.state.saved");
         int statusColor = dirty ? OverlayTheme.ACCENT_HOVER : OverlayTheme.TEXT_MUTED;
         if (!isNarrowLayout()) {
-            context.drawText(textRenderer, status, getFooterLeft() + getBarPadding() + 136,
-                    footerDivY + 18, statusColor, false);
+            context.drawText(textRenderer, status, getFooterLeft() + getBarPadding() + 120,
+                    footerDivY + 14, statusColor, false);
         }
     }
 
@@ -503,9 +503,6 @@ public class AdvancedConfigScreenBase extends Screen {
                     y + (height - textRenderer.fontHeight) / 2, textColor);
         }
 
-        if (button.isFocused()) {
-            context.fill(x + 2, y + 2, x + width - 2, y + 3, OverlayTheme.TEXT_PRIMARY);
-        }
     }
 
     private void renderToggleContents(DrawContext context, ButtonWidget button, boolean selected, int textColor) {
@@ -647,11 +644,11 @@ public class AdvancedConfigScreenBase extends Screen {
     }
 
     public int getShellWidth() {
-        return Math.min(Math.max(280, width - OUTER_MARGIN * 2), 940);
+        return Math.min(Math.max(280, width - OUTER_MARGIN * 2), 720);
     }
 
     public int getShellHeight() {
-        return Math.min(Math.max(250, height - OUTER_MARGIN * 2), 560);
+        return Math.min(Math.max(250, height - OUTER_MARGIN * 2), 430);
     }
 
     public int getShellRight() {
@@ -659,7 +656,7 @@ public class AdvancedConfigScreenBase extends Screen {
     }
 
     public int getBarPadding() {
-        return getLayoutTier() == LayoutTier.NARROW ? 12 : 18;
+        return getLayoutTier() == LayoutTier.NARROW ? 10 : 14;
     }
 
     public int getTabStripLeft() {
@@ -682,9 +679,9 @@ public class AdvancedConfigScreenBase extends Screen {
 
     public int getTabGap() {
         return switch (getLayoutTier()) {
-            case WIDE -> 8;
-            case MEDIUM -> 6;
-            case NARROW -> 4;
+            case WIDE -> 5;
+            case MEDIUM -> 4;
+            case NARROW -> 3;
         };
     }
 
@@ -758,31 +755,31 @@ public class AdvancedConfigScreenBase extends Screen {
     }
 
     public int getCardPadding() {
-        return getLayoutTier() == LayoutTier.NARROW ? 12 : 16;
+        return getLayoutTier() == LayoutTier.NARROW ? 10 : 12;
     }
 
     public int getSectionGap() {
         return switch (getLayoutTier()) {
-            case WIDE -> 14;
-            case MEDIUM -> 12;
-            case NARROW -> 10;
+            case WIDE -> 10;
+            case MEDIUM -> 9;
+            case NARROW -> 8;
         };
     }
 
     public int getRowHeight() {
-        return 30;
+        return 26;
     }
 
     public int getControlWidth() {
         return switch (getLayoutTier()) {
-            case WIDE -> 124;
-            case MEDIUM -> 112;
-            case NARROW -> 110;
+            case WIDE -> 100;
+            case MEDIUM -> 92;
+            case NARROW -> 88;
         };
     }
 
     public int getControlHeight() {
-        return 20;
+        return 18;
     }
 
     public SettingRowLayout layoutSettingRow(int cardX, int cardWidth, int cardLogicalY, int rowOffset, int controlWidth) {
@@ -818,10 +815,10 @@ public class AdvancedConfigScreenBase extends Screen {
 
     public LayoutTier getLayoutTier() {
         int availableWidth = Math.max(0, getShellWidth() - SHELL_INSET * 2);
-        if (availableWidth >= 720) {
+        if (availableWidth >= 620) {
             return LayoutTier.WIDE;
         }
-        if (availableWidth >= 480) {
+        if (availableWidth >= 420) {
             return LayoutTier.MEDIUM;
         }
         return LayoutTier.NARROW;

@@ -102,7 +102,6 @@
   "tt.update.latest": "Uusin: %s",
   "tt.update.restart": "Käynnistä uudelleen nyt",
   "tt.update.continue": "Jatka peliin",
-  "tt.settings.categories": "ASETUKSET",
   "tt.action.save": "Tallenna",
   "tt.action.revert": "Kumoa muutokset",
   "tt.state.unsaved": "Tallentamattomia muutoksia",

@@ -59,13 +59,13 @@ public class ColorPickerScreen extends Screen {
         int centerX = this.width / 2;
         int centerY = this.height / 2;
 
-        hueW = 20;
-        hueH = 120;
-        hueX = centerX - 150;
+        hueW = 18;
+        hueH = 100;
+        hueX = centerX - 132;
         hueY = centerY - hueH / 2;
 
-        svW = 120;
-        svH = 120;
+        svW = 100;
+        svH = 100;
         svX = centerX - svW / 2;
         svY = centerY - svH / 2;
 
@@ -75,13 +75,13 @@ public class ColorPickerScreen extends Screen {
             String hex = toHex(hsvToRgb(hue, sat, val));
             onPick.accept(hex);
             MinecraftClient.getInstance().setScreen(parent);
-        }).dimensions(centerX + 4, svY + svH + 24, 94, 22).build();
+        }).dimensions(centerX + 3, svY + svH + 18, 82, 20).build();
         applyButton.setAlpha(0.0F);
         this.addDrawableChild(applyButton);
 
         cancelButton = ButtonWidget.builder(Text.translatable("gui.cancel"), b -> {
             MinecraftClient.getInstance().setScreen(parent);
-        }).dimensions(centerX - 98, svY + svH + 24, 94, 22).build();
+        }).dimensions(centerX - 85, svY + svH + 18, 82, 20).build();
         cancelButton.setAlpha(0.0F);
         this.addDrawableChild(cancelButton);
     }
@@ -123,16 +123,16 @@ public class ColorPickerScreen extends Screen {
     @Override
     public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
         OverlayTheme.drawScrim(ctx, this.width, this.height);
-        int panelX = this.width / 2 - 174;
-        int panelY = this.height / 2 - 92;
-        int panelWidth = 348;
-        int panelHeight = 210;
+        int panelWidth = Math.min(304, this.width - 8);
+        int panelX = (this.width - panelWidth) / 2;
+        int panelY = this.height / 2 - 82;
+        int panelHeight = 190;
         ctx.fill(panelX + 4, panelY + 5, panelX + panelWidth + 4, panelY + panelHeight + 5, 0x66000000);
         OverlayTheme.drawPanel(ctx, panelX, panelY, panelWidth, panelHeight,
                 OverlayTheme.SHELL_BG, OverlayTheme.SHELL_EDGE);
-        ctx.fill(panelX + 1, panelY + 1, panelX + panelWidth - 1, panelY + 38, OverlayTheme.HEADER_BG);
-        ctx.fill(panelX, panelY + 37, panelX + panelWidth, panelY + 39, OverlayTheme.ACCENT_DARK);
-        ctx.drawTextWithShadow(this.textRenderer, this.title, panelX + 14, panelY + 14, OverlayTheme.TEXT_PRIMARY);
+        ctx.fill(panelX + 1, panelY + 1, panelX + panelWidth - 1, panelY + 34, OverlayTheme.HEADER_BG);
+        ctx.fill(panelX, panelY + 33, panelX + panelWidth, panelY + 35, OverlayTheme.ACCENT_DARK);
+        ctx.drawTextWithShadow(this.textRenderer, this.title, panelX + 12, panelY + 12, OverlayTheme.TEXT_PRIMARY);
 
         // Build hue bar once; rebuild SV texture when hue changes
         if (hueBarTexture == null) buildHueBarTexture();
@@ -141,7 +141,7 @@ public class ColorPickerScreen extends Screen {
         }
 
         // Hue bar — one draw call
-        ctx.drawText(this.textRenderer, Text.translatable("tt.color_picker.hue"), hueX, hueY - 14,
+        ctx.drawText(this.textRenderer, Text.translatable("tt.color_picker.hue"), hueX, hueY - 13,
                 OverlayTheme.TEXT_MUTED, false);
         ctx.fill(hueX - 2, hueY - 2, hueX + hueW + 2, hueY + hueH + 2, OverlayTheme.CARD_EDGE);
         ctx.drawTexture(RenderPipelines.GUI_TEXTURED, HUE_BAR_ID, hueX, hueY, 0f, 0f, hueW, hueH, hueW, hueH);
@@ -149,7 +149,7 @@ public class ColorPickerScreen extends Screen {
         ctx.fill(hueX - 2, selY - 1, hueX + hueW + 2, selY + 1, 0xFFFFFFFF);
 
         // SV square — one draw call
-        ctx.drawText(this.textRenderer, Text.translatable("tt.color_picker.saturation"), svX, svY - 14,
+        ctx.drawText(this.textRenderer, Text.translatable("tt.color_picker.saturation"), svX, svY - 13,
                 OverlayTheme.TEXT_MUTED, false);
         ctx.fill(svX - 2, svY - 2, svX + svW + 2, svY + svH + 2, OverlayTheme.CARD_EDGE);
         ctx.drawTexture(RenderPipelines.GUI_TEXTURED, SV_ID, svX, svY, 0f, 0f, svW, svH, svW, svH);
@@ -160,13 +160,13 @@ public class ColorPickerScreen extends Screen {
 
         // Preview swatch
         int rgb = hsvToRgb(hue, sat, val);
-        int cx = svX + svW + 16;
+        int cx = svX + svW + 14;
         int cy = svY;
-        ctx.drawText(this.textRenderer, Text.translatable("tt.color_picker.preview"), cx, cy - 14,
+        ctx.drawText(this.textRenderer, Text.translatable("tt.color_picker.preview"), cx, cy - 13,
                 OverlayTheme.TEXT_MUTED, false);
-        ctx.fill(cx - 2, cy - 2, cx + 42, cy + 42, OverlayTheme.CARD_EDGE);
-        ctx.fill(cx, cy, cx + 40, cy + 40, 0xFF000000 | (rgb & 0xFFFFFF));
-        ctx.drawTextWithShadow(this.textRenderer, toHex(rgb), cx, cy + 48, OverlayTheme.TEXT_PRIMARY);
+        ctx.fill(cx - 2, cy - 2, cx + 38, cy + 38, OverlayTheme.CARD_EDGE);
+        ctx.fill(cx, cy, cx + 36, cy + 36, 0xFF000000 | (rgb & 0xFFFFFF));
+        ctx.drawTextWithShadow(this.textRenderer, toHex(rgb), cx, cy + 43, OverlayTheme.TEXT_PRIMARY);
 
         super.render(ctx, mouseX, mouseY, delta);
         drawThemedButton(ctx, cancelButton, false);

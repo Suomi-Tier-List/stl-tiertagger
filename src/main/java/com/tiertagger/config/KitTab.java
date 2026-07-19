@@ -17,8 +17,8 @@ import java.util.List;
 
 public class KitTab {
     private static final Identifier ICON_FONT = Identifier.of("minecraft", "tiertagger-icons-md");
-    private static final int TILE_HEIGHT = 36;
-    private static final int TILE_GAP = 9;
+    private static final int TILE_HEIGHT = 30;
+    private static final int TILE_GAP = 7;
 
     private final AdvancedConfigScreen parent;
     private final List<String> options = new ArrayList<>();
@@ -61,20 +61,20 @@ public class KitTab {
 
         parent.drawCard(context, parent.getContentX(), cardY, parent.getContentWidth(), layout.cardHeight, true);
         parent.drawCardTitle(context, tr("tt.kit.title"), tr("tt.kit.help"),
-                parent.getContentX() + pad, cardY + 14);
+                parent.getContentX() + pad, cardY + 10);
 
         String selected = options.isEmpty() ? "All" : options.get(selectedIndex);
         int previewX = parent.getContentX() + pad;
-        int previewY = cardY + 47;
+        int previewY = cardY + 40;
         int previewWidth = parent.getContentWidth() - pad * 2;
-        OverlayTheme.drawInset(context, previewX, previewY, previewWidth, 38);
-        context.drawText(parent.getTextRenderer(), tr("tt.kit.selected"), previewX + 9, previewY + 6,
+        OverlayTheme.drawInset(context, previewX, previewY, previewWidth, 32);
+        context.drawText(parent.getTextRenderer(), tr("tt.kit.selected"), previewX + 8, previewY + 4,
                 OverlayTheme.TEXT_MUTED, false);
         context.drawTextWithShadow(parent.getTextRenderer(), selectedPreview(selected),
-                previewX + 9, previewY + 20, OverlayTheme.TEXT_PRIMARY);
+                previewX + 8, previewY + 17, OverlayTheme.TEXT_PRIMARY);
 
         parent.drawMutedText(context, tr("tt.kit.selection_help"),
-                parent.getContentX() + pad, cardY + layout.cardHeight - 17);
+                parent.getContentX() + pad, cardY + layout.cardHeight - 14);
     }
 
     private Text selectedPreview(String kit) {
@@ -121,8 +121,8 @@ public class KitTab {
         int rows = (int) Math.ceil(options.size() / (double) columns);
         int gridWidth = columns * buttonWidth + (columns - 1) * TILE_GAP;
         int gridX = parent.getContentX() + Math.max(parent.getCardPadding(), (width - gridWidth) / 2);
-        int gridY = 102;
-        int cardHeight = gridY + rows * TILE_HEIGHT + Math.max(0, rows - 1) * TILE_GAP + 39;
+        int gridY = 82;
+        int cardHeight = gridY + rows * TILE_HEIGHT + Math.max(0, rows - 1) * TILE_GAP + 30;
         return new Layout(columns, buttonWidth, gridX, gridY, cardHeight);
     }
 

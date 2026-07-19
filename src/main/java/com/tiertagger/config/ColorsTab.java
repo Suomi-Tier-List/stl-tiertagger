@@ -14,12 +14,12 @@ public class ColorsTab {
     private static final String[] LT_CODES = {"LT1", "LT2", "LT3", "LT4", "LT5"};
     private static final String[] EXTRA_CODES  = {"SEPARATOR_STATIC", "PEAK_INDICATOR"};
     private static final String[] EXTRA_LABEL_KEYS = {"tt.colors.separator", "tt.colors.peak"};
-    private static final int FIELD_WIDTH = 78;
-    private static final int PREVIEW_SIZE = 22;
-    private static final int RESET_WIDTH = 18;
-    private static final int GROUP_WIDTH = FIELD_WIDTH + 8 + PREVIEW_SIZE + 6 + RESET_WIDTH;
-    private static final int COMPARISON_CARD_HEIGHT = 346;
-    private static final int STACKED_CARD_HEIGHT = 432;
+    private static final int FIELD_WIDTH = 68;
+    private static final int PREVIEW_SIZE = 18;
+    private static final int RESET_WIDTH = 16;
+    private static final int GROUP_WIDTH = FIELD_WIDTH + 6 + PREVIEW_SIZE + 4 + RESET_WIDTH;
+    private static final int COMPARISON_CARD_HEIGHT = 300;
+    private static final int STACKED_CARD_HEIGHT = 388;
 
     private final AdvancedConfigScreen parent;
     private final Map<String, TextFieldWidget> fields = new LinkedHashMap<>();
@@ -63,7 +63,7 @@ public class ColorsTab {
             createField(HT_CODES[i], layout.htFieldX(), parent.contentY(logicalY) - 4);
             createField(LT_CODES[i], layout.ltFieldX(), parent.contentY(logicalY) - 4);
         }
-        int extraBaseLogicalY = layout.firstRowY() + HT_CODES.length * layout.rowGap() + 12;
+        int extraBaseLogicalY = layout.firstRowY() + HT_CODES.length * layout.rowGap() + 8;
         for (int i = 0; i < EXTRA_CODES.length; i++) {
             createField(EXTRA_CODES[i], layout.htFieldX(), parent.contentY(extraBaseLogicalY + i * 28) - 4);
         }
@@ -73,9 +73,9 @@ public class ColorsTab {
         for (int i = 0; i < HT_CODES.length; i++) {
             int blockTop = layout.firstRowY() + i * layout.rowGap();
             createField(HT_CODES[i], layout.htFieldX(), parent.contentY(blockTop + 12) - 4);
-            createField(LT_CODES[i], layout.ltFieldX(), parent.contentY(blockTop + 28) - 4);
+            createField(LT_CODES[i], layout.ltFieldX(), parent.contentY(blockTop + 30) - 4);
         }
-        int extraBaseLogicalY = layout.firstRowY() + HT_CODES.length * layout.rowGap() + 12;
+        int extraBaseLogicalY = layout.firstRowY() + HT_CODES.length * layout.rowGap() + 8;
         for (int i = 0; i < EXTRA_CODES.length; i++) {
             createField(EXTRA_CODES[i], layout.htFieldX(), parent.contentY(extraBaseLogicalY + i * 28) - 4);
         }
@@ -95,10 +95,10 @@ public class ColorsTab {
         });
         parent.addChild(field);
         fields.put(code, field);
-        int previewX = x + FIELD_WIDTH + 8;
+        int previewX = x + FIELD_WIDTH + 6;
         previews.put(code, new PreviewBounds(previewX, y - 1));
         parent.addThemedButton(Text.literal("R"), ignored -> resetColor(code),
-                previewX + PREVIEW_SIZE + 6, y, RESET_WIDTH, parent.getControlHeight(),
+                previewX + PREVIEW_SIZE + 4, y, RESET_WIDTH, parent.getControlHeight(),
                 AdvancedConfigScreen.ButtonStyle.ICON, () -> false);
     }
 
@@ -108,17 +108,17 @@ public class ColorsTab {
         int pad = parent.getCardPadding();
 
         parent.drawCard(context, layout.cardX(), renderY, layout.cardWidth(), layout.cardHeight(), true);
-        parent.drawCardTitle(context, tr("tt.colors.title"), tr("tt.colors.help"), layout.cardX() + pad, renderY + 12);
+        parent.drawCardTitle(context, tr("tt.colors.title"), tr("tt.colors.help"), layout.cardX() + pad, renderY + 10);
 
         int sampleX = layout.cardX() + pad;
-        int sampleY = renderY + 43;
+        int sampleY = renderY + 38;
         int sampleWidth = layout.cardWidth() - pad * 2;
-        com.tiertagger.ui.OverlayTheme.drawInset(context, sampleX, sampleY, sampleWidth, 34);
-        context.drawText(parent.getTextRenderer(), tr("tt.colors.preview"), sampleX + 8, sampleY + 6,
+        com.tiertagger.ui.OverlayTheme.drawInset(context, sampleX, sampleY, sampleWidth, 30);
+        context.drawText(parent.getTextRenderer(), tr("tt.colors.preview"), sampleX + 7, sampleY + 4,
                 parent.getMutedTextColor(), false);
         Text sample = Text.literal("HT2 | Steve").setStyle(net.minecraft.text.Style.EMPTY.withColor(
                 net.minecraft.text.TextColor.fromRgb(currentColor("HT2"))));
-        context.drawTextWithShadow(parent.getTextRenderer(), sample, sampleX + 8, sampleY + 19, parent.getPrimaryTextColor());
+        context.drawTextWithShadow(parent.getTextRenderer(), sample, sampleX + 7, sampleY + 16, parent.getPrimaryTextColor());
 
         for (TextFieldWidget field : fields.values()) {
             parent.drawTextField(context, field, normalizeHex(field.getText()) != null);
@@ -130,11 +130,11 @@ public class ColorsTab {
             renderComparison(context, layout, renderY, pad);
         }
 
-        parent.drawMutedText(context, tr("tt.colors.input_help"), layout.cardX() + pad, renderY + layout.cardHeight() - 16);
+        parent.drawMutedText(context, tr("tt.colors.input_help"), layout.cardX() + pad, renderY + layout.cardHeight() - 14);
     }
 
     private void renderComparison(DrawContext context, Layout layout, int renderY, int pad) {
-        int headerY = renderY + 88;
+        int headerY = renderY + 76;
         context.drawTextWithShadow(parent.getTextRenderer(), tr("tt.colors.tier"), layout.tierLabelX(), headerY, parent.getPrimaryTextColor());
         drawGroupHeader(context, "HT", layout.htFieldX(), headerY);
         drawGroupHeader(context, "LT", layout.ltFieldX(), headerY);
@@ -148,12 +148,12 @@ public class ColorsTab {
             drawPreview(context, LT_CODES[i]);
 
             if (i < HT_CODES.length - 1) {
-                int dividerY = rowY + 19;
+                int dividerY = rowY + 17;
                 context.fill(layout.cardX() + pad, dividerY, layout.cardX() + layout.cardWidth() - pad, dividerY + 1,
                         com.tiertagger.ui.OverlayTheme.SHELL_EDGE_SOFT);
             }
         }
-        int extraBaseY = parent.contentY(layout.firstRowY() + HT_CODES.length * layout.rowGap() + 12);
+        int extraBaseY = parent.contentY(layout.firstRowY() + HT_CODES.length * layout.rowGap() + 8);
         for (int i = 0; i < EXTRA_CODES.length; i++) {
             int rowY = extraBaseY + i * 28;
             context.drawTextWithShadow(parent.getTextRenderer(), tr(EXTRA_LABEL_KEYS[i]), layout.tierLabelX(), rowY + 4, parent.getPrimaryTextColor());
@@ -176,12 +176,12 @@ public class ColorsTab {
             drawPreview(context, LT_CODES[i]);
 
             if (i < HT_CODES.length - 1) {
-                int dividerY = ltField.getY() + PREVIEW_SIZE + 8;
+                int dividerY = ltField.getY() + PREVIEW_SIZE + 2;
                 context.fill(layout.cardX() + pad, dividerY, layout.cardX() + layout.cardWidth() - pad, dividerY + 1,
                         com.tiertagger.ui.OverlayTheme.SHELL_EDGE_SOFT);
             }
         }
-        int extraBaseY = parent.contentY(layout.firstRowY() + HT_CODES.length * layout.rowGap() + 12);
+        int extraBaseY = parent.contentY(layout.firstRowY() + HT_CODES.length * layout.rowGap() + 8);
         for (int i = 0; i < EXTRA_CODES.length; i++) {
             int rowY = extraBaseY + i * 28;
             context.drawTextWithShadow(parent.getTextRenderer(), tr(EXTRA_LABEL_KEYS[i]), layout.tierLabelX(), rowY + 4, parent.getPrimaryTextColor());
@@ -256,21 +256,21 @@ public class ColorsTab {
         int cardWidth = parent.getContentWidth();
         int pad = parent.getCardPadding();
 
-        if (parent.isNarrowLayout()) {
+        if (cardWidth < 320) {
             int fieldX = cardX + cardWidth - pad - GROUP_WIDTH;
             int tierLabelX = cardX + pad;
-            return new Layout(cardX, 0, cardWidth, STACKED_CARD_HEIGHT, true, tierLabelX, fieldX, fieldX, 96, 46);
+            return new Layout(cardX, 0, cardWidth, STACKED_CARD_HEIGHT, true, tierLabelX, fieldX, fieldX, 74, 48);
         }
 
         int innerWidth = cardWidth - pad * 2;
-        int tierWidth = 54;
-        int gap = parent.getLayoutTier() == AdvancedConfigScreen.LayoutTier.WIDE ? 18 : 14;
+        int tierWidth = 46;
+        int gap = parent.getLayoutTier() == AdvancedConfigScreen.LayoutTier.WIDE ? 14 : 10;
         int gridWidth = tierWidth + gap + GROUP_WIDTH + gap + GROUP_WIDTH;
         int tierLabelX = cardX + pad + Math.max(0, (innerWidth - gridWidth) / 2);
         int htFieldX = tierLabelX + tierWidth + gap;
         int ltFieldX = htFieldX + GROUP_WIDTH + gap;
 
-        return new Layout(cardX, 0, cardWidth, COMPARISON_CARD_HEIGHT, false, tierLabelX, htFieldX, ltFieldX, 112, 28);
+        return new Layout(cardX, 0, cardWidth, COMPARISON_CARD_HEIGHT, false, tierLabelX, htFieldX, ltFieldX, 96, 24);
     }
 
     private void resetColor(String code) {
