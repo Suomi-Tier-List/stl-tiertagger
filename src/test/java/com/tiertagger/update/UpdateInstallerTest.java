@@ -11,6 +11,9 @@ import java.util.jar.JarEntry;
 import java.util.jar.JarOutputStream;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class UpdateInstallerTest {
@@ -43,6 +46,55 @@ class UpdateInstallerTest {
                 () -> UpdateInstaller.validateJarMetadata(wrongVersion, "6.4.0", "1.21.11"));
         assertThrows(IOException.class,
                 () -> UpdateInstaller.validateJarMetadata(wrongMinecraft, "6.4.0", "1.21.11"));
+    }
+
+    @Test
+    void finisherReplacesJarAfterProcessExit() throws IOException {
+        Path mods = Files.createDirectory(temporaryDirectory.resolve("mods"));
+        Path current = mods.resolve("suomitiertagger-6.3.0+mc1.21.11.jar");
+        Path pending = mods.resolve(".suomitiertagger-update-test.jar.pending");
+        Path target = mods.resolve("suomitiertagger-6.4.0+mc1.21.11.jar");
+        Files.writeString(current, "old", StandardCharsets.UTF_8);
+        Files.writeString(pending, "new", StandardCharsets.UTF_8);
+
+        UpdateFinisher.FinishResult result = UpdateFinisher.finishInstall(mods, current, pending, target);
+
+        assertFalse(Files.exists(current));
+        assertFalse(Files.exists(pending));
+        assertEquals("new", Files.readString(target));
+        assertEquals("old", Files.readString(result.disabledOldJar()));
+        assertTrue(result.disabledOldJar().getFileName().toString().endsWith(".jar.disabled"));
+    }
+
+    @Test
+    void finisherRejectsTargetCollisionWithoutTouchingCurrentJar() throws IOException {
+        Path mods = Files.createDirectory(temporaryDirectory.resolve("collision-mods"));
+        Path current = mods.resolve("suomitiertagger-6.3.0.jar");
+        Path pending = mods.resolve(".suomitiertagger-update-test.jar.pending");
+        Path target = mods.resolve("suomitiertagger-6.4.0.jar");
+        Files.writeString(current, "old", StandardCharsets.UTF_8);
+        Files.writeString(pending, "new", StandardCharsets.UTF_8);
+        Files.writeString(target, "existing", StandardCharsets.UTF_8);
+
+        assertThrows(IOException.class,
+                () -> UpdateFinisher.finishInstall(mods, current, pending, target));
+        assertEquals("old", Files.readString(current));
+        assertEquals("new", Files.readString(pending));
+        assertEquals("existing", Files.readString(target));
+    }
+
+    @Test
+    void finisherRejectsPathsOutsideModsDirectory() throws IOException {
+        Path mods = Files.createDirectory(temporaryDirectory.resolve("safe-mods"));
+        Path current = mods.resolve("suomitiertagger-6.3.0.jar");
+        Path pending = temporaryDirectory.resolve("escaped.jar.pending");
+        Path target = mods.resolve("suomitiertagger-6.4.0.jar");
+        Files.writeString(current, "old", StandardCharsets.UTF_8);
+        Files.writeString(pending, "new", StandardCharsets.UTF_8);
+
+        assertThrows(IOException.class,
+                () -> UpdateFinisher.finishInstall(mods, current, pending, target));
+        assertEquals("old", Files.readString(current));
     }
 
     private Path createJar(String id, String version, String minecraftVersion) throws IOException {
