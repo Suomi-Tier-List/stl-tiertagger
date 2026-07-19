@@ -114,7 +114,7 @@ public class GeneralTab {
         drawSetting(context, layout.visibilityX, layout.visibilityWidth, layout.visibilityY, 2, controlWidth,
                 "Tab-lista", "Näyttää tierit tavallisessa pelaajalistassa.");
         drawSetting(context, layout.visibilityX, layout.visibilityWidth, layout.visibilityY, 3, controlWidth,
-                "Chat", "Näyttää klikattavan tierin chat-viesteissä.");
+                "Chat", "Näyttää tierin chat-viesteissä.");
         drawSetting(context, layout.visibilityX, layout.visibilityWidth, layout.visibilityY, 4, controlWidth,
                 "Oma nimikyltti", "Näyttää tierin omassa nimikyltissä.");
 

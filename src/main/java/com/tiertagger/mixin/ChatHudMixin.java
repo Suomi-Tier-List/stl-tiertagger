@@ -8,7 +8,6 @@ import net.minecraft.client.gui.hud.ChatHud;
 import net.minecraft.client.gui.hud.MessageIndicator;
 import net.minecraft.network.message.MessageSignatureData;
 import net.minecraft.text.MutableText;
-import net.minecraft.text.ClickEvent;
 import net.minecraft.text.Style;
 import net.minecraft.text.Text;
 import net.minecraft.text.TextColor;
@@ -86,10 +85,7 @@ public abstract class ChatHudMixin {
             TierTaggerClient.putNametagCache(cacheKey, iconPrefix);
         }
 
-        ClickEvent.RunCommand openProfile = new ClickEvent.RunCommand("/stt " + name);
-        Text clickableTier = iconPrefix.copy().styled(style -> style.withClickEvent(openProfile).withUnderline(true));
-        Text clickableMessage = message.copy().styled(style -> style.withClickEvent(openProfile));
-        MutableText result = Text.empty().append(clickableTier).append(Text.literal(" ")).append(clickableMessage);
+        MutableText result = Text.empty().append(iconPrefix).append(Text.literal(" ")).append(message);
         return result;
     }
 
