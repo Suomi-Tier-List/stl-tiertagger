@@ -35,11 +35,11 @@ public class AdvancedTab {
     public void init() {
         Layout layout = layout();
         int controlWidth = Math.min(108, parent.getControlWidth());
-        AdvancedConfigScreen.SettingRowLayout refreshRow = parent.layoutSettingRow(
+        AdvancedConfigScreen.SettingRowLayout refreshRow = parent.layoutAdaptiveSettingRow(
                 layout.settingsX, layout.settingsWidth, layout.settingsY, FIRST_ROW_OFFSET, controlWidth
         );
-        AdvancedConfigScreen.SettingRowLayout autoRow = parent.layoutSettingRow(
-                layout.settingsX, layout.settingsWidth, layout.settingsY, FIRST_ROW_OFFSET + ROW_SPACING, controlWidth
+        AdvancedConfigScreen.SettingRowLayout autoRow = parent.layoutAdaptiveSettingRow(
+                layout.settingsX, layout.settingsWidth, layout.settingsY, layout.autoUpdateOffset, controlWidth
         );
         AdvancedConfigScreen.SettingRowLayout refreshNowRow = parent.layoutAdaptiveSettingRow(
                 layout.actionsX, layout.actionsWidth, layout.actionsY, layout.refreshNowOffset, layout.actionControlWidth
@@ -58,6 +58,7 @@ public class AdvancedTab {
         );
         refreshField.setMaxLength(4);
         refreshField.setText(Integer.toString(tempRefreshMinutes));
+        refreshField.setDrawsBackground(false);
         refreshField.setChangedListener(value -> {
             try {
                 int parsed = Integer.parseInt(value);
@@ -66,65 +67,64 @@ public class AdvancedTab {
                 }
             } catch (NumberFormatException ignored) {
             }
+            parent.markDirty();
         });
         parent.addChild(refreshField);
 
-        autoUpdateButton = ButtonWidget.builder(stateLabel(tempAutoUpdate), button -> {
+        autoUpdateButton = parent.addThemedButton(stateLabel(tempAutoUpdate), button -> {
             tempAutoUpdate = !tempAutoUpdate;
             button.setMessage(stateLabel(tempAutoUpdate));
-        }).dimensions(autoRow.controlX(), autoRow.controlY(), autoRow.controlWidth(), autoRow.controlHeight()).build();
-        parent.addChild(autoUpdateButton);
+            parent.markDirty();
+        }, autoRow.controlX(), autoRow.controlY(), autoRow.controlWidth(), autoRow.controlHeight(),
+                AdvancedConfigScreen.ButtonStyle.TOGGLE, () -> tempAutoUpdate);
 
-        ButtonWidget refreshNow = ButtonWidget.builder(Text.translatable("tt.action.refresh"), ignored -> {
+        parent.addThemedButton(Text.translatable("tt.action.refresh"), ignored -> {
             RankService.getInstance().refreshNow();
             if (parent.getClient() != null && parent.getClient().player != null) {
                 parent.getClient().player.sendMessage(Text.translatable("tt.message.refreshing"), false);
             }
-        }).dimensions(
+        },
                 refreshNowRow.controlX(),
                 refreshNowRow.controlY(),
                 refreshNowRow.controlWidth(),
-                refreshNowRow.controlHeight()
-        ).build();
-        parent.addChild(refreshNow);
+                refreshNowRow.controlHeight(),
+                AdvancedConfigScreen.ButtonStyle.SECONDARY, () -> false);
 
-        ButtonWidget reset = ButtonWidget.builder(Text.translatable("tt.action.reset"), ignored -> {
+        parent.addThemedButton(Text.translatable("tt.action.reset"), ignored -> {
             ConfigManager.resetToDefaults();
             RankService.getInstance().reschedule();
             parent.reloadAllTabsFromConfig();
-        }).dimensions(
+        },
                 resetRow.controlX(),
                 resetRow.controlY(),
                 resetRow.controlWidth(),
-                resetRow.controlHeight()
-        ).build();
-        parent.addChild(reset);
+                resetRow.controlHeight(),
+                AdvancedConfigScreen.ButtonStyle.DANGER, () -> false);
 
         AdvancedConfigScreen.SettingRowLayout clearCacheRow = parent.layoutAdaptiveSettingRow(
                 layout.actionsX, layout.actionsWidth, layout.actionsY,
                 layout.clearCacheOffset, layout.actionControlWidth
         );
-        ButtonWidget clearCache = ButtonWidget.builder(Text.translatable("tt.action.clear_cache"), ignored -> {
+        parent.addThemedButton(Text.translatable("tt.action.clear_cache"), ignored -> {
             com.tiertagger.TierTaggerClient.clearNametagCache();
             if (parent.getClient() != null && parent.getClient().player != null)
                 parent.getClient().player.sendMessage(
                         net.minecraft.text.Text.translatable("tt.message.cache_cleared"), false);
-        }).dimensions(
+        },
                 clearCacheRow.controlX(), clearCacheRow.controlY(),
-                clearCacheRow.controlWidth(), clearCacheRow.controlHeight()
-        ).build();
-        parent.addChild(clearCache);
+                clearCacheRow.controlWidth(), clearCacheRow.controlHeight(),
+                AdvancedConfigScreen.ButtonStyle.SECONDARY, () -> false);
     }
 
     public void render(DrawContext context, int mouseX, int mouseY, float delta) {
         Layout layout = layout();
         int controlWidth = Math.min(108, parent.getControlWidth());
         int pad = parent.getCardPadding();
-        AdvancedConfigScreen.SettingRowLayout refreshRow = parent.layoutSettingRow(
+        AdvancedConfigScreen.SettingRowLayout refreshRow = parent.layoutAdaptiveSettingRow(
                 layout.settingsX, layout.settingsWidth, layout.settingsY, FIRST_ROW_OFFSET, controlWidth
         );
-        AdvancedConfigScreen.SettingRowLayout autoRow = parent.layoutSettingRow(
-                layout.settingsX, layout.settingsWidth, layout.settingsY, FIRST_ROW_OFFSET + ROW_SPACING, controlWidth
+        AdvancedConfigScreen.SettingRowLayout autoRow = parent.layoutAdaptiveSettingRow(
+                layout.settingsX, layout.settingsWidth, layout.settingsY, layout.autoUpdateOffset, controlWidth
         );
         AdvancedConfigScreen.SettingRowLayout refreshNowRow = parent.layoutAdaptiveSettingRow(
                 layout.actionsX, layout.actionsWidth, layout.actionsY, layout.refreshNowOffset, layout.actionControlWidth
@@ -136,7 +136,8 @@ public class AdvancedTab {
         int settingsY = parent.contentY(layout.settingsY);
         int actionsY = parent.contentY(layout.actionsY);
 
-        parent.drawCard(context, layout.settingsX, settingsY, layout.settingsWidth, SETTINGS_CARD_HEIGHT, true);
+        parent.drawCard(context, layout.settingsX, settingsY, layout.settingsWidth, layout.settingsHeight, true);
+        parent.drawTextField(context, refreshField, validRefreshValue());
         parent.drawCardTitle(
                 context,
                 tr("tt.advanced.title"),
@@ -164,6 +165,9 @@ public class AdvancedTab {
         parent.drawMutedText(context, tr("tt.advanced.cache.help"),
                 clearCacheRow.labelX(), clearCacheRow.helpY());
 
+        parent.drawDangerText(context, tr("tt.advanced.danger_help"),
+                layout.actionsX + pad, actionsY + layout.actionsHeight - 18);
+
     }
 
     public void save() {
@@ -176,7 +180,7 @@ public class AdvancedTab {
 
     public int getContentHeight() {
         Layout layout = layout();
-        return Math.max(layout.settingsY + SETTINGS_CARD_HEIGHT, layout.actionsY + layout.actionsHeight);
+        return Math.max(layout.settingsY + layout.settingsHeight, layout.actionsY + layout.actionsHeight);
     }
 
     private Layout layout() {
@@ -184,27 +188,49 @@ public class AdvancedTab {
         int fullWidth = parent.getContentWidth();
 
         if (parent.isNarrowLayout()) {
+            int controlWidth = Math.min(108, parent.getControlWidth());
+            boolean stackedSettings = parent.useStackedSettingRowLayout(fullWidth, controlWidth);
+            int autoUpdateOffset = stackedSettings
+                    ? FIRST_ROW_OFFSET + parent.getStackedRowHeight() + 10
+                    : FIRST_ROW_OFFSET + ROW_SPACING;
+            int settingsHeight = stackedSettings ? autoUpdateOffset + parent.getStackedRowHeight() + 28 : SETTINGS_CARD_HEIGHT;
             int actionControlWidth = Math.min(104, Math.max(86, fullWidth - parent.getCardPadding() * 2 - 96));
-            int resetOffset = FIRST_ROW_OFFSET + ROW_SPACING;
-            int clearCacheOffset = resetOffset + ROW_SPACING;
+            boolean stackedActions = parent.useStackedSettingRowLayout(fullWidth, actionControlWidth);
+            int resetOffset = stackedActions
+                    ? FIRST_ROW_OFFSET + parent.getStackedRowHeight() + 10
+                    : FIRST_ROW_OFFSET + ROW_SPACING;
+            int clearCacheOffset = stackedActions
+                    ? resetOffset + parent.getStackedRowHeight() + 10
+                    : resetOffset + ROW_SPACING;
+            int actionsHeight = stackedActions
+                    ? clearCacheOffset + parent.getStackedRowHeight() + 40
+                    : ACTIONS_CARD_HEIGHT;
             return new Layout(
                     parent.getContentX(),
                     0,
                     fullWidth,
+                    settingsHeight,
+                    autoUpdateOffset,
                     parent.getContentX(),
-                    SETTINGS_CARD_HEIGHT + gap,
+                    settingsHeight + gap,
                     fullWidth,
                     actionControlWidth,
                     FIRST_ROW_OFFSET,
                     resetOffset,
                     clearCacheOffset,
-                    ACTIONS_CARD_HEIGHT,
-                    170
+                    actionsHeight,
+                    actionsHeight - 18
             );
         }
 
         int settingsWidth = Math.max(280, (fullWidth - gap) * 58 / 100);
         int actionsWidth = fullWidth - settingsWidth - gap;
+        int settingsControlWidth = Math.min(108, parent.getControlWidth());
+        boolean stackedSettings = parent.useStackedSettingRowLayout(settingsWidth, settingsControlWidth);
+        int autoUpdateOffset = stackedSettings
+                ? FIRST_ROW_OFFSET + parent.getStackedRowHeight() + 10
+                : FIRST_ROW_OFFSET + ROW_SPACING;
+        int settingsHeight = stackedSettings ? autoUpdateOffset + parent.getStackedRowHeight() + 28 : SETTINGS_CARD_HEIGHT;
         int actionControlWidth = Math.min(104, Math.max(86, actionsWidth - parent.getCardPadding() * 2 - 96));
         boolean stackedActions = parent.useStackedSettingRowLayout(actionsWidth, actionControlWidth);
         int refreshNowOffset = FIRST_ROW_OFFSET;
@@ -216,6 +242,8 @@ public class AdvancedTab {
                 parent.getContentX(),
                 0,
                 settingsWidth,
+                settingsHeight,
+                autoUpdateOffset,
                 parent.getContentX() + settingsWidth + gap,
                 0,
                 actionsWidth,
@@ -232,6 +260,15 @@ public class AdvancedTab {
         return Text.translatable(enabled ? "tt.state.on" : "tt.state.off");
     }
 
+    private boolean validRefreshValue() {
+        try {
+            int value = Integer.parseInt(refreshField.getText());
+            return value > 0 && value <= 1440;
+        } catch (NumberFormatException ignored) {
+            return false;
+        }
+    }
+
     private static String tr(String key) {
         return I18n.translate(key);
     }
@@ -240,6 +277,8 @@ public class AdvancedTab {
             int settingsX,
             int settingsY,
             int settingsWidth,
+            int settingsHeight,
+            int autoUpdateOffset,
             int actionsX,
             int actionsY,
             int actionsWidth,

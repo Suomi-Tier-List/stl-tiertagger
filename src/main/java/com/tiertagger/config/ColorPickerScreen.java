@@ -1,5 +1,6 @@
 package com.tiertagger.config;
 
+import com.tiertagger.ui.OverlayTheme;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
@@ -32,6 +33,8 @@ public class ColorPickerScreen extends Screen {
 
     private boolean draggingHue = false;
     private boolean draggingSV = false;
+    private ButtonWidget applyButton;
+    private ButtonWidget cancelButton;
 
     private NativeImageBackedTexture hueBarTexture;
     private NativeImageBackedTexture svTexture;
@@ -68,15 +71,19 @@ public class ColorPickerScreen extends Screen {
 
         // Textures built lazily in render() to ensure GPU context is ready
 
-        this.addDrawableChild(ButtonWidget.builder(Text.translatable("gui.ok"), b -> {
+        applyButton = ButtonWidget.builder(Text.translatable("tt.action.apply"), b -> {
             String hex = toHex(hsvToRgb(hue, sat, val));
             onPick.accept(hex);
             MinecraftClient.getInstance().setScreen(parent);
-        }).dimensions(centerX - 90, svY + svH + 20, 80, 20).build());
+        }).dimensions(centerX + 4, svY + svH + 24, 94, 22).build();
+        applyButton.setAlpha(0.0F);
+        this.addDrawableChild(applyButton);
 
-        this.addDrawableChild(ButtonWidget.builder(Text.translatable("gui.cancel"), b -> {
+        cancelButton = ButtonWidget.builder(Text.translatable("gui.cancel"), b -> {
             MinecraftClient.getInstance().setScreen(parent);
-        }).dimensions(centerX + 10, svY + svH + 20, 80, 20).build());
+        }).dimensions(centerX - 98, svY + svH + 24, 94, 22).build();
+        cancelButton.setAlpha(0.0F);
+        this.addDrawableChild(cancelButton);
     }
 
     private void buildHueBarTexture() {
@@ -115,14 +122,17 @@ public class ColorPickerScreen extends Screen {
 
     @Override
     public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
-        ctx.fill(0, 0, this.width, this.height, 0x88000000);
-        super.render(ctx, mouseX, mouseY, delta);
-
-        String title = this.title.getString();
-        int tw = this.textRenderer.getWidth(title);
-        int tx = (this.width - tw) / 2;
-        ctx.fill(tx - 6, 14, tx + tw + 6, 32, 0xAA000000);
-        ctx.drawTextWithShadow(this.textRenderer, title, tx, 20, 0xFFFFFFFF);
+        OverlayTheme.drawScrim(ctx, this.width, this.height);
+        int panelX = this.width / 2 - 174;
+        int panelY = this.height / 2 - 92;
+        int panelWidth = 348;
+        int panelHeight = 210;
+        ctx.fill(panelX + 4, panelY + 5, panelX + panelWidth + 4, panelY + panelHeight + 5, 0x66000000);
+        OverlayTheme.drawPanel(ctx, panelX, panelY, panelWidth, panelHeight,
+                OverlayTheme.SHELL_BG, OverlayTheme.SHELL_EDGE);
+        ctx.fill(panelX + 1, panelY + 1, panelX + panelWidth - 1, panelY + 38, OverlayTheme.HEADER_BG);
+        ctx.fill(panelX, panelY + 37, panelX + panelWidth, panelY + 39, OverlayTheme.ACCENT_DARK);
+        ctx.drawTextWithShadow(this.textRenderer, this.title, panelX + 14, panelY + 14, OverlayTheme.TEXT_PRIMARY);
 
         // Build hue bar once; rebuild SV texture when hue changes
         if (hueBarTexture == null) buildHueBarTexture();
@@ -131,13 +141,17 @@ public class ColorPickerScreen extends Screen {
         }
 
         // Hue bar — one draw call
-        ctx.fill(hueX - 1, hueY - 1, hueX + hueW + 1, hueY + hueH + 1, 0xFF000000);
+        ctx.drawText(this.textRenderer, Text.translatable("tt.color_picker.hue"), hueX, hueY - 14,
+                OverlayTheme.TEXT_MUTED, false);
+        ctx.fill(hueX - 2, hueY - 2, hueX + hueW + 2, hueY + hueH + 2, OverlayTheme.CARD_EDGE);
         ctx.drawTexture(RenderPipelines.GUI_TEXTURED, HUE_BAR_ID, hueX, hueY, 0f, 0f, hueW, hueH, hueW, hueH);
         int selY = (int) (hueY + (hue / 360f) * (hueH - 1));
         ctx.fill(hueX - 2, selY - 1, hueX + hueW + 2, selY + 1, 0xFFFFFFFF);
 
         // SV square — one draw call
-        ctx.fill(svX - 1, svY - 1, svX + svW + 1, svY + svH + 1, 0xFF000000);
+        ctx.drawText(this.textRenderer, Text.translatable("tt.color_picker.saturation"), svX, svY - 14,
+                OverlayTheme.TEXT_MUTED, false);
+        ctx.fill(svX - 2, svY - 2, svX + svW + 2, svY + svH + 2, OverlayTheme.CARD_EDGE);
         ctx.drawTexture(RenderPipelines.GUI_TEXTURED, SV_ID, svX, svY, 0f, 0f, svW, svH, svW, svH);
         int sx = (int) (svX + sat * (svW - 1));
         int sy = (int) (svY + (1f - val) * (svH - 1));
@@ -148,9 +162,28 @@ public class ColorPickerScreen extends Screen {
         int rgb = hsvToRgb(hue, sat, val);
         int cx = svX + svW + 16;
         int cy = svY;
-        ctx.fill(cx - 1, cy - 1, cx + 42, cy + 42, 0xFF000000);
+        ctx.drawText(this.textRenderer, Text.translatable("tt.color_picker.preview"), cx, cy - 14,
+                OverlayTheme.TEXT_MUTED, false);
+        ctx.fill(cx - 2, cy - 2, cx + 42, cy + 42, OverlayTheme.CARD_EDGE);
         ctx.fill(cx, cy, cx + 40, cy + 40, 0xFF000000 | (rgb & 0xFFFFFF));
-        ctx.drawTextWithShadow(this.textRenderer, toHex(rgb), cx, cy + 46, 0xFFFFFFFF);
+        ctx.drawTextWithShadow(this.textRenderer, toHex(rgb), cx, cy + 48, OverlayTheme.TEXT_PRIMARY);
+
+        super.render(ctx, mouseX, mouseY, delta);
+        drawThemedButton(ctx, cancelButton, false);
+        drawThemedButton(ctx, applyButton, true);
+    }
+
+    private void drawThemedButton(DrawContext context, ButtonWidget button, boolean primary) {
+        if (button == null || !button.visible) return;
+        int fill = primary
+                ? (button.isHovered() ? OverlayTheme.ACCENT_HOVER : OverlayTheme.ACCENT)
+                : (button.isHovered() ? OverlayTheme.CONTROL_HOVER : OverlayTheme.CONTROL_BG);
+        int border = primary ? OverlayTheme.ACCENT_HOVER : OverlayTheme.CARD_EDGE;
+        OverlayTheme.drawPanel(context, button.getX(), button.getY(), button.getWidth(), button.getHeight(), fill, border);
+        context.drawCenteredTextWithShadow(this.textRenderer, button.getMessage(),
+                button.getX() + button.getWidth() / 2,
+                button.getY() + (button.getHeight() - this.textRenderer.fontHeight) / 2,
+                primary ? 0xFFFFFFFF : OverlayTheme.TEXT_SECONDARY);
     }
 
     @Override

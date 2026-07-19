@@ -14,11 +14,12 @@ public class ColorsTab {
     private static final String[] LT_CODES = {"LT1", "LT2", "LT3", "LT4", "LT5"};
     private static final String[] EXTRA_CODES  = {"SEPARATOR_STATIC", "PEAK_INDICATOR"};
     private static final String[] EXTRA_LABEL_KEYS = {"tt.colors.separator", "tt.colors.peak"};
-    private static final int FIELD_WIDTH = 86;
-    private static final int PREVIEW_SIZE = 18;
-    private static final int GROUP_WIDTH = FIELD_WIDTH + 10 + PREVIEW_SIZE;
-    private static final int COMPARISON_CARD_HEIGHT = 306;
-    private static final int STACKED_CARD_HEIGHT = 388;
+    private static final int FIELD_WIDTH = 78;
+    private static final int PREVIEW_SIZE = 22;
+    private static final int RESET_WIDTH = 18;
+    private static final int GROUP_WIDTH = FIELD_WIDTH + 8 + PREVIEW_SIZE + 6 + RESET_WIDTH;
+    private static final int COMPARISON_CARD_HEIGHT = 346;
+    private static final int STACKED_CARD_HEIGHT = 432;
 
     private final AdvancedConfigScreen parent;
     private final Map<String, TextFieldWidget> fields = new LinkedHashMap<>();
@@ -84,15 +85,21 @@ public class ColorsTab {
         TextFieldWidget field = new TextFieldWidget(parent.getTextRenderer(), x, y, FIELD_WIDTH, parent.getControlHeight(), Text.literal(code));
         field.setMaxLength(7);
         field.setText(tempColors.getOrDefault(code, "#FFFFFF"));
+        field.setDrawsBackground(false);
         field.setChangedListener(value -> {
             String normalized = normalizeHex(value);
             if (normalized != null) {
                 tempColors.put(code, normalized);
             }
+            parent.markDirty();
         });
         parent.addChild(field);
         fields.put(code, field);
-        previews.put(code, new PreviewBounds(x + FIELD_WIDTH + 10, y + 1));
+        int previewX = x + FIELD_WIDTH + 8;
+        previews.put(code, new PreviewBounds(previewX, y - 1));
+        parent.addThemedButton(Text.literal("R"), ignored -> resetColor(code),
+                previewX + PREVIEW_SIZE + 6, y, RESET_WIDTH, parent.getControlHeight(),
+                AdvancedConfigScreen.ButtonStyle.ICON, () -> false);
     }
 
     public void render(DrawContext context, int mouseX, int mouseY, float delta) {
@@ -102,6 +109,20 @@ public class ColorsTab {
 
         parent.drawCard(context, layout.cardX(), renderY, layout.cardWidth(), layout.cardHeight(), true);
         parent.drawCardTitle(context, tr("tt.colors.title"), tr("tt.colors.help"), layout.cardX() + pad, renderY + 12);
+
+        int sampleX = layout.cardX() + pad;
+        int sampleY = renderY + 43;
+        int sampleWidth = layout.cardWidth() - pad * 2;
+        com.tiertagger.ui.OverlayTheme.drawInset(context, sampleX, sampleY, sampleWidth, 34);
+        context.drawText(parent.getTextRenderer(), tr("tt.colors.preview"), sampleX + 8, sampleY + 6,
+                parent.getMutedTextColor(), false);
+        Text sample = Text.literal("HT2 | Steve").setStyle(net.minecraft.text.Style.EMPTY.withColor(
+                net.minecraft.text.TextColor.fromRgb(currentColor("HT2"))));
+        context.drawTextWithShadow(parent.getTextRenderer(), sample, sampleX + 8, sampleY + 19, parent.getPrimaryTextColor());
+
+        for (TextFieldWidget field : fields.values()) {
+            parent.drawTextField(context, field, normalizeHex(field.getText()) != null);
+        }
 
         if (layout.stacked()) {
             renderStacked(context, layout, renderY, pad);
@@ -113,7 +134,7 @@ public class ColorsTab {
     }
 
     private void renderComparison(DrawContext context, Layout layout, int renderY, int pad) {
-        int headerY = renderY + 48;
+        int headerY = renderY + 88;
         context.drawTextWithShadow(parent.getTextRenderer(), tr("tt.colors.tier"), layout.tierLabelX(), headerY, parent.getPrimaryTextColor());
         drawGroupHeader(context, "HT", layout.htFieldX(), headerY);
         drawGroupHeader(context, "LT", layout.ltFieldX(), headerY);
@@ -128,7 +149,8 @@ public class ColorsTab {
 
             if (i < HT_CODES.length - 1) {
                 int dividerY = rowY + 19;
-                context.fill(layout.cardX() + pad, dividerY, layout.cardX() + layout.cardWidth() - pad, dividerY + 1, 0x222E3338);
+                context.fill(layout.cardX() + pad, dividerY, layout.cardX() + layout.cardWidth() - pad, dividerY + 1,
+                        com.tiertagger.ui.OverlayTheme.SHELL_EDGE_SOFT);
             }
         }
         int extraBaseY = parent.contentY(layout.firstRowY() + HT_CODES.length * layout.rowGap() + 12);
@@ -155,7 +177,8 @@ public class ColorsTab {
 
             if (i < HT_CODES.length - 1) {
                 int dividerY = ltField.getY() + PREVIEW_SIZE + 8;
-                context.fill(layout.cardX() + pad, dividerY, layout.cardX() + layout.cardWidth() - pad, dividerY + 1, 0x222E3338);
+                context.fill(layout.cardX() + pad, dividerY, layout.cardX() + layout.cardWidth() - pad, dividerY + 1,
+                        com.tiertagger.ui.OverlayTheme.SHELL_EDGE_SOFT);
             }
         }
         int extraBaseY = parent.contentY(layout.firstRowY() + HT_CODES.length * layout.rowGap() + 12);
@@ -176,7 +199,8 @@ public class ColorsTab {
         TextFieldWidget field = fields.get(code);
         String normalized = normalizeHex(field.getText());
         int rgb = normalized != null ? parseHex(normalized) : parseHex(tempColors.getOrDefault(code, "#FFFFFF"));
-        context.fill(preview.x() - 1, preview.y() - 1, preview.x() + PREVIEW_SIZE + 1, preview.y() + PREVIEW_SIZE + 1, 0xFF000000);
+        context.fill(preview.x() - 2, preview.y() - 2, preview.x() + PREVIEW_SIZE + 2, preview.y() + PREVIEW_SIZE + 2,
+                com.tiertagger.ui.OverlayTheme.CARD_EDGE);
         context.fill(preview.x(), preview.y(), preview.x() + PREVIEW_SIZE, preview.y() + PREVIEW_SIZE, 0xFF000000 | (rgb & 0xFFFFFF));
     }
 
@@ -193,6 +217,7 @@ public class ColorsTab {
         parent.getClient().setScreen(new ColorPickerScreen(parent, field.getText(), hex -> {
             field.setText(hex);
             tempColors.put(hit, hex);
+            parent.markDirty();
         }));
         return true;
     }
@@ -200,7 +225,7 @@ public class ColorsTab {
     private String hitPreview(int mouseX, int mouseY) {
         for (Map.Entry<String, PreviewBounds> entry : previews.entrySet()) {
             PreviewBounds preview = entry.getValue();
-            if (inside(mouseX, mouseY, preview.x() - 1, preview.y() - 1, PREVIEW_SIZE + 2, PREVIEW_SIZE + 2)) {
+            if (inside(mouseX, mouseY, preview.x() - 2, preview.y() - 2, PREVIEW_SIZE + 4, PREVIEW_SIZE + 4)) {
                 return entry.getKey();
             }
         }
@@ -234,7 +259,7 @@ public class ColorsTab {
         if (parent.isNarrowLayout()) {
             int fieldX = cardX + cardWidth - pad - GROUP_WIDTH;
             int tierLabelX = cardX + pad;
-            return new Layout(cardX, 0, cardWidth, STACKED_CARD_HEIGHT, true, tierLabelX, fieldX, fieldX, 56, 46);
+            return new Layout(cardX, 0, cardWidth, STACKED_CARD_HEIGHT, true, tierLabelX, fieldX, fieldX, 96, 46);
         }
 
         int innerWidth = cardWidth - pad * 2;
@@ -245,7 +270,34 @@ public class ColorsTab {
         int htFieldX = tierLabelX + tierWidth + gap;
         int ltFieldX = htFieldX + GROUP_WIDTH + gap;
 
-        return new Layout(cardX, 0, cardWidth, COMPARISON_CARD_HEIGHT, false, tierLabelX, htFieldX, ltFieldX, 76, 28);
+        return new Layout(cardX, 0, cardWidth, COMPARISON_CARD_HEIGHT, false, tierLabelX, htFieldX, ltFieldX, 112, 28);
+    }
+
+    private void resetColor(String code) {
+        String value = defaultColor(code);
+        TextFieldWidget field = fields.get(code);
+        if (field != null) field.setText(value);
+        tempColors.put(code, value);
+        parent.markDirty();
+    }
+
+    private int currentColor(String code) {
+        TextFieldWidget field = fields.get(code);
+        String normalized = field == null ? tempColors.get(code) : normalizeHex(field.getText());
+        return parseHex(normalized == null ? defaultColor(code) : normalized);
+    }
+
+    private static String defaultColor(String code) {
+        return switch (code) {
+            case "HT1", "LT1" -> "#990000";
+            case "HT2", "LT2" -> "#FF0000";
+            case "HT3", "LT3" -> "#FF9900";
+            case "HT4", "LT4" -> "#FFCC00";
+            case "HT5", "LT5" -> "#FFFF00";
+            case "SEPARATOR_STATIC" -> "#555555";
+            case "PEAK_INDICATOR" -> "#AAAAAA";
+            default -> "#FFFFFF";
+        };
     }
 
     private static String normalizeHex(String value) {

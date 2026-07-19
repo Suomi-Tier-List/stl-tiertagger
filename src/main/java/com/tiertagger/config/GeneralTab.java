@@ -1,26 +1,26 @@
 package com.tiertagger.config;
 
+import com.tiertagger.ui.OverlayTheme;
 import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.client.resource.language.I18n;
+import net.minecraft.text.MutableText;
+import net.minecraft.text.Style;
+import net.minecraft.text.StyleSpriteSource;
 import net.minecraft.text.Text;
+import net.minecraft.text.TextColor;
+import net.minecraft.util.Identifier;
+
+import java.util.function.BooleanSupplier;
 
 public class GeneralTab {
-    private static final int VISIBILITY_CARD_HEIGHT = 244;
+    private static final int VISIBILITY_CARD_HEIGHT = 206;
     private static final int PRESENTATION_CARD_HEIGHT = 168;
+    private static final int PREVIEW_CARD_HEIGHT = 230;
     private static final int FIRST_ROW_OFFSET = 50;
     private static final int ROW_SPACING = 38;
+    private static final Identifier ICON_FONT = Identifier.of("minecraft", "tiertagger-icons-md");
 
     private final AdvancedConfigScreen parent;
-
-    private ButtonWidget enabledButton;
-    private ButtonWidget worldButton;
-    private ButtonWidget tabButton;
-    private ButtonWidget chatButton;
-    private ButtonWidget selfButton;
-    private ButtonWidget peakButton;
-    private ButtonWidget separatorButton;
-    private ButtonWidget slotButton;
 
     private boolean tempEnabled;
     private boolean tempWorld;
@@ -51,51 +51,46 @@ public class GeneralTab {
         Layout layout = layout();
         int controlWidth = parent.getControlWidth();
 
-        enabledButton = toggleButton(tempEnabled, layout.visibilityX, layout.visibilityWidth,
-                layout.visibilityY, 0, controlWidth, value -> tempEnabled = value);
-        worldButton = toggleButton(tempWorld, layout.visibilityX, layout.visibilityWidth,
-                layout.visibilityY, 1, controlWidth, value -> tempWorld = value);
-        tabButton = toggleButton(tempTab, layout.visibilityX, layout.visibilityWidth,
-                layout.visibilityY, 2, controlWidth, value -> tempTab = value);
-        chatButton = toggleButton(tempChat, layout.visibilityX, layout.visibilityWidth,
-                layout.visibilityY, 3, controlWidth, value -> tempChat = value);
-        selfButton = toggleButton(tempSelf, layout.visibilityX, layout.visibilityWidth,
-                layout.visibilityY, 4, controlWidth, value -> tempSelf = value);
+        toggleButton(layout.visibilityX, layout.visibilityWidth, layout.visibilityY, 0, controlWidth,
+                () -> tempWorld, () -> tempWorld = !tempWorld);
+        toggleButton(layout.visibilityX, layout.visibilityWidth, layout.visibilityY, 1, controlWidth,
+                () -> tempTab, () -> tempTab = !tempTab);
+        toggleButton(layout.visibilityX, layout.visibilityWidth, layout.visibilityY, 2, controlWidth,
+                () -> tempChat, () -> tempChat = !tempChat);
+        toggleButton(layout.visibilityX, layout.visibilityWidth, layout.visibilityY, 3, controlWidth,
+                () -> tempSelf, () -> tempSelf = !tempSelf);
 
-        peakButton = toggleButton(tempPeak, layout.presentationX, layout.presentationWidth,
-                layout.presentationY, 0, controlWidth, value -> tempPeak = value);
+        toggleButton(layout.presentationX, layout.presentationWidth, layout.presentationY, 0, controlWidth,
+                () -> tempPeak, () -> tempPeak = !tempPeak);
 
         AdvancedConfigScreen.SettingRowLayout separatorRow = row(
                 layout.presentationX, layout.presentationWidth, layout.presentationY, 1, controlWidth);
-        separatorButton = ButtonWidget.builder(Text.translatable(separatorModeKey(tempSeparatorMode)), button -> {
+        parent.addThemedButton(Text.translatable(separatorModeKey(tempSeparatorMode)), button -> {
             tempSeparatorMode = cycleSeparatorMode(tempSeparatorMode);
             button.setMessage(Text.translatable(separatorModeKey(tempSeparatorMode)));
-            clearPreviewCache();
-        }).dimensions(separatorRow.controlX(), separatorRow.controlY(), separatorRow.controlWidth(), separatorRow.controlHeight()).build();
-        parent.addChild(separatorButton);
+            settingChanged();
+        }, separatorRow.controlX(), separatorRow.controlY(), separatorRow.controlWidth(), separatorRow.controlHeight(),
+                AdvancedConfigScreen.ButtonStyle.SEGMENT, () -> true);
 
         AdvancedConfigScreen.SettingRowLayout slotRow = row(
                 layout.presentationX, layout.presentationWidth, layout.presentationY, 2, controlWidth);
-        slotButton = ButtonWidget.builder(Text.translatable(slotPositionKey(tempSlot)), button -> {
+        parent.addThemedButton(Text.translatable(slotPositionKey(tempSlot)), button -> {
             tempSlot = cyclePosition(tempSlot);
             button.setMessage(Text.translatable(slotPositionKey(tempSlot)));
-            clearPreviewCache();
-        }).dimensions(slotRow.controlX(), slotRow.controlY(), slotRow.controlWidth(), slotRow.controlHeight()).build();
-        parent.addChild(slotButton);
+            settingChanged();
+        }, slotRow.controlX(), slotRow.controlY(), slotRow.controlWidth(), slotRow.controlHeight(),
+                AdvancedConfigScreen.ButtonStyle.SEGMENT, () -> true);
     }
 
-    private ButtonWidget toggleButton(boolean initial, int cardX, int cardWidth, int cardY,
-                                      int rowIndex, int controlWidth, java.util.function.Consumer<Boolean> setter) {
+    private void toggleButton(int cardX, int cardWidth, int cardY, int rowIndex, int controlWidth,
+                              BooleanSupplier state, Runnable toggle) {
         AdvancedConfigScreen.SettingRowLayout row = row(cardX, cardWidth, cardY, rowIndex, controlWidth);
-        final boolean[] value = {initial};
-        ButtonWidget button = ButtonWidget.builder(stateLabel(initial), clicked -> {
-            value[0] = !value[0];
-            setter.accept(value[0]);
-            clicked.setMessage(stateLabel(value[0]));
-            clearPreviewCache();
-        }).dimensions(row.controlX(), row.controlY(), row.controlWidth(), row.controlHeight()).build();
-        parent.addChild(button);
-        return button;
+        parent.addThemedButton(Text.translatable(state.getAsBoolean() ? "tt.state.on" : "tt.state.off"), button -> {
+            toggle.run();
+            button.setMessage(Text.translatable(state.getAsBoolean() ? "tt.state.on" : "tt.state.off"));
+            settingChanged();
+        }, row.controlX(), row.controlY(), row.controlWidth(), row.controlHeight(),
+                AdvancedConfigScreen.ButtonStyle.TOGGLE, state);
     }
 
     public void render(DrawContext context, int mouseX, int mouseY, float delta) {
@@ -104,22 +99,21 @@ public class GeneralTab {
         int controlWidth = parent.getControlWidth();
         int visibilityY = parent.contentY(layout.visibilityY);
         int presentationY = parent.contentY(layout.presentationY);
+        int previewY = parent.contentY(layout.previewY);
 
-        parent.drawCard(context, layout.visibilityX, visibilityY, layout.visibilityWidth, VISIBILITY_CARD_HEIGHT, true);
+        parent.drawCard(context, layout.visibilityX, visibilityY, layout.visibilityWidth, visibilityCardHeight(), true);
         parent.drawCardTitle(context, tr("tt.general.visibility"), tr("tt.general.visibility.help"),
                 layout.visibilityX + pad, visibilityY + 12);
         drawSetting(context, layout.visibilityX, layout.visibilityWidth, layout.visibilityY, 0, controlWidth,
-                "tt.general.enabled", "tt.general.enabled.help");
-        drawSetting(context, layout.visibilityX, layout.visibilityWidth, layout.visibilityY, 1, controlWidth,
                 "tt.general.world", "tt.general.world.help");
-        drawSetting(context, layout.visibilityX, layout.visibilityWidth, layout.visibilityY, 2, controlWidth,
+        drawSetting(context, layout.visibilityX, layout.visibilityWidth, layout.visibilityY, 1, controlWidth,
                 "tt.general.tab", "tt.general.tab.help");
-        drawSetting(context, layout.visibilityX, layout.visibilityWidth, layout.visibilityY, 3, controlWidth,
+        drawSetting(context, layout.visibilityX, layout.visibilityWidth, layout.visibilityY, 2, controlWidth,
                 "tt.general.chat", "tt.general.chat.help");
-        drawSetting(context, layout.visibilityX, layout.visibilityWidth, layout.visibilityY, 4, controlWidth,
+        drawSetting(context, layout.visibilityX, layout.visibilityWidth, layout.visibilityY, 3, controlWidth,
                 "tt.general.self", "tt.general.self.help");
 
-        parent.drawCard(context, layout.presentationX, presentationY, layout.presentationWidth, PRESENTATION_CARD_HEIGHT, false);
+        parent.drawCard(context, layout.presentationX, presentationY, layout.presentationWidth, presentationCardHeight(), false);
         parent.drawCardTitle(context, tr("tt.general.presentation"), tr("tt.general.presentation.help"),
                 layout.presentationX + pad, presentationY + 12);
         drawSetting(context, layout.presentationX, layout.presentationWidth, layout.presentationY, 0, controlWidth,
@@ -128,6 +122,69 @@ public class GeneralTab {
                 "tt.general.separator", "tt.general.separator.help");
         drawSetting(context, layout.presentationX, layout.presentationWidth, layout.presentationY, 2, controlWidth,
                 "tt.general.position", "tt.general.position.help");
+
+        drawLivePreview(context, layout.previewX, previewY, layout.previewWidth);
+    }
+
+    private void drawLivePreview(DrawContext context, int x, int y, int width) {
+        int pad = parent.getCardPadding();
+        parent.drawCard(context, x, y, width, PREVIEW_CARD_HEIGHT, true);
+        parent.drawCardTitle(context, tr("tt.preview.title"), tr("tt.preview.help"), x + pad, y + 12);
+
+        drawPreviewRow(context, x + pad, y + 48, width - pad * 2,
+                tr("tt.preview.nametag"), tempEnabled && tempWorld ? previewNametag() : hiddenText());
+        drawPreviewRow(context, x + pad, y + 98, width - pad * 2,
+                tr("tt.preview.tab"), tempEnabled && tempTab ? previewNametag() : hiddenText());
+        drawPreviewRow(context, x + pad, y + 148, width - pad * 2,
+                tr("tt.preview.chat"), tempEnabled && tempChat ? previewChat() : hiddenText());
+    }
+
+    private void drawPreviewRow(DrawContext context, int x, int y, int width, String label, Text preview) {
+        OverlayTheme.drawInset(context, x, y, width, 40);
+        context.drawText(parent.getTextRenderer(), label, x + 8, y + 6, OverlayTheme.TEXT_MUTED, false);
+        context.drawTextWithShadow(parent.getTextRenderer(), preview, x + 8, y + 21, OverlayTheme.TEXT_PRIMARY);
+    }
+
+    private Text previewNametag() {
+        MutableText result = Text.empty();
+        MutableText tier = previewTier();
+        Text player = Text.literal("Steve").setStyle(Style.EMPTY.withColor(TextColor.fromRgb(0xF4F6F8)));
+        if (tempSlot == ConfigManager.SlotPosition.RIGHT) {
+            result.append(player).append(separator()).append(tier);
+        } else if (tempSlot == ConfigManager.SlotPosition.OFF) {
+            result.append(player);
+        } else {
+            result.append(tier).append(separator()).append(player);
+        }
+        return result;
+    }
+
+    private Text previewChat() {
+        return Text.empty().append(Text.literal("<Steve> ").setStyle(Style.EMPTY.withColor(TextColor.fromRgb(0xC9CED6))))
+                .append(previewTier()).append(Text.literal(" gg"));
+    }
+
+    private MutableText previewTier() {
+        MutableText tier = Text.empty();
+        String icon = "\uE706";
+        tier.append(Text.literal(icon).setStyle(Style.EMPTY.withFont(new StyleSpriteSource.Font(ICON_FONT))));
+        tier.append(Text.literal(" HT2").setStyle(Style.EMPTY.withColor(TextColor.fromRgb(ConfigManager.colorFor("HT2")))));
+        if (tempPeak) {
+            tier.append(Text.literal(" ↑HT1").setStyle(Style.EMPTY.withColor(TextColor.fromRgb(ConfigManager.colorFor("PEAK_INDICATOR")))));
+        }
+        return tier;
+    }
+
+    private Text separator() {
+        if (tempSeparatorMode == ConfigManager.SeparatorMode.OFF) return Text.literal(" ");
+        int color = tempSeparatorMode == ConfigManager.SeparatorMode.ADAPTIVE
+                ? ConfigManager.colorFor("HT2")
+                : ConfigManager.colorFor("SEPARATOR_STATIC");
+        return Text.literal(" | ").setStyle(Style.EMPTY.withColor(TextColor.fromRgb(color)));
+    }
+
+    private Text hiddenText() {
+        return Text.translatable("tt.preview.hidden").setStyle(Style.EMPTY.withColor(TextColor.fromRgb(0x8D96A3)));
     }
 
     private void drawSetting(DrawContext context, int cardX, int cardWidth, int cardY,
@@ -139,8 +196,18 @@ public class GeneralTab {
 
     private AdvancedConfigScreen.SettingRowLayout row(int cardX, int cardWidth, int cardY,
                                                        int rowIndex, int controlWidth) {
-        return parent.layoutSettingRow(cardX, cardWidth, cardY,
-                FIRST_ROW_OFFSET + ROW_SPACING * rowIndex, controlWidth);
+        int spacing = parent.isNarrowLayout() ? 56 : ROW_SPACING;
+        return parent.layoutAdaptiveSettingRow(cardX, cardWidth, cardY,
+                FIRST_ROW_OFFSET + spacing * rowIndex, controlWidth);
+    }
+
+    public boolean isEnabled() {
+        return tempEnabled;
+    }
+
+    public void toggleEnabled() {
+        tempEnabled = !tempEnabled;
+        clearPreviewCache();
     }
 
     public void save() {
@@ -157,19 +224,44 @@ public class GeneralTab {
 
     public int getContentHeight() {
         Layout layout = layout();
-        return Math.max(layout.visibilityY + VISIBILITY_CARD_HEIGHT,
-                layout.presentationY + PRESENTATION_CARD_HEIGHT);
+        return Math.max(
+                Math.max(layout.visibilityY + visibilityCardHeight(), layout.presentationY + presentationCardHeight()),
+                layout.previewY + PREVIEW_CARD_HEIGHT
+        );
     }
 
     private Layout layout() {
         int gap = parent.getSectionGap();
         int fullWidth = parent.getContentWidth();
         int x = parent.getContentX();
-        return new Layout(x, 0, fullWidth, x, VISIBILITY_CARD_HEIGHT + gap, fullWidth);
+        int visibilityHeight = visibilityCardHeight();
+        int presentationHeight = presentationCardHeight();
+        if (parent.getLayoutTier() == AdvancedConfigScreen.LayoutTier.WIDE) {
+            int leftWidth = (fullWidth - gap) * 58 / 100;
+            int rightWidth = fullWidth - leftWidth - gap;
+            return new Layout(
+                    x, 0, leftWidth,
+                    x, visibilityHeight + gap, leftWidth,
+                    x + leftWidth + gap, 0, rightWidth
+            );
+        }
+
+        int presentationY = visibilityHeight + gap;
+        int previewY = presentationY + presentationHeight + gap;
+        return new Layout(x, 0, fullWidth, x, presentationY, fullWidth, x, previewY, fullWidth);
     }
 
-    private Text stateLabel(boolean enabled) {
-        return Text.translatable(enabled ? "tt.state.on" : "tt.state.off");
+    private int visibilityCardHeight() {
+        return parent.isNarrowLayout() ? 278 : VISIBILITY_CARD_HEIGHT;
+    }
+
+    private int presentationCardHeight() {
+        return parent.isNarrowLayout() ? 222 : PRESENTATION_CARD_HEIGHT;
+    }
+
+    private void settingChanged() {
+        parent.markDirty();
+        clearPreviewCache();
     }
 
     private ConfigManager.SlotPosition cyclePosition(ConfigManager.SlotPosition current) {
@@ -179,9 +271,7 @@ public class GeneralTab {
     }
 
     private String slotPositionKey(ConfigManager.SlotPosition position) {
-        return position == ConfigManager.SlotPosition.RIGHT
-                ? "tt.position.right"
-                : "tt.position.left";
+        return position == ConfigManager.SlotPosition.RIGHT ? "tt.position.right" : "tt.position.left";
     }
 
     private ConfigManager.SeparatorMode cycleSeparatorMode(ConfigManager.SeparatorMode current) {
@@ -214,6 +304,10 @@ public class GeneralTab {
             int visibilityWidth,
             int presentationX,
             int presentationY,
-            int presentationWidth
-    ) {}
+            int presentationWidth,
+            int previewX,
+            int previewY,
+            int previewWidth
+    ) {
+    }
 }
