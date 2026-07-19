@@ -38,4 +38,49 @@ class ConfigManagerTest {
         assertTrue(ConfigManager.needsWriteBack(loaded, normalized));
         assertTrue(GSON.toJson(normalized).contains("\"showTabTiers\":true"));
     }
+
+    @Test
+    void addsEnabledIndependentDisplayDefaultsToOldConfig() {
+        ConfigManager.ConfigData loaded = GSON.fromJson(
+                "{\"configVersion\":7}",
+                ConfigManager.ConfigData.class
+        );
+
+        ConfigManager.ConfigData normalized = ConfigManager.withDefaults(loaded);
+
+        assertTrue(normalized.showWorldNametags);
+        assertTrue(normalized.showTabTiers);
+        assertTrue(normalized.showChatTiers);
+        assertTrue(normalized.showSelf);
+        assertTrue(normalized.showIcons);
+        assertTrue(normalized.showRetiredPrefix);
+        assertFalse(normalized.showPeakInNametag);
+        assertTrue(ConfigManager.needsWriteBack(loaded, normalized));
+    }
+
+    @Test
+    void preservesDisabledIndependentDisplaySettings() {
+        ConfigManager.ConfigData loaded = GSON.fromJson("""
+                {
+                  "configVersion": 8,
+                  "showWorldNametags": false,
+                  "showTabTiers": false,
+                  "showChatTiers": false,
+                  "showSelf": false,
+                  "showIcons": false,
+                  "showRetiredPrefix": false,
+                  "showPeakInNametag": true
+                }
+                """, ConfigManager.ConfigData.class);
+
+        ConfigManager.ConfigData normalized = ConfigManager.withDefaults(loaded);
+
+        assertFalse(normalized.showWorldNametags);
+        assertFalse(normalized.showTabTiers);
+        assertFalse(normalized.showChatTiers);
+        assertFalse(normalized.showSelf);
+        assertFalse(normalized.showIcons);
+        assertFalse(normalized.showRetiredPrefix);
+        assertTrue(normalized.showPeakInNametag);
+    }
 }

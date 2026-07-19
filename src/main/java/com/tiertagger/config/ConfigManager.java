@@ -23,7 +23,7 @@ public final class ConfigManager {
 
     private static final String FILE_NAME = "tiertagger.json";
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
-    private static final int CURRENT_CONFIG_VERSION = 7;
+    private static final int CURRENT_CONFIG_VERSION = 8;
     private static ConfigData cached;
 
     private ConfigManager() {}
@@ -138,6 +138,42 @@ public final class ConfigManager {
         return v == null || v;
     }
 
+    public static synchronized boolean isShowWorldNametags() {
+        Boolean v = get().showWorldNametags;
+        return v == null || v;
+    }
+
+    public static synchronized void setShowWorldNametags(boolean show) {
+        ConfigData d = get(); d.showWorldNametags = show; persist(d);
+    }
+
+    public static synchronized boolean isShowChatTiers() {
+        Boolean v = get().showChatTiers;
+        return v == null || v;
+    }
+
+    public static synchronized void setShowChatTiers(boolean show) {
+        ConfigData d = get(); d.showChatTiers = show; persist(d);
+    }
+
+    public static synchronized boolean isShowIcons() {
+        Boolean v = get().showIcons;
+        return v == null || v;
+    }
+
+    public static synchronized void setShowIcons(boolean show) {
+        ConfigData d = get(); d.showIcons = show; persist(d);
+    }
+
+    public static synchronized boolean isShowRetiredPrefix() {
+        Boolean v = get().showRetiredPrefix;
+        return v == null || v;
+    }
+
+    public static synchronized void setShowRetiredPrefix(boolean show) {
+        ConfigData d = get(); d.showRetiredPrefix = show; persist(d);
+    }
+
     public static synchronized void setShowTabTiers(boolean show) {
         ConfigData d = get(); d.showTabTiers = show; persist(d);
     }
@@ -231,6 +267,10 @@ public final class ConfigManager {
         if (!Objects.equals(before.separatorMode,          after.separatorMode))          return true;
         if (!Objects.equals(before.showPeakInNametag,      after.showPeakInNametag))      return true;
         if (!Objects.equals(before.showTabTiers,            after.showTabTiers))            return true;
+        if (!Objects.equals(before.showWorldNametags,       after.showWorldNametags))       return true;
+        if (!Objects.equals(before.showChatTiers,           after.showChatTiers))           return true;
+        if (!Objects.equals(before.showIcons,               after.showIcons))               return true;
+        if (!Objects.equals(before.showRetiredPrefix,       after.showRetiredPrefix))       return true;
         return false;
     }
 
@@ -264,6 +304,10 @@ public final class ConfigManager {
         d.separatorMode           = (in.separatorMode == null)           ? def.separatorMode           : in.separatorMode;
         d.showPeakInNametag       = (in.showPeakInNametag == null)       ? def.showPeakInNametag       : in.showPeakInNametag;
         d.showTabTiers            = (in.showTabTiers == null)            ? def.showTabTiers            : in.showTabTiers;
+        d.showWorldNametags       = (in.showWorldNametags == null)       ? def.showWorldNametags       : in.showWorldNametags;
+        d.showChatTiers           = (in.showChatTiers == null)           ? def.showChatTiers           : in.showChatTiers;
+        d.showIcons               = (in.showIcons == null)               ? def.showIcons               : in.showIcons;
+        d.showRetiredPrefix       = (in.showRetiredPrefix == null)       ? def.showRetiredPrefix       : in.showRetiredPrefix;
         return d;
     }
 
@@ -283,6 +327,10 @@ public final class ConfigManager {
         d.separatorMode = "STATIC";
         d.showPeakInNametag = false;
         d.showTabTiers = true;
+        d.showWorldNametags = true;
+        d.showChatTiers = true;
+        d.showIcons = true;
+        d.showRetiredPrefix = true;
         Map<String, String> colors = new LinkedHashMap<>();
         colors.put("HT1", "#990000"); // T1: 153-0-0 (dark red)
         colors.put("LT1", "#990000"); // T1: 153-0-0 (dark red)
@@ -351,5 +399,17 @@ public final class ConfigManager {
 
         @SerializedName("showTabTiers")
         public Boolean showTabTiers;
+
+        @SerializedName("showWorldNametags")
+        public Boolean showWorldNametags;
+
+        @SerializedName("showChatTiers")
+        public Boolean showChatTiers;
+
+        @SerializedName("showIcons")
+        public Boolean showIcons;
+
+        @SerializedName("showRetiredPrefix")
+        public Boolean showRetiredPrefix;
     }
 }

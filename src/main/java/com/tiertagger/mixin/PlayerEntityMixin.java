@@ -24,6 +24,7 @@ public abstract class PlayerEntityMixin {
     @Inject(method = "getDisplayName", at = @At("RETURN"), cancellable = true)
     private void tiertagger$appendTierLabel(CallbackInfoReturnable<Text> cir) {
         if (ConfigManager.isDisabled()) return;
+        if (!ConfigManager.isShowWorldNametags()) return;
         Text original = cir.getReturnValue();
         if (original == null) return;
 
@@ -46,7 +47,8 @@ public abstract class PlayerEntityMixin {
 
         // Cache tier component only — server display name fetched live each render to avoid stale prefix/suffix
         String cacheKey = "tier:" + name.toLowerCase(java.util.Locale.ROOT) + ":" + cfg.selectedKit
-                + ":" + slotAPos.name() + ":" + sepMode.name() + ":" + showPeak;
+                + ":" + slotAPos.name() + ":" + sepMode.name() + ":" + showPeak
+                + ":" + ConfigManager.isShowIcons() + ":" + ConfigManager.isShowRetiredPrefix();
         Text cachedTier = TierTaggerClient.nametagCache.get(cacheKey);
 
         MutableText slotA;
@@ -115,7 +117,7 @@ public abstract class PlayerEntityMixin {
             }
         }
 
-        if (kit != null) {
+        if (ConfigManager.isShowIcons() && kit != null) {
             String icon = iconForCanonicalKit(kit);
             if (icon != null) {
                 net.minecraft.util.Identifier iconFont = net.minecraft.util.Identifier.of("minecraft", "tiertagger-icons-md");
@@ -134,6 +136,9 @@ public abstract class PlayerEntityMixin {
             }
         }
         String displayBase = displayTier.startsWith("R") ? displayTier.substring(1) : displayTier;
+        if (!ConfigManager.isShowRetiredPrefix() && displayTier.startsWith("R")) {
+            displayTier = displayTier.substring(1);
+        }
         int displayRgb = ConfigManager.colorFor(displayBase);
         t.append(Text.literal(displayTier).setStyle(Style.EMPTY.withColor(TextColor.fromRgb(displayRgb))));
 
