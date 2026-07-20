@@ -14,6 +14,27 @@ repositories {
     mavenCentral()
     // Loom adds the Fabric maven automatically, but it doesn't hurt to have it:
     maven { url = 'https://maven.fabricmc.net/' }
+    maven {
+        name = 'CurseMaven'
+        url = 'https://www.cursemaven.com'
+        content { includeGroup 'curse.maven' }
+    }
+}
+
+configurations {
+    testClientMods
+}
+
+loom {
+    runs {
+        testClient {
+            inherit client
+            configName = "TierTagger Test Client"
+            runDir = "run-test"
+            source = sourceSets.main
+            ideConfigGenerated = true
+        }
+    }
 }
 
 sourceSets {
@@ -33,6 +54,20 @@ dependencies {
     implementation 'com.google.code.gson:gson:2.11.0'
     testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.11.4'
+
+    // Carpet v26.2 for Minecraft 26.2 (CurseForge file 8261203).
+    testClientMods 'curse.maven:carpet-349239:8261203'
+}
+
+tasks.register('installTestClientMods', Copy) {
+    group = 'fabric'
+    description = 'Installs extra mods used only by the isolated test client'
+    from configurations.testClientMods
+    into layout.projectDirectory.dir('run-test/mods')
+}
+
+tasks.named('runTestClient') {
+    dependsOn tasks.named('installTestClientMods')
 }
 
 test {

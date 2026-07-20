@@ -12,6 +12,7 @@ bin/
 
 # Run directory (Minecraft instance created by Loom)
 run/
+run-test/
 
 # Superpowers / misc
 .superpowers/
