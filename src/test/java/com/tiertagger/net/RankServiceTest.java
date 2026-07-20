@@ -11,33 +11,40 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class RankServiceTest {
     @Test
-    void parsesRetiredMatrixByHeadersAndUsesLastValidDuplicate() {
+    void parsesDirectusPlacementsAndBuildsBestTier() {
         String json = """
                 [
-                  {"Player":" Alice ","Sword":"rht3","Axe":"RLT2","NethPot":"HT1","Unknown":"RHT1"},
-                  {"Player":"alice","Sword":"RLT2","Mace":"RHT5"},
-                  {"Player":"Blank","Sword":"","Axe":"invalid"}
+                  {"player_id":{"current_name":"Alice"},"game_mode_id":{"slug":"sword"},"tier":2,"rank":"L"},
+                  {"player_id":{"current_name":"Alice"},"game_mode_id":{"slug":"mace"},"tier":1,"rank":"H"},
+                  {"player_id":{"current_name":"Bob"},"game_mode_id":{"slug":"nethpot"},"tier":3,"rank":"L"},
+                  {"player_id":42,"game_mode_id":{"slug":"axe"},"tier":1,"rank":"H"}
                 ]
                 """;
 
-        Map<String, Map<String, String>> parsed = RankService.parseTierMatrix(json, RankService.MatrixKind.RETIRED);
+        RankService.ActiveData parsed = RankService.parsePlacements(json);
 
-        assertEquals("RLT2", parsed.get("alice").get(TierUtils.KIT_SWORD));
-        assertEquals("RLT2", parsed.get("alice").get(TierUtils.KIT_AXE));
-        assertEquals("RHT5", parsed.get("alice").get(TierUtils.KIT_MACE));
-        assertFalse(parsed.get("alice").containsKey(TierUtils.KIT_NETHPOT));
-        assertFalse(parsed.containsKey("blank"));
+        assertEquals("LT2", parsed.kits().get("alice").get(TierUtils.KIT_SWORD));
+        assertEquals("HT1", parsed.kits().get("alice").get(TierUtils.KIT_MACE));
+        assertEquals("HT1", parsed.best().get("alice").tierCode());
+        assertEquals(TierUtils.KIT_MACE, parsed.best().get("alice").kit());
+        assertFalse(parsed.kits().containsKey("42"));
     }
 
     @Test
-    void parsesPeakMatrixAndRejectsRetiredValues() {
+    void parsesDirectusHistoricalStatsAndRejectsWrongTierKinds() {
         String json = """
-                [{"Name":"Bob","Sword":"HT2","Axe":"rlt1","Crystal":"LT3","SMP":"HT6"}]
+                [
+                  {"player_id":{"current_name":"Alice"},"game_mode_id":{"slug":"axe"},"retired_tier":"rlt2","peak_tier":"HT1"},
+                  {"player_id":{"current_name":"Bob"},"game_mode_id":{"slug":"smp"},"retired_tier":"HT2","peak_tier":"RHT1"}
+                ]
                 """;
 
-        Map<String, Map<String, String>> parsed = RankService.parseTierMatrix(json, RankService.MatrixKind.PEAK);
+        RankService.HistoricalData parsed = RankService.parsePlayerModeStats(json);
 
-        assertEquals(Map.of(TierUtils.KIT_SWORD, "HT2", TierUtils.KIT_CRYSTAL, "LT3"), parsed.get("bob"));
+        assertEquals("RLT2", parsed.retired().get("alice").get(TierUtils.KIT_AXE));
+        assertEquals("HT1", parsed.peaks().get("alice").get(TierUtils.KIT_AXE));
+        assertFalse(parsed.retired().containsKey("bob"));
+        assertFalse(parsed.peaks().containsKey("bob"));
     }
 
     @Test
@@ -78,10 +85,11 @@ class RankServiceTest {
     }
 
     @Test
-    void emptyArrayClearsAndInvalidRootFailsParsing() {
-        assertTrue(RankService.parseTierMatrix("[]", RankService.MatrixKind.PEAK).isEmpty());
-        assertThrows(JsonParseException.class,
-                () -> RankService.parseTierMatrix("{}", RankService.MatrixKind.RETIRED));
+    void emptyArraysClearAndInvalidRootsFailParsing() {
+        assertTrue(RankService.parsePlacements("[]").kits().isEmpty());
+        assertTrue(RankService.parsePlayerModeStats("[]").peaks().isEmpty());
+        assertThrows(JsonParseException.class, () -> RankService.parsePlacements("{}"));
+        assertThrows(JsonParseException.class, () -> RankService.parsePlayerModeStats("{}"));
     }
 
     @Test

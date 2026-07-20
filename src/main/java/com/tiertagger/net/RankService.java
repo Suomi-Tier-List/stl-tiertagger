@@ -7,7 +7,6 @@ import com.tiertagger.util.TierUtils;
 
 import java.io.IOException;
 import java.net.URI;
-import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -18,16 +17,22 @@ import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Fetches rank data from a public Google Sheet JSON (via opensheet) and provides name->rank lookup.
+ * Fetches rank data from the public SuomiTierList Directus database and provides name->rank lookup.
  */
 public final class RankService {
     private static final long DEFAULT_REFRESH_MILLIS = Duration.ofMinutes(5).toMillis();
-    private static final String SHEET_ID = "1DffW3V7NLXyvgm8pdgT4FrItol2Gnp3gj_R5AVNYvgo";
-    private static final List<String> KIT_TABS = List.of(
-            "⚔️ Beast", "🪓 Axe", "🍖 NethPot", "🍎 UHC", "🍷 DiaPot", "🌄 Crystal", "🛡️ SMP", "🔨Mace"
-    );
-    private static final String RETIRED_TAB = "Retired";
-    private static final String PEAK_TIER_TAB = "Peak Tier";
+    private static final int DATABASE_PAGE_SIZE = 5000;
+    private static final String DATABASE_URL = "https://data.suomitierlist.com";
+    private static final String PLACEMENTS_ENDPOINT = DATABASE_URL
+            + "/items/placements?fields=player_id.current_name,game_mode_id.slug,tier,rank"
+            + "&sort=game_mode_id.sort_order,tier,rank,position";
+    private static final String STATS_ENDPOINT = DATABASE_URL
+            + "/items/player_mode_stats?fields=player_id.current_name,game_mode_id.slug,peak_tier,retired_tier"
+            + "&sort=game_mode_id.sort_order,id";
+    private static final java.util.regex.Pattern RETIRED_TIER_PATTERN =
+            java.util.regex.Pattern.compile("R[HL]T[1-5]");
+    private static final java.util.regex.Pattern PEAK_TIER_PATTERN =
+            java.util.regex.Pattern.compile("[HL]T[1-5]");
     private static final List<String> SCORING_KITS = List.of(
             TierUtils.KIT_SWORD,
             TierUtils.KIT_AXE,
@@ -52,9 +57,6 @@ public final class RankService {
     });
 
     private volatile DataSnapshot snapshot = DataSnapshot.empty();
-    private volatile List<String> kitEndpoints = new ArrayList<>();
-    private volatile String retiredEndpoint = null;
-    private volatile String peakTierEndpoint = null;
     private volatile long refreshMillis = DEFAULT_REFRESH_MILLIS;
     private volatile boolean started = false;
     private final Object scheduleLock = new Object();
@@ -67,32 +69,9 @@ public final class RankService {
 
     private RankService() {}
 
-    private static String encodeTab(String tab) {
-        String enc = URLEncoder.encode(tab, StandardCharsets.UTF_8);
-        return enc.replace("+", "%20");
-    }
-
     private void loadFromConfig() {
         var cfg = ConfigManager.get();
         this.refreshMillis = Duration.ofMinutes(cfg.refreshMinutes).toMillis();
-        List<String> eps = new ArrayList<>();
-        for (String rawTab : KIT_TABS) {
-            String tab = normalizeTabName(rawTab);
-            String url = "https://opensheet.elk.sh/" + SHEET_ID + "/" + encodeTab(tab);
-            eps.add(url);
-        }
-        this.kitEndpoints = eps;
-        this.retiredEndpoint = "https://opensheet.elk.sh/" + SHEET_ID + "/" + encodeTab(RETIRED_TAB);
-        this.peakTierEndpoint = "https://opensheet.elk.sh/" + SHEET_ID + "/" + encodeTab(PEAK_TIER_TAB);
-    }
-
-    private static String normalizeTabName(String tab) {
-        if (tab == null) return null;
-        String t = tab.trim();
-        // Only special-case the Mace tab: some sheets are named "🔨Mace" (no space) while
-        // configs may have "🔨 Mace" (with space). Do NOT alter other tabs.
-        if (t.equals("🔨 Mace")) return "🔨Mace";
-        return t;
     }
 
     public void start() {
@@ -188,39 +167,29 @@ public final class RankService {
 
     private void refresh() {
         if (!refreshInProgress.compareAndSet(false, true)) return;
-        Map<String, Best> aggregateBest = new HashMap<>();
-        Map<String, Map<String, String>> aggregateKits = new LinkedHashMap<>();
-        Map<String, Map<String, String>> retired = null;
-        Map<String, Map<String, String>> peaks = null;
         List<String> failures = new ArrayList<>();
 
         try {
-            for (String endpoint : kitEndpoints) {
-                try {
-                    String kitName = endpoint.substring(endpoint.lastIndexOf('/') + 1);
-                    mergeInto(aggregateBest, aggregateKits, fetchJson(endpoint), kitName);
-                } catch (IOException | InterruptedException | RuntimeException e) {
-                    recordFailure(failures, endpoint, e);
-                }
+            ActiveData active = null;
+            HistoricalData historical = null;
+            try {
+                active = parsePlacements(fetchAllRows(PLACEMENTS_ENDPOINT));
+            } catch (IOException | InterruptedException | RuntimeException e) {
+                recordFailure(failures, PLACEMENTS_ENDPOINT, e);
             }
             try {
-                retired = fetchTierMatrix(retiredEndpoint, MatrixKind.RETIRED);
+                historical = parsePlayerModeStats(fetchAllRows(STATS_ENDPOINT));
             } catch (IOException | InterruptedException | RuntimeException e) {
-                recordFailure(failures, retiredEndpoint, e);
-            }
-            try {
-                peaks = fetchTierMatrix(peakTierEndpoint, MatrixKind.PEAK);
-            } catch (IOException | InterruptedException | RuntimeException e) {
-                recordFailure(failures, peakTierEndpoint, e);
+                recordFailure(failures, STATS_ENDPOINT, e);
             }
             failedEndpoints = List.copyOf(failures);
             RefreshDecision endpointDecision = refreshDecision(failures.isEmpty(), false);
             if (endpointDecision.commitSnapshot()) {
                 DataSnapshot next = new DataSnapshot(
-                        Collections.unmodifiableMap(new HashMap<>(aggregateBest)),
-                        immutableOrderedTierSnapshot(aggregateKits),
-                        immutableOrderedTierSnapshot(retired),
-                        immutableOrderedTierSnapshot(peaks)
+                        Collections.unmodifiableMap(new HashMap<>(active.best)),
+                        immutableOrderedTierSnapshot(active.kits),
+                        immutableOrderedTierSnapshot(historical.retired),
+                        immutableOrderedTierSnapshot(historical.peaks)
                 );
                 DataSnapshot previous = snapshot;
                 RefreshDecision decision = refreshDecision(true, !next.equals(previous));
@@ -249,6 +218,42 @@ public final class RankService {
         return resp.body();
     }
 
+    private String fetchAllRows(String endpoint) throws IOException, InterruptedException {
+        JsonArray rows = new JsonArray();
+        int offset = 0;
+        int expectedCount = Integer.MAX_VALUE;
+
+        while (offset < expectedCount) {
+            String separator = endpoint.contains("?") ? "&" : "?";
+            String pageJson = fetchJson(endpoint + separator + "limit=" + DATABASE_PAGE_SIZE
+                    + "&offset=" + offset + "&meta=filter_count");
+            JsonObject root = requireDatabaseResponse(pageJson);
+            JsonArray page = root.getAsJsonArray("data");
+            JsonObject meta = root.getAsJsonObject("meta");
+            if (meta != null && meta.has("filter_count")) {
+                expectedCount = meta.get("filter_count").getAsInt();
+            }
+            for (JsonElement row : page) rows.add(row);
+            if (page.isEmpty()) break;
+            offset += page.size();
+            if (meta == null && page.size() < DATABASE_PAGE_SIZE) break;
+        }
+
+        if (expectedCount != Integer.MAX_VALUE && rows.size() != expectedCount) {
+            throw new JsonParseException("Database returned " + rows.size() + " of " + expectedCount + " rows");
+        }
+        return rows.toString();
+    }
+
+    private static JsonObject requireDatabaseResponse(String json) {
+        JsonElement root = JsonParser.parseString(json);
+        if (!root.isJsonObject() || !root.getAsJsonObject().has("data")
+                || !root.getAsJsonObject().get("data").isJsonArray()) {
+            throw new JsonParseException("Database response must contain a data array");
+        }
+        return root.getAsJsonObject();
+    }
+
     private static void recordFailure(List<String> failures, String endpoint, Exception error) {
         failures.add(endpointLabel(endpoint));
         if (error instanceof InterruptedException) Thread.currentThread().interrupt();
@@ -268,100 +273,79 @@ public final class RankService {
 
     private static String endpointLabel(String endpoint) {
         if (endpoint == null) return "unknown";
-        int slash = endpoint.lastIndexOf('/');
-        return displayTabNameForUser(decodeTabName(slash >= 0 ? endpoint.substring(slash + 1) : endpoint));
+        if (endpoint.startsWith(PLACEMENTS_ENDPOINT)) return "placements";
+        if (endpoint.startsWith(STATS_ENDPOINT)) return "player_mode_stats";
+        int query = endpoint.indexOf('?');
+        String path = query >= 0 ? endpoint.substring(0, query) : endpoint;
+        int slash = path.lastIndexOf('/');
+        return slash >= 0 ? path.substring(slash + 1) : path;
     }
 
-    private Map<String, Map<String, String>> fetchTierMatrix(String endpoint, MatrixKind kind)
-            throws IOException, InterruptedException {
-        return parseTierMatrix(fetchJson(endpoint), kind);
-    }
-
-    private void mergeInto(Map<String, Best> aggregateBest, Map<String, Map<String, String>> aggregateKits, String json, String kitNameEncoded) {
+    static ActiveData parsePlacements(String json) {
         JsonElement root = JsonParser.parseString(json);
-        if (!root.isJsonArray()) throw new JsonParseException("Kit sheet response must be an array");
+        if (!root.isJsonArray()) throw new JsonParseException("Placements response must be an array");
         JsonArray arr = root.getAsJsonArray();
-        
-        String decodedKitName = decodeTabName(kitNameEncoded);
-        String kitCanonical = TierUtils.canonicalKit(decodedKitName);
+        Map<String, Best> aggregateBest = new HashMap<>();
+        Map<String, Map<String, String>> aggregateKits = new LinkedHashMap<>();
 
         for (JsonElement el : arr) {
             if (!el.isJsonObject()) continue;
             JsonObject obj = el.getAsJsonObject();
-
-            // First, handle the sheet schema like:
-            //  "Tier 1 Rank": "H" | "L",  "Tier 1": "PlayerName",
-            //  "Tier 2 Rank": "H" | "L",  "Tier 2": "PlayerName", ...
-            boolean anyPair = false;
-            for (int n = 1; n <= 5; n++) {
-                String rankKey = "Tier " + n + " Rank";
-                String nameKey = "Tier " + n;
-                if (obj.has(rankKey) || obj.has(nameKey)) {
-                    String rankVal = getString(obj.get(rankKey));
-                    String nameVal = getString(obj.get(nameKey));
-                    if (nameVal != null && !nameVal.isBlank() && rankVal != null && !rankVal.isBlank()) {
-                        String code = hlToTierCode(rankVal, n);
-                        if (code != null) {
-                            for (String player : splitPlayers(nameVal)) {
-                                putBest(aggregateBest, player, code, kitNameEncoded);
-                                putKit(aggregateKits, player, kitCanonical, code);
-                                anyPair = true;
-                            }
-                        }
-                    }
-                }
-            }
-            if (anyPair) continue; // handled via paired columns
-
-            // Generic heuristic fallback (older assumptions)
-            String name = null;
-            String tierCode = null;
-            for (Map.Entry<String, JsonElement> entry : obj.entrySet()) {
-                String key = entry.getKey();
-                String val = getString(entry.getValue());
-                if (val == null || val.isBlank()) continue;
-                String lk = key.toLowerCase(Locale.ROOT);
-                if (name == null && (lk.contains("name") || lk.contains("player"))) {
-                    name = val;
-                }
-                if (tierCode == null && (lk.contains("tier") || lk.contains("rank"))) {
-                    String t = normalizeTier(val);
-                    if (t != null) tierCode = t;
-                }
-            }
-            if (name == null || tierCode == null) {
-                int idx = 0;
-                for (Map.Entry<String, JsonElement> entry : obj.entrySet()) {
-                    String val = getString(entry.getValue());
-                    if (val == null || val.isBlank()) { idx++; continue; }
-                    if (idx == 1 && name == null) name = val; // 2nd column
-                    if (tierCode == null) {
-                        String t = normalizeTier(val);
-                        if (t != null) tierCode = t;
-                    }
-                    idx++;
-                }
-            }
-            if (name != null && !name.isBlank() && tierCode != null) {
-                putBest(aggregateBest, name, tierCode, kitNameEncoded);
-                putKit(aggregateKits, name, kitCanonical, tierCode);
-            }
+            String player = relatedString(obj, "player_id", "current_name");
+            String kit = TierUtils.canonicalKit(relatedString(obj, "game_mode_id", "slug"));
+            Integer tier = getInteger(obj.get("tier"));
+            String code = tier == null ? null : hlToTierCode(getString(obj.get("rank")), tier);
+            if (player == null || kit == null || code == null) continue;
+            putBest(aggregateBest, player, code, kit);
+            putKit(aggregateKits, player, kit, code);
         }
+        return new ActiveData(aggregateBest, aggregateKits);
+    }
+
+    static HistoricalData parsePlayerModeStats(String json) {
+        JsonElement root = JsonParser.parseString(json);
+        if (!root.isJsonArray()) throw new JsonParseException("Player mode stats response must be an array");
+        Map<String, Map<String, String>> retired = new LinkedHashMap<>();
+        Map<String, Map<String, String>> peaks = new LinkedHashMap<>();
+        for (JsonElement el : root.getAsJsonArray()) {
+            if (!el.isJsonObject()) continue;
+            JsonObject obj = el.getAsJsonObject();
+            String player = relatedString(obj, "player_id", "current_name");
+            String kit = TierUtils.canonicalKit(relatedString(obj, "game_mode_id", "slug"));
+            if (player == null || kit == null) continue;
+            String retiredTier = normalizeHistoricalTier(getString(obj.get("retired_tier")), true);
+            String peakTier = normalizeHistoricalTier(getString(obj.get("peak_tier")), false);
+            if (retiredTier != null) putKit(retired, player, kit, retiredTier);
+            if (peakTier != null) putKit(peaks, player, kit, peakTier);
+        }
+        return new HistoricalData(retired, peaks);
+    }
+
+    private static String relatedString(JsonObject row, String relation, String field) {
+        JsonElement value = row.get(relation);
+        if (value == null || !value.isJsonObject()) return null;
+        return trimToNull(getString(value.getAsJsonObject().get(field)));
+    }
+
+    private static Integer getInteger(JsonElement value) {
+        if (value == null || value.isJsonNull()) return null;
+        try {
+            return value.getAsInt();
+        } catch (RuntimeException ignored) {
+            return null;
+        }
+    }
+
+    private static String normalizeHistoricalTier(String value, boolean retired) {
+        String tier = trimToNull(value);
+        if (tier == null) return null;
+        tier = tier.toUpperCase(Locale.ROOT);
+        java.util.regex.Pattern pattern = retired ? RETIRED_TIER_PATTERN : PEAK_TIER_PATTERN;
+        return pattern.matcher(tier).matches() ? tier : null;
     }
 
     private static String getString(JsonElement e) {
         return (e == null || e.isJsonNull()) ? null : e.getAsString();
-    }
-
-    private static List<String> splitPlayers(String s) {
-        // Split on commas or newlines; trim entries
-        String[] parts = s.split("[\n,]+");
-        List<String> out = new ArrayList<>();
-        for (String p : parts) {
-            String x = p.trim();
-            if (!x.isEmpty()) out.add(x);
-        }
-        return out;
     }
 
     private static String normalizePlayerKey(String name) {
@@ -383,18 +367,18 @@ public final class RankService {
         return normalizeTier(x); // fallback if already HTn/LTn form
     }
 
-    private void putBest(Map<String, Best> aggregate, String playerName, String tierCode, String kitNameEncoded) {
+    private static void putBest(Map<String, Best> aggregate, String playerName, String tierCode, String kit) {
         if (playerName == null || playerName.isBlank() || tierCode == null) return;
         int score = TierUtils.tierScore(tierCode);
         if (score == Integer.MAX_VALUE) return;
         String key = playerName.toLowerCase(Locale.ROOT);
         Best existing = aggregate.get(key);
         if (existing == null || score < existing.score) {
-            aggregate.put(key, new Best(tierCode, kitNameEncoded, score));
+            aggregate.put(key, new Best(tierCode, kit, score));
         }
     }
 
-    private void putKit(Map<String, Map<String, String>> aggregateKits, String playerName, String canonicalKit, String tierCode) {
+    private static void putKit(Map<String, Map<String, String>> aggregateKits, String playerName, String canonicalKit, String tierCode) {
         if (playerName == null || playerName.isBlank() || canonicalKit == null || canonicalKit.isBlank() || tierCode == null) return;
         aggregateKits.computeIfAbsent(playerName.toLowerCase(Locale.ROOT), k -> new LinkedHashMap<>())
                 .put(canonicalKit, tierCode);
@@ -521,9 +505,9 @@ public final class RankService {
         return Collections.unmodifiableMap(snapshot);
     }
 
-    static Map<String, String> visiblePeaks(Map<String, String> baseline, Map<String, String> sheetPeaks) {
+    static Map<String, String> visiblePeaks(Map<String, String> baseline, Map<String, String> storedPeaks) {
         Map<String, String> visible = new LinkedHashMap<>();
-        for (Map.Entry<String, String> entry : sheetPeaks.entrySet()) {
+        for (Map.Entry<String, String> entry : storedPeaks.entrySet()) {
             String baselineTier = baseline.get(entry.getKey());
             if (baselineTier == null) continue;
             int baselineScore = TierUtils.tierScore(stripRetiredPrefix(baselineTier));
@@ -572,71 +556,10 @@ public final class RankService {
 
     private static String displayTabNameForUser(String decodedTabName) {
         if (decodedTabName == null) return null;
-        // In-game rename only: keep sheet tab names unchanged, but display Sword instead of Beast
+        // Legacy display compatibility for cached/older Sword data.
         if (decodedTabName.contains("Beast")) return decodedTabName.replace("Beast", "Sword");
         if (decodedTabName.contains("beast")) return decodedTabName.replace("beast", "sword");
         return decodedTabName;
-    }
-
-    static Map<String, Map<String, String>> parseTierMatrix(String json, MatrixKind kind) {
-        JsonElement root = JsonParser.parseString(json);
-        if (!root.isJsonArray()) throw new JsonParseException("Tier sheet response must be an array");
-
-        Map<String, Map<String, String>> mutable = new LinkedHashMap<>();
-        for (JsonElement element : root.getAsJsonArray()) {
-            if (!element.isJsonObject()) continue;
-            JsonObject row = element.getAsJsonObject();
-            Iterator<Map.Entry<String, JsonElement>> entries = row.entrySet().iterator();
-            if (!entries.hasNext()) continue;
-            String playerKey = normalizePlayerKey(getString(entries.next().getValue()));
-            if (playerKey == null) continue;
-
-            Map<String, String> playerTiers = mutable.computeIfAbsent(playerKey, ignored -> new LinkedHashMap<>());
-            for (Map.Entry<String, JsonElement> cell : row.entrySet()) {
-                String kit = matrixHeaderToKit(cell.getKey());
-                if (kit == null) continue;
-                String tier = trimToNull(getString(cell.getValue()));
-                if (tier == null) continue;
-                tier = tier.toUpperCase(Locale.ROOT);
-                if (kind.accepts(tier)) playerTiers.put(kit, tier);
-            }
-        }
-
-        Map<String, Map<String, String>> result = new LinkedHashMap<>();
-        for (Map.Entry<String, Map<String, String>> entry : mutable.entrySet()) {
-            if (!entry.getValue().isEmpty()) result.put(entry.getKey(), Map.copyOf(entry.getValue()));
-        }
-        return immutableOrderedTierSnapshot(result);
-    }
-
-    private static String matrixHeaderToKit(String header) {
-        if (header == null) return null;
-        return switch (header.trim().toLowerCase(Locale.ROOT)) {
-            case "sword" -> TierUtils.KIT_SWORD;
-            case "axe" -> TierUtils.KIT_AXE;
-            case "nethpot" -> TierUtils.KIT_NETHPOT;
-            case "uhc" -> TierUtils.KIT_UHC;
-            case "diapot" -> TierUtils.KIT_DIAPOT;
-            case "crystal" -> TierUtils.KIT_CRYSTAL;
-            case "smp" -> TierUtils.KIT_SMP;
-            case "mace" -> TierUtils.KIT_MACE;
-            default -> null;
-        };
-    }
-
-    enum MatrixKind {
-        RETIRED("R[HL]T[1-5]"),
-        PEAK("[HL]T[1-5]");
-
-        private final java.util.regex.Pattern tierPattern;
-
-        MatrixKind(String pattern) {
-            this.tierPattern = java.util.regex.Pattern.compile(pattern);
-        }
-
-        boolean accepts(String tier) {
-            return tier != null && tierPattern.matcher(tier).matches();
-        }
     }
 
     private static int kitPriority(String kit) {
@@ -654,7 +577,14 @@ public final class RankService {
         };
     }
 
-    private record Best(String tierCode, String kit, int score) {}
+    record Best(String tierCode, String kit, int score) {}
+
+    static record ActiveData(Map<String, Best> best, Map<String, Map<String, String>> kits) {}
+
+    static record HistoricalData(
+            Map<String, Map<String, String>> retired,
+            Map<String, Map<String, String>> peaks
+    ) {}
 
     private record DataSnapshot(
             Map<String, Best> nameToBest,
