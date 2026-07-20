@@ -4,6 +4,7 @@ import com.google.gson.JsonParseException;
 import com.tiertagger.util.TierUtils;
 import org.junit.jupiter.api.Test;
 
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -11,33 +12,46 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class RankServiceTest {
     @Test
-    void parsesRetiredMatrixByHeadersAndUsesLastValidDuplicate() {
+    void parsesDirectusPlacementsWithExpandedRelations() {
         String json = """
-                [
-                  {"Player":" Alice ","Sword":"rht3","Axe":"RLT2","NethPot":"HT1","Unknown":"RHT1"},
-                  {"Player":"alice","Sword":"RLT2","Mace":"RHT5"},
-                  {"Player":"Blank","Sword":"","Axe":"invalid"}
-                ]
+                {"data":[
+                  {"player_id":{"current_name":" Alice "},"game_mode_id":{"slug":"sword"},"tier":2,"rank":"H"},
+                  {"player_id":{"current_name":"Alice"},"game_mode_id":{"slug":"axe"},"tier":1,"rank":"L"},
+                  {"player_id":null,"game_mode_id":{"slug":"mace"},"tier":1,"rank":"H"},
+                  {"player_id":{"current_name":"Bad"},"game_mode_id":{"slug":"unknown"},"tier":7,"rank":"X"}
+                ]}
                 """;
+        Map<String, RankService.Best> best = new HashMap<>();
+        Map<String, Map<String, String>> kits = new LinkedHashMap<>();
 
-        Map<String, Map<String, String>> parsed = RankService.parseTierMatrix(json, RankService.MatrixKind.RETIRED);
+        RankService.parsePlacements(json, best, kits);
 
-        assertEquals("RLT2", parsed.get("alice").get(TierUtils.KIT_SWORD));
-        assertEquals("RLT2", parsed.get("alice").get(TierUtils.KIT_AXE));
-        assertEquals("RHT5", parsed.get("alice").get(TierUtils.KIT_MACE));
-        assertFalse(parsed.get("alice").containsKey(TierUtils.KIT_NETHPOT));
-        assertFalse(parsed.containsKey("blank"));
+        assertEquals(Map.of(TierUtils.KIT_SWORD, "HT2", TierUtils.KIT_AXE, "LT1"), kits.get("alice"));
+        assertEquals("LT1", best.get("alice").tierCode());
+        assertEquals(TierUtils.KIT_AXE, best.get("alice").kit());
+        assertFalse(kits.containsKey("bad"));
     }
 
     @Test
-    void parsesPeakMatrixAndRejectsRetiredValues() {
+    void parsesDirectusHistoricalStats() {
         String json = """
-                [{"Name":"Bob","Sword":"HT2","Axe":"rlt1","Crystal":"LT3","SMP":"HT6"}]
+                {"data":[
+                  {"player_id":{"current_name":"Alice"},"game_mode_id":{"slug":"sword"},"peak_tier":"ht1","retired_tier":"RLT2"},
+                  {"player_id":{"current_name":"Alice"},"game_mode_id":{"slug":"mace"},"peak_tier":"RHT1","retired_tier":"bad"}
+                ]}
                 """;
 
-        Map<String, Map<String, String>> parsed = RankService.parseTierMatrix(json, RankService.MatrixKind.PEAK);
+        RankService.HistoricalTiers parsed = RankService.parsePlayerModeStats(json);
 
-        assertEquals(Map.of(TierUtils.KIT_SWORD, "HT2", TierUtils.KIT_CRYSTAL, "LT3"), parsed.get("bob"));
+        assertEquals(Map.of(TierUtils.KIT_SWORD, "RLT2"), parsed.retired().get("alice"));
+        assertEquals(Map.of(TierUtils.KIT_SWORD, "HT1"), parsed.peaks().get("alice"));
+    }
+
+    @Test
+    void directusParsersRejectMissingDataEnvelope() {
+        assertThrows(JsonParseException.class,
+                () -> RankService.parsePlacements("[]", new HashMap<>(), new LinkedHashMap<>()));
+        assertThrows(JsonParseException.class, () -> RankService.parsePlayerModeStats("{}"));
     }
 
     @Test
@@ -75,13 +89,6 @@ class RankServiceTest {
         assertEquals(TierUtils.KIT_SWORD, tied.kit);
         assertEquals("RHT2", tied.tierCode);
         assertEquals("HT2", tied.baseTierCode);
-    }
-
-    @Test
-    void emptyArrayClearsAndInvalidRootFailsParsing() {
-        assertTrue(RankService.parseTierMatrix("[]", RankService.MatrixKind.PEAK).isEmpty());
-        assertThrows(JsonParseException.class,
-                () -> RankService.parseTierMatrix("{}", RankService.MatrixKind.RETIRED));
     }
 
     @Test
