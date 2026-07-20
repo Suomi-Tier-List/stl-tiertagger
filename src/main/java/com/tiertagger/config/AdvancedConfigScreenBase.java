@@ -202,13 +202,12 @@ public class AdvancedConfigScreenBase extends Screen {
         int startX = getFooterLeft() + getFooterWidth() - totalBtnWidth - getBarPadding();
         int footerY = getFooterTop() + (FOOTER_HEIGHT - 20) / 2;
 
-        addFixedThemedButton(Text.translatable("gui.cancel"),
+        addFixedThemedButton(Text.translatable("tt.action.close"),
                 ignored -> MinecraftClient.getInstance().setScreen(parent),
                 startX, footerY, btnWidth, 20, ButtonStyle.SECONDARY, () -> false);
 
         saveButton = addFixedThemedButton(Text.translatable("tt.action.save"), ignored -> {
             saveAllSettings();
-            close();
         }, startX + btnWidth + gap, footerY, btnWidth, 20, ButtonStyle.PRIMARY, () -> false);
         saveButton.active = dirty;
 

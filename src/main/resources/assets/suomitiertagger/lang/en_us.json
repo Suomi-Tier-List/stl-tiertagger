@@ -104,6 +104,7 @@
   "tt.update.restart": "Käynnistä uudelleen nyt",
   "tt.update.continue": "Jatka peliin",
   "tt.action.save": "Tallenna",
+  "tt.action.close": "Sulje",
   "tt.action.revert": "Kumoa muutokset",
   "tt.state.unsaved": "Tallentamattomia muutoksia",
   "tt.state.saved": "Kaikki muutokset tallennettu",
