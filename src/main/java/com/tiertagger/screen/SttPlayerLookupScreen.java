@@ -29,7 +29,7 @@ public class SttPlayerLookupScreen extends Screen {
     private static final int SKIN_WIDTH = 160;
     private static final int SKIN_HEIGHT = 300;
     private static final int COLUMN_GAP = 48;
-    private static final int CLOSE_BUTTON_WIDTH = 50;
+    private static final int CLOSE_BUTTON_WIDTH = 20;
     private static final int CLOSE_BUTTON_HEIGHT = 20;
     private static final Identifier KIT_ICON_FONT = Identifier.fromNamespaceAndPath("minecraft", "tiertagger-icons");
     private static final int ICON_FONT_HEIGHT = 22;
@@ -50,7 +50,7 @@ public class SttPlayerLookupScreen extends Screen {
 
     @Override
     protected void init() {
-        addRenderableWidget(Button.builder(Component.translatable("gui.close"), button -> onClose())
+        addRenderableWidget(Button.builder(Component.literal("X"), button -> onClose())
                 .bounds(this.width - CLOSE_BUTTON_WIDTH - 10, 10, CLOSE_BUTTON_WIDTH, CLOSE_BUTTON_HEIGHT)
                 .build());
         if (minecraft != null && !data.playerName().isBlank()) {
