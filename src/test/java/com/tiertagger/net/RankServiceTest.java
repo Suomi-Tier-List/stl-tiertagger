@@ -11,6 +11,47 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class RankServiceTest {
     @Test
+    void parsesDirectusPlacementsIntoCanonicalKitTiers() {
+        String json = """
+                {"data":[
+                  {"tier":1,"rank":"H","player_id":{"current_name":" Alice "},"game_mode_id":{"slug":"sword"}},
+                  {"tier":2,"rank":"L","player_id":{"current_name":"Bob"},"game_mode_id":{"slug":"nethpot"}},
+                  {"tier":9,"rank":"H","player_id":{"current_name":"Ignored"},"game_mode_id":{"slug":"axe"}},
+                  {"tier":1,"rank":"H","player_id":null,"game_mode_id":{"slug":"axe"}}
+                ]}
+                """;
+
+        Map<String, Map<String, String>> parsed = RankService.parsePlacementTiers(json);
+
+        assertEquals("HT1", parsed.get("alice").get(TierUtils.KIT_SWORD));
+        assertEquals("LT2", parsed.get("bob").get(TierUtils.KIT_NETHPOT));
+        assertFalse(parsed.containsKey("ignored"));
+    }
+
+    @Test
+    void parsesDirectusPeakAndRetiredStats() {
+        String json = """
+                {"data":[
+                  {"peak_tier":"HT1","retired_tier":"RLT2","player_id":{"current_name":"Alice"},"game_mode_id":{"slug":"sword"}},
+                  {"peak_tier":"invalid","retired_tier":"ht3","player_id":{"current_name":"Bob"},"game_mode_id":{"slug":"mace"}}
+                ]}
+                """;
+
+        RankService.ParsedStats parsed = RankService.parseStats(json);
+
+        assertEquals("HT1", parsed.peaks().get("alice").get(TierUtils.KIT_SWORD));
+        assertEquals("RLT2", parsed.retired().get("alice").get(TierUtils.KIT_SWORD));
+        assertEquals("RHT3", parsed.retired().get("bob").get(TierUtils.KIT_MACE));
+        assertFalse(parsed.peaks().containsKey("bob"));
+    }
+
+    @Test
+    void rejectsInvalidDirectusEnvelope() {
+        assertThrows(JsonParseException.class, () -> RankService.parsePlacementTiers("[]"));
+        assertThrows(JsonParseException.class, () -> RankService.parseStats("{\"data\":{}}"));
+    }
+
+    @Test
     void parsesRetiredMatrixByHeadersAndUsesLastValidDuplicate() {
         String json = """
                 [
