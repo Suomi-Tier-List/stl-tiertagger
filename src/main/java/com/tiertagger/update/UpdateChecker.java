@@ -9,7 +9,6 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.Executors;
 
 /**
  * Checks a remote update endpoint for newer builds
@@ -60,7 +59,9 @@ public final class UpdateChecker {
 
     /** Fire-and-forget async check on a background thread. */
     public void checkAsync() {
-        CompletableFuture.runAsync(this::checkOnce, Executors.newSingleThreadExecutor());
+        State.checked = false;
+        State.latest = null;
+        CompletableFuture.runAsync(this::checkOnce);
     }
 
     private void checkOnce() {
@@ -79,6 +80,9 @@ public final class UpdateChecker {
                 mcVersionForLookup = "unknown";
             }
 
+            System.out.println("[SuomiTierTagger] Checking for updates: current="
+                    + currentVersion + ", minecraft=" + mcVersionForLookup);
+
             HttpRequest req = HttpRequest.newBuilder(URI.create(UPDATE_URL))
                     .header("Accept", "application/json")
                     .timeout(Duration.ofSeconds(10))
@@ -87,16 +91,21 @@ public final class UpdateChecker {
 
             HttpResponse<String> resp = http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
             if (resp.statusCode() / 100 != 2) {
-                State.checked = true;
+                System.err.println("[SuomiTierTagger] Update check returned HTTP " + resp.statusCode());
                 return;
             }
 
             UpdateInfo info = parseAndCompare(resp.body(), currentVersion, mcVersionForLookup, builtForMcVersion);
             if (info != null) {
                 State.latest = info;
+                System.out.println("[SuomiTierTagger] Update available: "
+                        + currentVersion + " -> " + info.latestVersion);
+            } else {
+                System.out.println("[SuomiTierTagger] No update available for Minecraft " + mcVersionForLookup);
             }
-        } catch (Exception ignored) {
+        } catch (Exception error) {
             // Do not crash the game if the update endpoint is unreachable.
+            System.err.println("[SuomiTierTagger] Update check failed: " + safeMessage(error));
         } finally {
             State.checked = true;
         }
@@ -129,9 +138,19 @@ public final class UpdateChecker {
 
     private static String getGameMinecraftVersion() {
         try {
+            // Fabric exposes Minecraft itself as a mod. Its metadata version is the actual
+            // game version, independent of launcher profile names such as
+            // "fabric-loader-0.19.3-26.2".
+            String metadataVersion = FabricLoader.getInstance()
+                    .getModContainer("minecraft")
+                    .map(c -> c.getMetadata().getVersion().getFriendlyString())
+                    .map(UpdateChecker::normalizeMcVersion)
+                    .orElse(null);
+            if (metadataVersion != null) return metadataVersion;
+
             net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
             if (mc != null) {
-                String v = trimToNull(mc.getLaunchedVersion());
+                String v = normalizeMcVersion(mc.getLaunchedVersion());
                 if (v != null) return v;
             }
 
@@ -168,6 +187,11 @@ public final class UpdateChecker {
         if (s == null) return null;
         String t = s.trim();
         return t.isEmpty() ? null : t;
+    }
+
+    private static String safeMessage(Exception error) {
+        String message = error.getMessage();
+        return message == null || message.isBlank() ? error.getClass().getSimpleName() : message;
     }
 
     private UpdateInfo parseAndCompare(String json, String currentVersion, String mcVersion, String builtForMcVersion) {
