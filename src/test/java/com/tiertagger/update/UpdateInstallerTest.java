@@ -21,15 +21,18 @@ class UpdateInstallerTest {
     Path temporaryDirectory;
 
     @Test
-    void verifiesExpectedSha256AndRejectsMismatch() throws IOException {
+    void verifiesExpectedHashesAndRejectsMismatch() throws IOException {
         Path file = temporaryDirectory.resolve("update.jar");
         Files.writeString(file, "verified update", StandardCharsets.UTF_8);
 
-        assertDoesNotThrow(() -> UpdateInstaller.verifySha256(
-                file, "59f19f34399b14e5f1628642e9ce341d660094ba76898e4db6b1875f525b6a6a"));
-        assertThrows(IOException.class, () -> UpdateInstaller.verifySha256(
-                file, "0000000000000000000000000000000000000000000000000000000000000000"));
-        assertThrows(IOException.class, () -> UpdateInstaller.verifySha256(file, null));
+        assertDoesNotThrow(() -> UpdateInstaller.verifyHash(file, "SHA-256",
+                "59f19f34399b14e5f1628642e9ce341d660094ba76898e4db6b1875f525b6a6a"));
+        assertDoesNotThrow(() -> UpdateInstaller.verifyHash(file, "SHA-512",
+                "475ce9ffbf5a4de2b7640d459c02c74a7b76c4d1153083b394de8dbf326fa5c3"
+                        + "8632d9e3e2cffbcefa7f9f3f19a10ac113a44d896975320a54adb0171a211184"));
+        assertThrows(IOException.class, () -> UpdateInstaller.verifyHash(file, "SHA-256",
+                "0000000000000000000000000000000000000000000000000000000000000000"));
+        assertThrows(IOException.class, () -> UpdateInstaller.verifyHash(file, "SHA-512", null));
     }
 
     @Test
