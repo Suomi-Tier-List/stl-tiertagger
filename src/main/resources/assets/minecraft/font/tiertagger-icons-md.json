@@ -67,7 +67,7 @@
       "type": "bitmap",
       "file": "suomitiertagger:stt/vanilla.png",
       "ascent": 8,
-      "height": 9,
+      "height": 10,
       "chars": [
         "\uE708"
       ]

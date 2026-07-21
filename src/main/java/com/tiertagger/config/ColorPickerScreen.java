@@ -56,17 +56,17 @@ public class ColorPickerScreen extends Screen {
     @Override
     protected void init() {
         int centerX = this.width / 2;
-        int centerY = this.height / 2;
+        int panelY = this.height / 2 - 82;
 
         hueW = 18;
         hueH = 100;
         hueX = centerX - 132;
-        hueY = centerY - hueH / 2;
+        hueY = panelY + 50;
 
         svW = 100;
         svH = 100;
         svX = centerX - svW / 2;
-        svY = centerY - svH / 2;
+        svY = panelY + 50;
 
         // Textures built lazily in render() to ensure GPU context is ready
 
@@ -159,7 +159,7 @@ public class ColorPickerScreen extends Screen {
 
         // Preview swatch
         int rgb = hsvToRgb(hue, sat, val);
-        int cx = svX + svW + 14;
+        int cx = svX + svW + 22;
         int cy = svY;
         ctx.text(this.font, Component.translatable("tt.color_picker.preview"), cx, cy - 13,
                 OverlayTheme.TEXT_MUTED, false);
