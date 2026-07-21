@@ -13,19 +13,19 @@ class UpdateCheckerTest {
     void selectsNewestModrinthReleaseAndPrimaryJar() {
         String json = """
                 [
-                  {"version_number":"6.7.0+mc26.2","version_type":"beta","files":[
+                  {"version_number":"6.7.0+mc26.1","version_type":"beta","files":[
                     {"filename":"beta.jar","primary":true,"url":"https://cdn/beta.jar","hashes":{"sha512":"%s"}}]},
-                  {"version_number":"6.6.3+mc26.2","version_type":"release","changelog":"Fixes","files":[
+                  {"version_number":"6.6.3+mc26.1","version_type":"release","changelog":"Fixes","files":[
                     {"filename":"sources.jar","primary":false,"url":"https://cdn/sources.jar","hashes":{"sha512":"%s"}},
                     {"filename":"mod.jar","primary":true,"url":"https://cdn/mod.jar","hashes":{"sha512":"%s"}}]}
                 ]
                 """.formatted(SHA512, SHA512, SHA512);
 
         UpdateChecker.UpdateInfo info = UpdateChecker.getInstance()
-                .parseAndCompare(json, "6.6.2+mc26.2", "26.2", "26.2");
+                .parseAndCompare(json, "6.6.2+mc26.1", "26.1", "26.1");
 
         assertNotNull(info);
-        assertEquals("6.6.3+mc26.2", info.latestVersion);
+        assertEquals("6.6.3+mc26.1", info.latestVersion);
         assertEquals("https://cdn/mod.jar", info.downloadUrl);
         assertEquals("SHA-512", info.hashAlgorithm);
         assertEquals(SHA512, info.hash);
@@ -35,11 +35,11 @@ class UpdateCheckerTest {
     @Test
     void ignoresCurrentVersion() {
         String json = """
-                [{"version_number":"6.6.2+mc26.2","version_type":"release","files":[
+                [{"version_number":"6.6.2+mc26.1","version_type":"release","files":[
                   {"filename":"mod.jar","primary":true,"url":"https://cdn/mod.jar","hashes":{"sha512":"%s"}}]}]
                 """.formatted(SHA512);
 
         assertNull(UpdateChecker.getInstance()
-                .parseAndCompare(json, "6.6.2+mc26.2", "26.2", "26.2"));
+                .parseAndCompare(json, "6.6.2+mc26.1", "26.1", "26.1"));
     }
 }
