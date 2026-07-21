@@ -37,7 +37,7 @@ final class UpdateInstaller {
             String minecraftVersion,
             Path currentJar
     ) throws IOException, InterruptedException {
-        String expectedHash = normalizeSha256(info.sha256);
+        String expectedHash = normalizeHash(info.hashAlgorithm, info.hash);
         String versionForFile = versionForFile(info.latestVersion, minecraftVersion);
         if (!versionForFile.matches("[A-Za-z0-9._+\\-]+")) {
             throw new IOException("Update version contains unsafe filename characters");
@@ -81,7 +81,7 @@ final class UpdateInstaller {
             if (contentLength.isPresent() && contentLength.getAsLong() != written) {
                 throw new IOException("Update download is incomplete");
             }
-            verifySha256(temporary, expectedHash);
+            verifyHash(temporary, info.hashAlgorithm, expectedHash);
             validateJarMetadata(temporary, info.latestVersion, minecraftVersion);
 
             Path normalizedCurrent = normalizeCurrentJar(currentJar, normalizedModsDir);
@@ -155,11 +155,11 @@ final class UpdateInstaller {
         }
     }
 
-    static void verifySha256(Path file, String expectedHash) throws IOException {
-        byte[] expected = HexFormat.of().parseHex(normalizeSha256(expectedHash));
+    static void verifyHash(Path file, String algorithm, String expectedHash) throws IOException {
+        byte[] expected = HexFormat.of().parseHex(normalizeHash(algorithm, expectedHash));
         byte[] actual;
         try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            MessageDigest digest = MessageDigest.getInstance(algorithm);
             try (InputStream input = Files.newInputStream(file)) {
                 byte[] buffer = new byte[8192];
                 int read;
@@ -169,10 +169,10 @@ final class UpdateInstaller {
             }
             actual = digest.digest();
         } catch (NoSuchAlgorithmException e) {
-            throw new IOException("SHA-256 is unavailable", e);
+            throw new IOException(algorithm + " is unavailable", e);
         }
         if (!MessageDigest.isEqual(expected, actual)) {
-            throw new IOException("Update SHA-256 verification failed");
+            throw new IOException("Update " + algorithm + " verification failed");
         }
     }
 
@@ -221,11 +221,18 @@ final class UpdateInstaller {
                 ".*(?<![0-9.])" + java.util.regex.Pattern.quote(version) + "(?![0-9.]).*");
     }
 
-    private static String normalizeSha256(String sha256) throws IOException {
-        if (sha256 == null || !sha256.trim().matches("(?i)[0-9a-f]{64}")) {
-            throw new IOException("Update metadata has no valid SHA-256 checksum");
+    static boolean hasValidHash(String algorithm, String hash) {
+        int hexLength = "SHA-512".equalsIgnoreCase(algorithm) ? 128
+                : "SHA-256".equalsIgnoreCase(algorithm) ? 64 : -1;
+        return hexLength > 0 && hash != null
+                && hash.trim().matches("(?i)[0-9a-f]{" + hexLength + "}");
+    }
+
+    private static String normalizeHash(String algorithm, String hash) throws IOException {
+        if (!hasValidHash(algorithm, hash)) {
+            throw new IOException("Update metadata has no valid supported checksum");
         }
-        return sha256.trim().toLowerCase(java.util.Locale.ROOT);
+        return hash.trim().toLowerCase(java.util.Locale.ROOT);
     }
 
     private static String versionForFile(String version, String minecraftVersion) throws IOException {
