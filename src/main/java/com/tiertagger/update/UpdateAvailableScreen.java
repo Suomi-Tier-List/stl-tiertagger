@@ -67,7 +67,7 @@ public class UpdateAvailableScreen extends Screen {
 
     private void startVerifiedDownload() {
         if (downloading) return;
-        if (info.sha256 == null || !info.sha256.trim().matches("(?i)[0-9a-f]{64}")) {
+        if (!UpdateInstaller.hasValidHash(info.hashAlgorithm, info.hash)) {
             statusMessage = I18n.translate("tt.update.missing_checksum");
             statusIsError = true;
             return;

@@ -92,7 +92,7 @@
   "tt.update.title": "Suomi Tier Tagger - päivitys",
   "tt.update.skip": "Ohita",
   "tt.update.now": "Päivitä nyt",
-  "tt.update.missing_checksum": "Päivitys estetty: SHA-256-tarkistussumma puuttuu",
+  "tt.update.missing_checksum": "Päivitys estetty: tarkistussumma puuttuu",
   "tt.update.downloading": "Ladataan ja tarkistetaan päivitystä...",
   "tt.update.installed": "Päivitys asennettu. Käynnistä Minecraft uudelleen.",
   "tt.update.installed_old_disabled": "Päivitys asennettu; vanha JAR poistettu käytöstä. Käynnistä uudelleen.",
