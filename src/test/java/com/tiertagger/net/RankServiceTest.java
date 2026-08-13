@@ -1,23 +1,15 @@
 package com.tiertagger.net;
 
 import com.google.gson.JsonParseException;
-import com.google.gson.JsonParser;
 import com.tiertagger.util.TierUtils;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 
-import java.io.IOException;
-import java.net.http.HttpRequest;
-import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class RankServiceTest {
-    @TempDir
-    Path temporaryDirectory;
-
     @Test
     void parsesDirectusPlacementsIntoCanonicalKitTiers() {
         String json = """
@@ -220,77 +212,5 @@ class RankServiceTest {
         assertEquals(5, rescheduled);
         assertFalse(RankService.isCurrentSchedule(original, rescheduled));
         assertTrue(RankService.isCurrentSchedule(rescheduled, rescheduled));
-    }
-
-    @Test
-    void addsStoredEtagToConditionalRequest() throws IOException {
-        HttpRequest request = RankService.buildRequest("https://example.com/data", "W/\"snapshot-1\"");
-
-        assertEquals("W/\"snapshot-1\"", request.headers().firstValue("If-None-Match").orElseThrow());
-    }
-
-    @Test
-    void omitsConditionalHeaderWithoutStoredEtag() throws IOException {
-        HttpRequest request = RankService.buildRequest("https://example.com/data", null);
-
-        assertTrue(request.headers().firstValue("If-None-Match").isEmpty());
-    }
-
-    @Test
-    void reusesCachedResponseBodyAfterNotModifiedResponse() throws IOException {
-        String cachedJson = "{\"data\":[{\"tier\":1}]}";
-
-        String actual = RankService.responseJson(
-                new RankService.FetchResult(true, null, "etag"),
-                new RankService.EndpointCache("etag", cachedJson),
-                "placements"
-        );
-
-        assertEquals(cachedJson, actual);
-    }
-
-    @Test
-    void rejectsNotModifiedResponseWithoutCachedBody() {
-        IOException error = assertThrows(IOException.class, () -> RankService.responseJson(
-                new RankService.FetchResult(true, null, "etag"),
-                new RankService.EndpointCache("etag", null),
-                "placements"
-        ));
-
-        assertEquals("HTTP 304 without cached placements data", error.getMessage());
-    }
-
-    @Test
-    void persistentCacheRoundTripsEtagsAndApiResponses() throws IOException {
-        Path path = temporaryDirectory.resolve("rank-cache.json");
-        RankService.PersistentCache expected = new RankService.PersistentCache(
-                1,
-                123456789L,
-                "placements-etag",
-                JsonParser.parseString("{\"data\":[{\"tier\":1}]}"),
-                "stats-etag",
-                JsonParser.parseString("{\"data\":[{\"peak_tier\":\"HT1\"}]}")
-        );
-
-        RankService.writePersistentCache(path, expected);
-        RankService.PersistentCache actual = RankService.readPersistentCache(path);
-
-        assertEquals(expected, actual);
-    }
-
-    @Test
-    void rejectsUnsupportedPersistentCacheSchema() throws IOException {
-        Path path = temporaryDirectory.resolve("rank-cache.json");
-        RankService.writePersistentCache(path, new RankService.PersistentCache(
-                999,
-                123456789L,
-                null,
-                JsonParser.parseString("{\"data\":[]}"),
-                null,
-                JsonParser.parseString("{\"data\":[]}")
-        ));
-
-        IOException error = assertThrows(IOException.class, () -> RankService.readPersistentCache(path));
-        assertEquals("unsupported cache schema", error.getMessage());
     }
 }

@@ -4,7 +4,6 @@ import com.google.gson.*;
 import com.tiertagger.TierTaggerClient;
 import com.tiertagger.config.ConfigManager;
 import com.tiertagger.util.TierUtils;
-import net.fabricmc.loader.api.FabricLoader;
 
 import java.io.IOException;
 import java.net.URI;
@@ -12,10 +11,6 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.AtomicMoveNotSupportedException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.*;
@@ -26,10 +21,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
  */
 public final class RankService {
     private static final long DEFAULT_REFRESH_MILLIS = Duration.ofMinutes(5).toMillis();
-    private static final int CACHE_SCHEMA_VERSION = 1;
-    private static final long MAX_CACHE_BYTES = 16L * 1024L * 1024L;
-    private static final String CACHE_FILE_NAME = "tiertagger-rank-cache.json";
-    private static final Gson CACHE_GSON = new Gson();
     private static final String API_BASE = "https://data.suomitierlist.com/items/";
     private static final String PLACEMENTS_ENDPOINT = API_BASE
             + "placements?limit=-1&fields=tier,rank,player_id.current_name,game_mode_id.slug";
@@ -68,8 +59,6 @@ public final class RankService {
     private volatile long lastSuccessfulUpdateMillis = 0;
     private volatile long nextRefreshMillis = 0;
     private volatile List<String> failedEndpoints = List.of();
-    private EndpointCache placementsCache = EndpointCache.empty();
-    private EndpointCache statsCache = EndpointCache.empty();
 
     private RankService() {}
 
@@ -80,24 +69,13 @@ public final class RankService {
 
     public void start() {
         loadFromConfig();
-        boolean bootstrap = false;
         synchronized (scheduleLock) {
             if (!started) {
                 started = true;
                 scheduleLocked();
-                bootstrap = true;
             }
         }
-        if (bootstrap) {
-            exec.execute(this::loadCacheThenRefresh);
-        } else {
-            refreshNow();
-        }
-    }
-
-    private void loadCacheThenRefresh() {
-        loadPersistentCache();
-        refresh();
+        refreshNow();
     }
 
     public void refreshNow() {
@@ -182,27 +160,22 @@ public final class RankService {
 
     private void refresh() {
         if (!refreshInProgress.compareAndSet(false, true)) return;
-        List<String> failures = new ArrayList<>();
-        FetchResult placementsResult = null;
-        FetchResult statsResult = null;
-        String placementsJson = null;
-        String statsJson = null;
         Map<String, Best> aggregateBest = new HashMap<>();
         Map<String, Map<String, String>> aggregateKits = new LinkedHashMap<>();
-        ParsedStats parsedStats = null;
+        Map<String, Map<String, String>> retired = null;
+        Map<String, Map<String, String>> peaks = null;
+        List<String> failures = new ArrayList<>();
 
         try {
             try {
-                placementsResult = fetchJson(PLACEMENTS_ENDPOINT, placementsCache.etag());
-                placementsJson = responseJson(placementsResult, placementsCache, "placements");
-                parsePlacements(placementsJson, aggregateBest, aggregateKits);
+                parsePlacements(fetchJson(PLACEMENTS_ENDPOINT), aggregateBest, aggregateKits);
             } catch (IOException | InterruptedException | RuntimeException e) {
                 recordFailure(failures, "placements", e);
             }
             try {
-                statsResult = fetchJson(STATS_ENDPOINT, statsCache.etag());
-                statsJson = responseJson(statsResult, statsCache, "player mode stats");
-                parsedStats = parseStats(statsJson);
+                ParsedStats stats = parseStats(fetchJson(STATS_ENDPOINT));
+                retired = stats.retired();
+                peaks = stats.peaks();
             } catch (IOException | InterruptedException | RuntimeException e) {
                 recordFailure(failures, "player mode stats", e);
             }
@@ -212,8 +185,8 @@ public final class RankService {
                 DataSnapshot next = new DataSnapshot(
                         Collections.unmodifiableMap(new HashMap<>(aggregateBest)),
                         immutableOrderedTierSnapshot(aggregateKits),
-                        parsedStats.retired(),
-                        parsedStats.peaks()
+                        immutableOrderedTierSnapshot(retired),
+                        immutableOrderedTierSnapshot(peaks)
                 );
                 DataSnapshot previous = snapshot;
                 RefreshDecision decision = refreshDecision(true, !next.equals(previous));
@@ -221,12 +194,6 @@ public final class RankService {
                     snapshot = next;
                     lastSuccessfulUpdateMillis = System.currentTimeMillis();
                     if (decision.invalidateDisplayCache()) TierTaggerClient.clearNametagCache();
-
-                    placementsCache = updatedCache(placementsCache, placementsResult, placementsJson);
-                    statsCache = updatedCache(statsCache, statsResult, statsJson);
-                    if (!placementsResult.notModified() || !statsResult.notModified()) {
-                        persistCache();
-                    }
                 }
             }
         } finally {
@@ -234,125 +201,18 @@ public final class RankService {
         }
     }
 
-    private FetchResult fetchJson(String endpoint, String etag) throws IOException, InterruptedException {
+    private String fetchJson(String endpoint) throws IOException, InterruptedException {
         if (endpoint == null) throw new IOException("Missing endpoint");
-        HttpRequest req = buildRequest(endpoint, etag);
+        HttpRequest req = HttpRequest.newBuilder(URI.create(endpoint))
+                .header("Accept", "application/json")
+                .timeout(Duration.ofSeconds(20))
+                .GET()
+                .build();
         HttpResponse<String> resp = http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-        if (resp.statusCode() == 304) {
-            return new FetchResult(true, null, etag);
-        }
         if (resp.statusCode() < 200 || resp.statusCode() >= 300) {
             throw new IOException("HTTP " + resp.statusCode());
         }
-        return new FetchResult(false, resp.body(), resp.headers().firstValue("ETag").orElse(null));
-    }
-
-    static HttpRequest buildRequest(String endpoint, String etag) throws IOException {
-        if (endpoint == null) throw new IOException("Missing endpoint");
-        HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(endpoint))
-                .header("Accept", "application/json")
-                .timeout(Duration.ofSeconds(20))
-                .GET();
-        if (etag != null && !etag.isBlank()) builder.header("If-None-Match", etag);
-        return builder.build();
-    }
-
-    static String responseJson(FetchResult result, EndpointCache cached, String endpoint) throws IOException {
-        if (!result.notModified()) {
-            if (result.body() == null || result.body().isBlank()) throw new IOException("Empty " + endpoint + " response");
-            return result.body();
-        }
-        if (cached.json() == null || cached.json().isBlank()) {
-            throw new IOException("HTTP 304 without cached " + endpoint + " data");
-        }
-        return cached.json();
-    }
-
-    private static EndpointCache updatedCache(EndpointCache previous, FetchResult result, String json) {
-        return result.notModified() ? previous : new EndpointCache(result.etag(), json);
-    }
-
-    private static DataSnapshot snapshotFromJson(String placementsJson, String statsJson) {
-        Map<String, Best> aggregateBest = new HashMap<>();
-        Map<String, Map<String, String>> aggregateKits = new LinkedHashMap<>();
-        parsePlacements(placementsJson, aggregateBest, aggregateKits);
-        ParsedStats stats = parseStats(statsJson);
-        return new DataSnapshot(
-                Collections.unmodifiableMap(new HashMap<>(aggregateBest)),
-                immutableOrderedTierSnapshot(aggregateKits),
-                stats.retired(),
-                stats.peaks()
-        );
-    }
-
-    private void loadPersistentCache() {
-        Path path = cachePath();
-        if (!Files.isRegularFile(path)) return;
-        try {
-            PersistentCache cache = readPersistentCache(path);
-            String placementsJson = cache.placements().toString();
-            String statsJson = cache.stats().toString();
-            DataSnapshot next = snapshotFromJson(placementsJson, statsJson);
-            boolean changed = !next.equals(snapshot);
-            snapshot = next;
-            placementsCache = new EndpointCache(cache.placementsEtag(), placementsJson);
-            statsCache = new EndpointCache(cache.statsEtag(), statsJson);
-            lastSuccessfulUpdateMillis = Math.min(cache.savedAtMillis(), System.currentTimeMillis());
-            failedEndpoints = List.of();
-            if (changed) TierTaggerClient.clearNametagCache();
-        } catch (IOException | RuntimeException e) {
-            System.err.println("[SuomiTierTagger] Rank cache unavailable: " + e.getMessage());
-        }
-    }
-
-    private void persistCache() {
-        try {
-            PersistentCache cache = new PersistentCache(
-                    CACHE_SCHEMA_VERSION,
-                    lastSuccessfulUpdateMillis,
-                    placementsCache.etag(),
-                    JsonParser.parseString(placementsCache.json()),
-                    statsCache.etag(),
-                    JsonParser.parseString(statsCache.json())
-            );
-            writePersistentCache(cachePath(), cache);
-        } catch (IOException | RuntimeException e) {
-            System.err.println("[SuomiTierTagger] Failed to save rank cache: " + e.getMessage());
-        }
-    }
-
-    private static Path cachePath() {
-        return FabricLoader.getInstance().getConfigDir().resolve(CACHE_FILE_NAME);
-    }
-
-    static PersistentCache readPersistentCache(Path path) throws IOException {
-        if (!Files.isRegularFile(path)) throw new IOException("cache file missing");
-        if (Files.size(path) > MAX_CACHE_BYTES) throw new IOException("cache file too large");
-        PersistentCache cache;
-        try {
-            cache = CACHE_GSON.fromJson(Files.readString(path, StandardCharsets.UTF_8), PersistentCache.class);
-        } catch (JsonParseException e) {
-            throw new IOException("invalid cache JSON", e);
-        }
-        if (cache == null || cache.schemaVersion() != CACHE_SCHEMA_VERSION) {
-            throw new IOException("unsupported cache schema");
-        }
-        if (cache.savedAtMillis() <= 0 || cache.placements() == null || cache.stats() == null) {
-            throw new IOException("incomplete cache data");
-        }
-        return cache;
-    }
-
-    static void writePersistentCache(Path path, PersistentCache cache) throws IOException {
-        Path parent = path.toAbsolutePath().getParent();
-        if (parent != null) Files.createDirectories(parent);
-        Path temporary = path.resolveSibling(path.getFileName() + ".tmp");
-        Files.writeString(temporary, CACHE_GSON.toJson(cache), StandardCharsets.UTF_8);
-        try {
-            Files.move(temporary, path, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-        } catch (AtomicMoveNotSupportedException e) {
-            Files.move(temporary, path, StandardCopyOption.REPLACE_EXISTING);
-        }
+        return resp.body();
     }
 
     private static void recordFailure(List<String> failures, String endpoint, Exception error) {
@@ -796,23 +656,6 @@ public final class RankService {
     ) {}
 
     record RefreshDecision(boolean commitSnapshot, boolean invalidateDisplayCache) {}
-
-    record FetchResult(boolean notModified, String body, String etag) {}
-
-    record EndpointCache(String etag, String json) {
-        private static EndpointCache empty() {
-            return new EndpointCache(null, null);
-        }
-    }
-
-    record PersistentCache(
-            int schemaVersion,
-            long savedAtMillis,
-            String placementsEtag,
-            JsonElement placements,
-            String statsEtag,
-            JsonElement stats
-    ) {}
 
     public static final class OverallBest {
         public final String kit; // canonical kit name (Sword, Axe, ...)
