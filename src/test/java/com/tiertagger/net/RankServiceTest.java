@@ -24,6 +24,18 @@ class RankServiceTest {
     }
 
     @Test
+    void parsesLiveCompactRankProfiles() {
+        Map<String, RankService.ProfileTiers> profiles = RankService.parseRankProfiles("""
+                {"version":35166,"profiles":[{"uuid":"example","name":"kanasose","tiers":{"sword":{"active":"HT3","peak":"HT2","retired":null},"axe":{"active":null,"peak":null,"retired":"LT4"}}}]}
+                """);
+
+        RankService.ProfileTiers player = profiles.get("kanasose");
+        assertEquals("HT3", player.current().get(TierUtils.KIT_SWORD));
+        assertEquals("HT2", player.peaks().get(TierUtils.KIT_SWORD));
+        assertEquals("RLT4", player.retired().get(TierUtils.KIT_AXE));
+    }
+
+    @Test
     void parsesDirectusPlacementsIntoCanonicalKitTiers() {
         String json = """
                 {"data":[

@@ -324,25 +324,38 @@ public final class RankService {
             String name = trimToNull(getString(profile.get("player_name")));
             if (name == null) name = trimToNull(getString(profile.get("name")));
             JsonElement modesElement = profile.get("modes");
+            // The public endpoint exposes the compact contract as
+            // { name, tiers: { sword: { active, peak, retired } } }. Keep
+            // accepting the original modes/placements form for compatibility
+            // with cached/test responses from the first endpoint revision.
+            if (modesElement == null || !modesElement.isJsonObject()) modesElement = profile.get("tiers");
             if (name == null || modesElement == null || !modesElement.isJsonObject()) continue;
             Map<String, String> current = new LinkedHashMap<>(), retired = new LinkedHashMap<>(), peaks = new LinkedHashMap<>();
             for (Map.Entry<String, JsonElement> mode : modesElement.getAsJsonObject().entrySet()) {
                 String kit = kitFromSlug(mode.getKey());
                 if (kit == null || !mode.getValue().isJsonObject()) continue;
                 JsonObject data = mode.getValue().getAsJsonObject();
-                String retiredTier = normalizeRetiredTier(getString(data.get("retired_tier")));
+                String retiredTier = normalizeRetiredTier(firstString(data, "retired", "retired_tier"));
                 if (retiredTier != null) retired.put(kit, retiredTier);
-                String peak = normalizeTier(getString(data.get("peak_tier")));
+                String peak = normalizeTier(firstString(data, "peak", "peak_tier"));
                 if (peak != null) peaks.put(kit, peak);
-                JsonElement placements = data.get("placements");
-                if (placements != null && placements.isJsonArray() && !placements.getAsJsonArray().isEmpty()) {
-                    String tier = normalizeTier(getString(placements.getAsJsonArray().get(0).getAsJsonObject().get("tier")));
-                    if (tier != null) current.put(kit, tier);
+                String active = normalizeTier(getString(data.get("active")));
+                if (active == null) {
+                    JsonElement placements = data.get("placements");
+                    if (placements != null && placements.isJsonArray() && !placements.getAsJsonArray().isEmpty()) {
+                        active = normalizeTier(getString(placements.getAsJsonArray().get(0).getAsJsonObject().get("tier")));
+                    }
                 }
+                if (active != null) current.put(kit, active);
             }
             result.put(name.toLowerCase(Locale.ROOT), new ProfileTiers(Map.copyOf(current), Map.copyOf(retired), Map.copyOf(peaks)));
         }
         return Map.copyOf(result);
+    }
+
+    private static String firstString(JsonObject object, String preferredKey, String fallbackKey) {
+        String preferred = getString(object.get(preferredKey));
+        return preferred != null ? preferred : getString(object.get(fallbackKey));
     }
 
     private void replaceSnapshot(DataSnapshot next) {
