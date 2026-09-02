@@ -5,11 +5,24 @@ import com.tiertagger.util.TierUtils;
 import org.junit.jupiter.api.Test;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class RankServiceTest {
+    @Test
+    void parsesPublicRankProfiles() {
+        Map<String, RankService.ProfileTiers> profiles = RankService.parseRankProfiles("""
+                {"version":7,"profiles":[{"player_name":"Alice","modes":{"sword":{"placements":[{"tier":"HT2"}],"peak_tier":"HT1","retired_tier":null},"axe":{"placements":[],"peak_tier":null,"retired_tier":"RLT3"}}}]}
+                """);
+
+        RankService.ProfileTiers alice = profiles.get("alice");
+        assertEquals("HT2", alice.current().get(TierUtils.KIT_SWORD));
+        assertEquals("HT1", alice.peaks().get(TierUtils.KIT_SWORD));
+        assertEquals("RLT3", alice.retired().get(TierUtils.KIT_AXE));
+    }
+
     @Test
     void parsesDirectusPlacementsIntoCanonicalKitTiers() {
         String json = """

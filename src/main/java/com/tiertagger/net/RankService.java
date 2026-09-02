@@ -4,28 +4,38 @@ import com.google.gson.*;
 import com.tiertagger.TierTaggerClient;
 import com.tiertagger.config.ConfigManager;
 import com.tiertagger.util.TierUtils;
+import net.fabricmc.loader.api.FabricLoader;
 
 import java.io.IOException;
 import java.net.URI;
+import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Fetches rank data from the public Suomi Tier List Directus API and provides name->rank lookup.
+ * Fetches rank data for players currently visible to the client from the public Suomi Tier List API.
  */
 public final class RankService {
     private static final long DEFAULT_REFRESH_MILLIS = Duration.ofMinutes(5).toMillis();
-    private static final String API_BASE = "https://data.suomitierlist.com/items/";
-    private static final String PLACEMENTS_ENDPOINT = API_BASE
-            + "placements?limit=-1&fields=tier,rank,player_id.current_name,game_mode_id.slug";
-    private static final String STATS_ENDPOINT = API_BASE
-            + "player_mode_stats?limit=-1&fields=peak_tier,retired_tier,player_id.current_name,game_mode_id.slug";
+    private static final String API_BASE = "https://data.suomitierlist.com/leaderboard/";
+    private static final String MANIFEST_ENDPOINT = API_BASE + "manifest";
+    private static final String RANK_PROFILES_ENDPOINT = API_BASE + "rank-profiles";
+    private static final int PLAYER_QUERY_BATCH_SIZE = 100;
+    private static final long PROFILE_CACHE_MILLIS = Duration.ofHours(24).toMillis();
+    private static final long MANIFEST_INTERVAL_MILLIS = Duration.ofMinutes(1).toMillis();
+    private static final int CACHE_SCHEMA_VERSION = 2;
+    private static final long MAX_CACHE_BYTES = 16L * 1024L * 1024L;
+    private static final Gson CACHE_GSON = new Gson();
     private static final List<String> SCORING_KITS = List.of(
             TierUtils.KIT_SWORD,
             TierUtils.KIT_AXE,
@@ -59,6 +69,13 @@ public final class RankService {
     private volatile long lastSuccessfulUpdateMillis = 0;
     private volatile long nextRefreshMillis = 0;
     private volatile List<String> failedEndpoints = List.of();
+    private volatile List<String> activePlayerNames = List.of();
+    private final Map<String, CachedProfile> profileCache = new LinkedHashMap<>();
+    private final Map<String, String> batchEtags = new HashMap<>();
+    private volatile long manifestVersion = -1;
+    private volatile String manifestEtag;
+    private volatile boolean refreshVisibleAfterManifestChange;
+    private final AtomicBoolean profileRefreshScheduled = new AtomicBoolean(false);
 
     private RankService() {}
 
@@ -75,11 +92,31 @@ public final class RankService {
                 scheduleLocked();
             }
         }
-        refreshNow();
+        exec.execute(() -> { loadPersistentCache(); refresh(); });
     }
 
     public void refreshNow() {
         exec.execute(this::refresh);
+    }
+
+    private void refreshWithJitter() {
+        if (!profileRefreshScheduled.compareAndSet(false, true)) return;
+        long delayMillis = ThreadLocalRandom.current().nextLong(16_000L);
+        exec.schedule(() -> {
+            profileRefreshScheduled.set(false);
+            refresh();
+        }, delayMillis, TimeUnit.MILLISECONDS);
+    }
+
+    /**
+     * Replaces the set of players whose tiers this client needs. The public API is queried only
+     * for these names, rather than downloading the complete ranking database.
+     */
+    public void setActivePlayerNames(Collection<String> playerNames) {
+        List<String> normalized = normalizeActivePlayerNames(playerNames);
+        if (normalized.equals(activePlayerNames)) return;
+        activePlayerNames = normalized;
+        refreshWithJitter();
     }
 
     public void reschedule() {
@@ -94,7 +131,7 @@ public final class RankService {
     private void scheduleLocked() {
         long generation = nextScheduleGeneration(scheduleGeneration);
         scheduleGeneration = generation;
-        long interval = refreshMillis;
+        long interval = Math.min(refreshMillis, MANIFEST_INTERVAL_MILLIS);
         nextRefreshMillis = System.currentTimeMillis() + interval;
         scheduledRefresh = exec.scheduleWithFixedDelay(
                 () -> runScheduledRefresh(generation, interval),
@@ -160,59 +197,195 @@ public final class RankService {
 
     private void refresh() {
         if (!refreshInProgress.compareAndSet(false, true)) return;
-        Map<String, Best> aggregateBest = new HashMap<>();
-        Map<String, Map<String, String>> aggregateKits = new LinkedHashMap<>();
-        Map<String, Map<String, String>> retired = null;
-        Map<String, Map<String, String>> peaks = null;
+        List<String> players = activePlayerNames;
         List<String> failures = new ArrayList<>();
-
         try {
             try {
-                parsePlacements(fetchJson(PLACEMENTS_ENDPOINT), aggregateBest, aggregateKits);
+                long receivedVersion = fetchManifestVersion();
+                boolean changed = receivedVersion != manifestVersion;
+                manifestVersion = receivedVersion;
+                if (changed) {
+                    // Spread the potentially expensive visible-profile refresh across clients.
+                    refreshVisibleAfterManifestChange = true;
+                    refreshWithJitter();
+                    return;
+                }
+                fetchProfiles(players, refreshVisibleAfterManifestChange);
+                refreshVisibleAfterManifestChange = false;
             } catch (IOException | InterruptedException | RuntimeException e) {
-                recordFailure(failures, "placements", e);
-            }
-            try {
-                ParsedStats stats = parseStats(fetchJson(STATS_ENDPOINT));
-                retired = stats.retired();
-                peaks = stats.peaks();
-            } catch (IOException | InterruptedException | RuntimeException e) {
-                recordFailure(failures, "player mode stats", e);
+                recordFailure(failures, "rank profiles", e);
             }
             failedEndpoints = List.copyOf(failures);
-            RefreshDecision endpointDecision = refreshDecision(failures.isEmpty(), false);
-            if (endpointDecision.commitSnapshot()) {
-                DataSnapshot next = new DataSnapshot(
-                        Collections.unmodifiableMap(new HashMap<>(aggregateBest)),
-                        immutableOrderedTierSnapshot(aggregateKits),
-                        immutableOrderedTierSnapshot(retired),
-                        immutableOrderedTierSnapshot(peaks)
-                );
-                DataSnapshot previous = snapshot;
-                RefreshDecision decision = refreshDecision(true, !next.equals(previous));
-                if (decision.commitSnapshot()) {
-                    snapshot = next;
-                    lastSuccessfulUpdateMillis = System.currentTimeMillis();
-                    if (decision.invalidateDisplayCache()) TierTaggerClient.clearNametagCache();
-                }
-            }
+            rebuildSnapshotFromProfileCache();
         } finally {
             refreshInProgress.set(false);
         }
     }
 
-    private String fetchJson(String endpoint) throws IOException, InterruptedException {
-        if (endpoint == null) throw new IOException("Missing endpoint");
-        HttpRequest req = HttpRequest.newBuilder(URI.create(endpoint))
+    private long fetchManifestVersion() throws IOException, InterruptedException {
+        HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(MANIFEST_ENDPOINT))
                 .header("Accept", "application/json")
                 .timeout(Duration.ofSeconds(20))
-                .GET()
-                .build();
-        HttpResponse<String> resp = http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+                .GET();
+        if (manifestEtag != null) builder.header("If-None-Match", manifestEtag);
+        HttpResponse<String> resp = http.send(builder.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        if (resp.statusCode() == 304) return manifestVersion;
+        if (resp.statusCode() < 200 || resp.statusCode() >= 300) throw new IOException("HTTP " + resp.statusCode());
+        manifestEtag = resp.headers().firstValue("ETag").orElse(null);
+        JsonElement version = JsonParser.parseString(resp.body()).getAsJsonObject().get("player_ranks_version");
+        if (version == null) throw new IOException("Manifest has no player_ranks_version");
+        return version.getAsLong();
+    }
+
+    private void fetchProfiles(List<String> visible, boolean forceRefresh) throws IOException, InterruptedException {
+        long now = System.currentTimeMillis();
+        List<String> needed = visible.stream().filter(name -> {
+            CachedProfile cached = profileCache.get(name.toLowerCase(Locale.ROOT));
+            return forceRefresh || cached == null || now - cached.fetchedAtMillis() >= PROFILE_CACHE_MILLIS;
+        }).toList();
+        forEachPlayerBatch(needed, batch -> fetchProfileBatch(batch, now));
+    }
+
+    private void fetchProfileBatch(List<String> names, long now) throws IOException, InterruptedException {
+        String requestKey = String.join(",", names.stream().map(n -> n.toLowerCase(Locale.ROOT)).toList());
+        JsonObject payload = new JsonObject();
+        JsonArray requested = new JsonArray();
+        names.forEach(requested::add);
+        payload.add("names", requested);
+        HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(RANK_PROFILES_ENDPOINT))
+                .header("Accept", "application/json").header("Content-Type", "application/json")
+                .timeout(Duration.ofSeconds(20)).POST(HttpRequest.BodyPublishers.ofString(payload.toString(), StandardCharsets.UTF_8));
+        String etag = batchEtags.get(requestKey);
+        if (etag != null) builder.header("If-None-Match", etag);
+        HttpResponse<String> resp = http.send(builder.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        if (resp.statusCode() == 429) throw new IOException("HTTP 429");
+        if (resp.statusCode() == 304) { names.forEach(n -> touchCachedProfile(n, now)); return; }
         if (resp.statusCode() < 200 || resp.statusCode() >= 300) {
             throw new IOException("HTTP " + resp.statusCode());
         }
-        return resp.body();
+        batchEtags.put(requestKey, resp.headers().firstValue("ETag").orElse(null));
+        Map<String, ProfileTiers> received = parseRankProfiles(resp.body());
+        names.forEach(name -> profileCache.put(name.toLowerCase(Locale.ROOT), new CachedProfile(received.get(name.toLowerCase(Locale.ROOT)), now)));
+    }
+
+    private void touchCachedProfile(String name, long now) {
+        String key = name.toLowerCase(Locale.ROOT);
+        CachedProfile cached = profileCache.get(key);
+        if (cached != null) profileCache.put(key, new CachedProfile(cached.tiers(), now));
+    }
+
+    private void rebuildSnapshotFromProfileCache() {
+        Map<String, Best> best = new HashMap<>();
+        Map<String, Map<String, String>> current = new LinkedHashMap<>();
+        Map<String, Map<String, String>> retired = new LinkedHashMap<>();
+        Map<String, Map<String, String>> peaks = new LinkedHashMap<>();
+        profileCache.forEach((name, cached) -> {
+            if (cached.tiers() == null) return;
+            cached.tiers().current().forEach((kit, tier) -> { putKit(current, name, kit, tier); putBest(best, name, tier, kit); });
+            cached.tiers().retired().forEach((kit, tier) -> putKit(retired, name, kit, tier));
+            cached.tiers().peaks().forEach((kit, tier) -> putKit(peaks, name, kit, tier));
+        });
+        replaceSnapshot(new DataSnapshot(Map.copyOf(best), immutableOrderedTierSnapshot(current), immutableOrderedTierSnapshot(retired), immutableOrderedTierSnapshot(peaks)));
+        persistProfileCache();
+    }
+
+    private void loadPersistentCache() {
+        Path path = FabricLoader.getInstance().getConfigDir().resolve("tiertagger-rank-profiles.json");
+        try {
+            if (!Files.isRegularFile(path) || Files.size(path) > MAX_CACHE_BYTES) return;
+            ProfileCacheFile file = CACHE_GSON.fromJson(Files.readString(path, StandardCharsets.UTF_8), ProfileCacheFile.class);
+            if (file == null || file.schemaVersion() != CACHE_SCHEMA_VERSION || file.profiles() == null) return;
+            profileCache.putAll(file.profiles());
+            manifestVersion = file.manifestVersion();
+            rebuildSnapshotFromProfileCache();
+        } catch (IOException | RuntimeException ignored) { }
+    }
+
+    private void persistProfileCache() {
+        Path path = FabricLoader.getInstance().getConfigDir().resolve("tiertagger-rank-profiles.json");
+        try {
+            Path parent = path.toAbsolutePath().getParent();
+            if (parent != null) Files.createDirectories(parent);
+            Path temporary = path.resolveSibling(path.getFileName() + ".tmp");
+            Files.writeString(temporary, CACHE_GSON.toJson(new ProfileCacheFile(CACHE_SCHEMA_VERSION, manifestVersion, Map.copyOf(profileCache))), StandardCharsets.UTF_8);
+            try { Files.move(temporary, path, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE); }
+            catch (AtomicMoveNotSupportedException ignored) { Files.move(temporary, path, StandardCopyOption.REPLACE_EXISTING); }
+        } catch (IOException | RuntimeException ignored) { }
+    }
+
+    static Map<String, ProfileTiers> parseRankProfiles(String json) {
+        JsonObject root = JsonParser.parseString(json).getAsJsonObject();
+        JsonElement profilesElement = root.get("profiles");
+        if (profilesElement == null || !profilesElement.isJsonArray()) throw new JsonParseException("rank-profiles response must contain profiles");
+        Map<String, ProfileTiers> result = new LinkedHashMap<>();
+        for (JsonElement element : profilesElement.getAsJsonArray()) {
+            if (!element.isJsonObject()) continue;
+            JsonObject profile = element.getAsJsonObject();
+            String name = trimToNull(getString(profile.get("player_name")));
+            if (name == null) name = trimToNull(getString(profile.get("name")));
+            JsonElement modesElement = profile.get("modes");
+            if (name == null || modesElement == null || !modesElement.isJsonObject()) continue;
+            Map<String, String> current = new LinkedHashMap<>(), retired = new LinkedHashMap<>(), peaks = new LinkedHashMap<>();
+            for (Map.Entry<String, JsonElement> mode : modesElement.getAsJsonObject().entrySet()) {
+                String kit = kitFromSlug(mode.getKey());
+                if (kit == null || !mode.getValue().isJsonObject()) continue;
+                JsonObject data = mode.getValue().getAsJsonObject();
+                String retiredTier = normalizeRetiredTier(getString(data.get("retired_tier")));
+                if (retiredTier != null) retired.put(kit, retiredTier);
+                String peak = normalizeTier(getString(data.get("peak_tier")));
+                if (peak != null) peaks.put(kit, peak);
+                JsonElement placements = data.get("placements");
+                if (placements != null && placements.isJsonArray() && !placements.getAsJsonArray().isEmpty()) {
+                    String tier = normalizeTier(getString(placements.getAsJsonArray().get(0).getAsJsonObject().get("tier")));
+                    if (tier != null) current.put(kit, tier);
+                }
+            }
+            result.put(name.toLowerCase(Locale.ROOT), new ProfileTiers(Map.copyOf(current), Map.copyOf(retired), Map.copyOf(peaks)));
+        }
+        return Map.copyOf(result);
+    }
+
+    private void replaceSnapshot(DataSnapshot next) {
+        DataSnapshot previous = snapshot;
+        RefreshDecision decision = refreshDecision(true, !next.equals(previous));
+        if (!decision.commitSnapshot()) return;
+        snapshot = next;
+        lastSuccessfulUpdateMillis = System.currentTimeMillis();
+        if (decision.invalidateDisplayCache()) TierTaggerClient.clearNametagCache();
+    }
+
+    @FunctionalInterface
+    private interface PlayerBatchConsumer {
+        void accept(List<String> playerNames) throws IOException, InterruptedException;
+    }
+
+    private static void forEachPlayerBatch(List<String> playerNames, PlayerBatchConsumer consumer)
+            throws IOException, InterruptedException {
+        for (int start = 0; start < playerNames.size(); start += PLAYER_QUERY_BATCH_SIZE) {
+            consumer.accept(playerNames.subList(start, Math.min(start + PLAYER_QUERY_BATCH_SIZE, playerNames.size())));
+        }
+    }
+
+    static String filteredEndpoint(String collection, String fields, List<String> playerNames) {
+        if (collection == null || collection.isBlank()) throw new IllegalArgumentException("Missing collection");
+        if (fields == null || fields.isBlank()) throw new IllegalArgumentException("Missing fields");
+        if (playerNames == null || playerNames.isEmpty()) throw new IllegalArgumentException("Missing player names");
+        String names = String.join(",", playerNames);
+        return API_BASE + collection
+                + "?limit=-1&fields=" + URLEncoder.encode(fields, StandardCharsets.UTF_8)
+                + "&filter%5Bplayer_id%5D%5Bcurrent_name%5D%5B_in%5D="
+                + URLEncoder.encode(names, StandardCharsets.UTF_8);
+    }
+
+    private static List<String> normalizeActivePlayerNames(Collection<String> playerNames) {
+        if (playerNames == null || playerNames.isEmpty()) return List.of();
+        Map<String, String> unique = new TreeMap<>();
+        for (String name : playerNames) {
+            String trimmed = trimToNull(name);
+            if (trimmed == null || !trimmed.matches("[A-Za-z0-9_]{1,16}")) continue;
+            unique.putIfAbsent(trimmed.toLowerCase(Locale.ROOT), trimmed);
+        }
+        return List.copyOf(unique.values());
     }
 
     private static void recordFailure(List<String> failures, String endpoint, Exception error) {
@@ -422,13 +595,10 @@ public final class RankService {
     }
 
     public OverallPlacement getOverallPlacementForName(String name) {
-        DataSnapshot current = snapshot;
-        return overallPlacementForName(
-                name,
-                current.nameToKits,
-                current.nameToRetiredKits,
-                current.nameToPeakKits
-        );
+        // The snapshot intentionally contains only the current server's players. A global
+        // leaderboard position calculated from that subset would be false, so wait for a
+        // dedicated per-player overall-position API before showing one again.
+        return null;
     }
 
     static OverallPlacement overallPlacementForName(
@@ -629,6 +799,10 @@ public final class RankService {
     }
 
     private record Best(String tierCode, String kit, int score) {}
+
+    record ProfileTiers(Map<String, String> current, Map<String, String> retired, Map<String, String> peaks) {}
+    private record CachedProfile(ProfileTiers tiers, long fetchedAtMillis) {}
+    private record ProfileCacheFile(int schemaVersion, long manifestVersion, Map<String, CachedProfile> profiles) {}
 
     record ParsedStats(
             Map<String, Map<String, String>> retired,

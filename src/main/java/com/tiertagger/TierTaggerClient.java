@@ -29,7 +29,9 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
+import java.util.LinkedHashSet;
 import java.util.Map;
+import java.util.Set;
 
 public class TierTaggerClient implements ClientModInitializer {
     private static final DateTimeFormatter STATUS_TIME = DateTimeFormatter
@@ -56,6 +58,7 @@ public class TierTaggerClient implements ClientModInitializer {
 
     private KeyMapping openMenuKey;
     private Screen queuedScreen;
+    private int playerListSyncTicks;
 
     @Override
     public void onInitializeClient() {
@@ -83,8 +86,14 @@ public class TierTaggerClient implements ClientModInitializer {
                 KeyMapping.Category.register(Identifier.fromNamespaceAndPath("suomitiertagger", "suomitiertagger"))
         ));
 
-        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> clearNametagCache());
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> clearNametagCache());
+        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
+            clearNametagCache();
+            syncOnlinePlayers();
+        });
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+            clearNametagCache();
+            RankService.getInstance().setActivePlayerNames(Set.of());
+        });
 
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> {
             dispatcher.register(ClientCommands.literal("stt")
@@ -142,6 +151,10 @@ public class TierTaggerClient implements ClientModInitializer {
         });
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            if (++playerListSyncTicks >= 20) {
+                playerListSyncTicks = 0;
+                syncOnlinePlayers();
+            }
             while (openMenuKey != null && openMenuKey.consumeClick()) {
                 if (MC.gui.screen() == null) {
                     MC.gui.setScreen(new AdvancedConfigScreen(null));
@@ -162,6 +175,19 @@ public class TierTaggerClient implements ClientModInitializer {
                 client.gui.setScreen(new UpdateAvailableScreen(client.gui.screen(), info));
             }
         });
+    }
+
+    private static void syncOnlinePlayers() {
+        if (MC == null || MC.getConnection() == null) {
+            RankService.getInstance().setActivePlayerNames(Set.of());
+            return;
+        }
+        Set<String> names = new LinkedHashSet<>();
+        for (PlayerInfo entry : MC.getConnection().getOnlinePlayers()) {
+            String name = GameProfileCompat.getName(entry.getProfile());
+            if (name != null && !name.isBlank()) names.add(name);
+        }
+        RankService.getInstance().setActivePlayerNames(names);
     }
 
     private static void showSyncStatus(RankService.SyncStatus status) {
