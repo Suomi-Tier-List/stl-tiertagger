@@ -209,7 +209,8 @@ public class TierTaggerClient implements ClientModInitializer {
         addStatusLine(net.minecraft.network.chat.Component.translatable("tt.status.failed_endpoints", status.failedEndpoints().isEmpty()
                 ? net.minecraft.network.chat.Component.translatable("tt.status.none")
                 : String.join(", ", status.failedEndpoints())));
-        addStatusLine(net.minecraft.network.chat.Component.translatable("tt.status.player_count", status.loadedPlayerCount()));
+        addStatusLine(net.minecraft.network.chat.Component.translatable(
+                "tt.status.player_count", status.loadedPlayerCount(), status.activePlayerCount()));
         addStatusLine(net.minecraft.network.chat.Component.translatable("tt.status.data_age", status.dataAgeMillis() < 0
                 ? net.minecraft.network.chat.Component.translatable("tt.status.no_data")
                 : formatDuration(status.dataAgeMillis())));

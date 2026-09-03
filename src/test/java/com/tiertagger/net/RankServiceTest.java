@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -33,6 +34,39 @@ class RankServiceTest {
         assertEquals("HT3", player.current().get(TierUtils.KIT_SWORD));
         assertEquals("HT2", player.peaks().get(TierUtils.KIT_SWORD));
         assertEquals("RLT4", player.retired().get(TierUtils.KIT_AXE));
+    }
+
+    @Test
+    void buildsProfilesForPlayersOmittedByRankProfilesEndpoint() {
+        Map<String, RankService.ProfileTiers> profiles = RankService.fallbackProfiles(
+                List.of("Vanha", "Unranked"),
+                """
+                        {"data":[
+                          {"tier":1,"rank":"H","player_id":{"current_name":"Vanha"},"game_mode_id":{"slug":"sword"}},
+                          {"tier":3,"rank":"L","player_id":{"current_name":"Vanha"},"game_mode_id":{"slug":"crystal"}}
+                        ]}
+                        """,
+                """
+                        {"data":[
+                          {"peak_tier":"HT1","retired_tier":null,"player_id":{"current_name":"Vanha"},"game_mode_id":{"slug":"crystal"}}
+                        ]}
+                        """);
+
+        assertEquals(Set.of("vanha"), profiles.keySet());
+        assertEquals("HT1", profiles.get("vanha").current().get(TierUtils.KIT_SWORD));
+        assertEquals("LT3", profiles.get("vanha").current().get(TierUtils.KIT_CRYSTAL));
+        assertEquals("HT1", profiles.get("vanha").peaks().get(TierUtils.KIT_CRYSTAL));
+    }
+
+    @Test
+    void targetedFallbackUsesDirectusItemsEndpoint() {
+        String endpoint = RankService.filteredEndpoint(
+                "placements",
+                "tier,player_id.current_name",
+                List.of("PlayerOne", "PlayerTwo"));
+
+        assertTrue(endpoint.startsWith("https://data.suomitierlist.com/items/placements?"));
+        assertTrue(endpoint.contains("PlayerOne%2CPlayerTwo"));
     }
 
     @Test

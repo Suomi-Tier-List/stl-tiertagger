@@ -78,7 +78,7 @@
   "tt.status.never": "ei koskaan",
   "tt.status.failed_endpoints": "Epäonnistuneet lähteet: %s",
   "tt.status.none": "ei yhtään",
-  "tt.status.player_count": "Ladattuja pelaajia: %s",
+  "tt.status.player_count": "Tierit ladattu: %s / %s palvelimen pelaajasta",
   "tt.status.data_age": "Datan ikä: %s",
   "tt.status.no_data": "ei onnistunutta dataa",
   "tt.status.next_refresh": "Seuraava päivitys: %s",
