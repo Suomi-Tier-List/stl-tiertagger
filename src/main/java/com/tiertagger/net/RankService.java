@@ -73,6 +73,10 @@ public final class RankService {
     private volatile List<String> activePlayerNames = List.of();
     private final Map<String, CachedProfile> profileCache = new LinkedHashMap<>();
     private final Map<String, String> batchEtags = new HashMap<>();
+    // The cache is rebuilt for every refresh so the in-memory snapshot stays current,
+    // but the on-disk file only needs replacing when its persisted content changed.
+    // All access is confined to the single RankService executor.
+    private boolean persistentCacheDirty = false;
     private volatile long manifestVersion = -1;
     private volatile String manifestEtag;
     private volatile long lastManifestCheckMillis = 0;
@@ -283,7 +287,9 @@ public final class RankService {
         // itself is cached for 60 seconds by the service, so checking more often
         // cannot provide newer information.
         lastManifestCheckMillis = now;
-        manifestVersion = fetchManifestVersion();
+        long refreshedVersion = fetchManifestVersion();
+        if (manifestVersion != refreshedVersion) persistentCacheDirty = true;
+        manifestVersion = refreshedVersion;
     }
 
     private void fetchProfiles(List<String> visible, List<String> failures, boolean forceFresh) {
@@ -342,13 +348,20 @@ public final class RankService {
         batchEtags.put(requestKey, resp.headers().firstValue("ETag").orElse(null));
         ParsedProfileResponse parsed = parseRankProfileResponse(resp.body());
         long receivedVersion = parsed.version() >= 0 ? parsed.version() : manifestVersion;
-        if (parsed.version() > manifestVersion) manifestVersion = parsed.version();
+        if (parsed.version() > manifestVersion) {
+            manifestVersion = parsed.version();
+            persistentCacheDirty = true;
+        }
         for (String name : names) {
             String key = name.toLowerCase(Locale.ROOT);
             ProfileTiers tiers = parsed.profiles().get(key);
             // The endpoint is authoritative. An omitted name is an unranked
             // player, so cache an empty profile instead of querying Directus.
-            profileCache.put(key, new CachedProfile(tiers == null ? new ProfileTiers(Map.of(), Map.of(), Map.of()) : tiers, now, receivedVersion));
+            putCachedProfile(key, new CachedProfile(
+                    tiers == null ? new ProfileTiers(Map.of(), Map.of(), Map.of()) : tiers,
+                    now,
+                    receivedVersion
+            ));
         }
     }
 
@@ -357,8 +370,13 @@ public final class RankService {
         CachedProfile cached = profileCache.get(key);
         if (cached != null) {
             long refreshedVersion = version >= 0 ? version : cached.version();
-            profileCache.put(key, new CachedProfile(cached.tiers(), now, refreshedVersion));
+            putCachedProfile(key, new CachedProfile(cached.tiers(), now, refreshedVersion));
         }
+    }
+
+    private void putCachedProfile(String key, CachedProfile updated) {
+        CachedProfile previous = profileCache.put(key, updated);
+        if (!updated.equals(previous)) persistentCacheDirty = true;
     }
 
     private static boolean profileNeedsRefresh(CachedProfile cached, long now, long currentVersion) {
@@ -394,11 +412,13 @@ public final class RankService {
             if (file == null || file.schemaVersion() != CACHE_SCHEMA_VERSION || file.profiles() == null) return;
             profileCache.putAll(file.profiles());
             manifestVersion = file.manifestVersion();
+            persistentCacheDirty = false;
             rebuildSnapshotFromProfileCache();
         } catch (IOException | RuntimeException ignored) { }
     }
 
     private void persistProfileCache() {
+        if (!persistentCacheDirty) return;
         Path path = FabricLoader.getInstance().getConfigDir().resolve("tiertagger-rank-profiles.json");
         try {
             Path parent = path.toAbsolutePath().getParent();
@@ -407,6 +427,7 @@ public final class RankService {
             Files.writeString(temporary, CACHE_GSON.toJson(new ProfileCacheFile(CACHE_SCHEMA_VERSION, manifestVersion, Map.copyOf(profileCache))), StandardCharsets.UTF_8);
             try { Files.move(temporary, path, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE); }
             catch (AtomicMoveNotSupportedException ignored) { Files.move(temporary, path, StandardCopyOption.REPLACE_EXISTING); }
+            persistentCacheDirty = false;
         } catch (IOException | RuntimeException ignored) { }
     }
 
