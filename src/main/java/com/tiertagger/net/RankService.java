@@ -33,7 +33,7 @@ public final class RankService {
     private static final int PLAYER_QUERY_BATCH_SIZE = 100;
     private static final long PROFILE_CACHE_MILLIS = Duration.ofHours(24).toMillis();
     private static final long MANIFEST_INTERVAL_MILLIS = Duration.ofMinutes(1).toMillis();
-    private static final int CACHE_SCHEMA_VERSION = 2;
+    private static final int CACHE_SCHEMA_VERSION = 3;
     private static final long MAX_CACHE_BYTES = 16L * 1024L * 1024L;
     private static final Gson CACHE_GSON = new Gson();
     private static final List<String> SCORING_KITS = List.of(
@@ -74,8 +74,7 @@ public final class RankService {
     private final Map<String, String> batchEtags = new HashMap<>();
     private volatile long manifestVersion = -1;
     private volatile String manifestEtag;
-    private volatile boolean refreshVisibleAfterManifestChange;
-    private final AtomicBoolean profileRefreshScheduled = new AtomicBoolean(false);
+    private final AtomicBoolean activePlayerRefreshScheduled = new AtomicBoolean(false);
 
     private RankService() {}
 
@@ -92,20 +91,45 @@ public final class RankService {
                 scheduleLocked();
             }
         }
-        exec.execute(() -> { loadPersistentCache(); refresh(); });
+        // Loading the on-disk cache must happen before the first world scan, but an
+        // empty refresh can otherwise occupy this single worker for the request
+        // timeout and make the first join look stalled.
+        exec.execute(this::loadPersistentCache);
     }
 
     public void refreshNow() {
         exec.execute(this::refresh);
     }
 
-    private void refreshWithJitter() {
-        if (!profileRefreshScheduled.compareAndSet(false, true)) return;
-        long delayMillis = ThreadLocalRandom.current().nextLong(16_000L);
-        exec.schedule(() -> {
-            profileRefreshScheduled.set(false);
-            refresh();
-        }, delayMillis, TimeUnit.MILLISECONDS);
+    /**
+     * Refreshes one player from the API even when a cached profile already exists.
+     * This is used by {@code /stt <player>} so the lookup is not limited to the
+     * players in the current world or to the normal cache lifetime.
+     */
+    public CompletableFuture<Boolean> refreshPlayerNow(String playerName) {
+        List<String> names = normalizeActivePlayerNames(List.of(playerName == null ? "" : playerName));
+        if (names.isEmpty()) return CompletableFuture.completedFuture(false);
+
+        CompletableFuture<Boolean> result = new CompletableFuture<>();
+        exec.execute(() -> {
+            List<String> failures = new ArrayList<>();
+            try {
+                try {
+                    manifestVersion = fetchManifestVersion();
+                } catch (IOException | InterruptedException | RuntimeException e) {
+                    recordFailure(failures, MANIFEST_ENDPOINT, e);
+                }
+                fetchProfiles(names, failures, true);
+                failedEndpoints = failures.stream().distinct().toList();
+                rebuildSnapshotFromProfileCache();
+                result.complete(failures.isEmpty());
+            } catch (RuntimeException e) {
+                recordFailure(failures, RANK_PROFILES_ENDPOINT, e);
+                failedEndpoints = failures.stream().distinct().toList();
+                result.complete(false);
+            }
+        });
+        return result;
     }
 
     /**
@@ -116,7 +140,14 @@ public final class RankService {
         List<String> normalized = normalizeActivePlayerNames(playerNames);
         if (normalized.equals(activePlayerNames)) return;
         activePlayerNames = normalized;
-        refreshWithJitter();
+        if (normalized.isEmpty()) return;
+        // Player-info packets can arrive over several ticks. Coalesce that short burst, but do
+        // not apply the old multi-second jitter that left newly joined worlds without tags.
+        if (!activePlayerRefreshScheduled.compareAndSet(false, true)) return;
+        exec.schedule(() -> {
+            activePlayerRefreshScheduled.set(false);
+            refresh();
+        }, 250, TimeUnit.MILLISECONDS);
     }
 
     public void reschedule() {
@@ -200,22 +231,17 @@ public final class RankService {
         List<String> players = activePlayerNames;
         List<String> failures = new ArrayList<>();
         try {
+            if (players.isEmpty()) return;
             try {
                 long receivedVersion = fetchManifestVersion();
-                boolean changed = receivedVersion != manifestVersion;
                 manifestVersion = receivedVersion;
-                if (changed) {
-                    // Spread the potentially expensive visible-profile refresh across clients.
-                    refreshVisibleAfterManifestChange = true;
-                    refreshWithJitter();
-                    return;
-                }
-                fetchProfiles(players, refreshVisibleAfterManifestChange);
-                refreshVisibleAfterManifestChange = false;
             } catch (IOException | InterruptedException | RuntimeException e) {
-                recordFailure(failures, "rank profiles", e);
+                recordFailure(failures, MANIFEST_ENDPOINT, e);
             }
-            failedEndpoints = List.copyOf(failures);
+            // A temporary manifest failure must not prevent uncached players from loading.
+            // Each batch is also isolated so one failure cannot omit every later player.
+            fetchProfiles(players, failures, false);
+            failedEndpoints = failures.stream().distinct().toList();
             rebuildSnapshotFromProfileCache();
         } finally {
             refreshInProgress.set(false);
@@ -237,16 +263,35 @@ public final class RankService {
         return version.getAsLong();
     }
 
-    private void fetchProfiles(List<String> visible, boolean forceRefresh) throws IOException, InterruptedException {
+    private void fetchProfiles(List<String> visible, List<String> failures, boolean forceFresh) {
         long now = System.currentTimeMillis();
         List<String> needed = visible.stream().filter(name -> {
             CachedProfile cached = profileCache.get(name.toLowerCase(Locale.ROOT));
-            return forceRefresh || cached == null || now - cached.fetchedAtMillis() >= PROFILE_CACHE_MILLIS;
+            return forceFresh || profileNeedsRefresh(cached, now, manifestVersion);
         }).toList();
-        forEachPlayerBatch(needed, batch -> fetchProfileBatch(batch, now));
+
+        // Start every <=100 player request first.  A 200-player server therefore
+        // waits for the slowest of two requests, rather than their combined time.
+        List<List<String>> batches = new ArrayList<>();
+        List<CompletableFuture<HttpResponse<String>>> requests = new ArrayList<>();
+        for (int start = 0; start < needed.size(); start += PLAYER_QUERY_BATCH_SIZE) {
+            List<String> batch = List.copyOf(needed.subList(start, Math.min(start + PLAYER_QUERY_BATCH_SIZE, needed.size())));
+            batches.add(batch);
+            requests.add(requestProfileBatch(batch, forceFresh));
+        }
+        for (int index = 0; index < batches.size(); index++) {
+            try {
+                applyProfileBatch(batches.get(index), requests.get(index).get(), now);
+            } catch (InterruptedException e) {
+                recordFailure(failures, RANK_PROFILES_ENDPOINT, e);
+                break;
+            } catch (IOException | ExecutionException | RuntimeException e) {
+                recordFailure(failures, RANK_PROFILES_ENDPOINT, e);
+            }
+        }
     }
 
-    private void fetchProfileBatch(List<String> names, long now) throws IOException, InterruptedException {
+    private CompletableFuture<HttpResponse<String>> requestProfileBatch(List<String> names, boolean forceFresh) {
         String requestKey = String.join(",", names.stream().map(n -> n.toLowerCase(Locale.ROOT)).toList());
         JsonObject payload = new JsonObject();
         JsonArray requested = new JsonArray();
@@ -255,23 +300,46 @@ public final class RankService {
         HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(RANK_PROFILES_ENDPOINT))
                 .header("Accept", "application/json").header("Content-Type", "application/json")
                 .timeout(Duration.ofSeconds(20)).POST(HttpRequest.BodyPublishers.ofString(payload.toString(), StandardCharsets.UTF_8));
-        String etag = batchEtags.get(requestKey);
+        String etag = forceFresh ? null : batchEtags.get(requestKey);
         if (etag != null) builder.header("If-None-Match", etag);
-        HttpResponse<String> resp = http.send(builder.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        if (forceFresh) builder.header("Cache-Control", "no-cache");
+        return http.sendAsync(builder.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+    }
+
+    private void applyProfileBatch(List<String> names, HttpResponse<String> resp, long now) throws IOException {
+        String requestKey = String.join(",", names.stream().map(n -> n.toLowerCase(Locale.ROOT)).toList());
         if (resp.statusCode() == 429) throw new IOException("HTTP 429");
-        if (resp.statusCode() == 304) { names.forEach(n -> touchCachedProfile(n, now)); return; }
+        if (resp.statusCode() == 304) {
+            names.forEach(n -> touchCachedProfile(n, now, manifestVersion));
+            return;
+        }
         if (resp.statusCode() < 200 || resp.statusCode() >= 300) {
             throw new IOException("HTTP " + resp.statusCode());
         }
         batchEtags.put(requestKey, resp.headers().firstValue("ETag").orElse(null));
-        Map<String, ProfileTiers> received = parseRankProfiles(resp.body());
-        names.forEach(name -> profileCache.put(name.toLowerCase(Locale.ROOT), new CachedProfile(received.get(name.toLowerCase(Locale.ROOT)), now)));
+        ParsedProfileResponse parsed = parseRankProfileResponse(resp.body());
+        long receivedVersion = parsed.version() >= 0 ? parsed.version() : manifestVersion;
+        names.forEach(name -> profileCache.put(name.toLowerCase(Locale.ROOT),
+                new CachedProfile(parsed.profiles().get(name.toLowerCase(Locale.ROOT)), now, receivedVersion)));
     }
 
-    private void touchCachedProfile(String name, long now) {
+    private void touchCachedProfile(String name, long now, long version) {
         String key = name.toLowerCase(Locale.ROOT);
         CachedProfile cached = profileCache.get(key);
-        if (cached != null) profileCache.put(key, new CachedProfile(cached.tiers(), now));
+        if (cached != null) {
+            long refreshedVersion = version >= 0 ? version : cached.version();
+            profileCache.put(key, new CachedProfile(cached.tiers(), now, refreshedVersion));
+        }
+    }
+
+    private static boolean profileNeedsRefresh(CachedProfile cached, long now, long currentVersion) {
+        if (cached == null) return true;
+        return profileNeedsRefresh(cached.fetchedAtMillis(), cached.version(), now, currentVersion);
+    }
+
+    static boolean profileNeedsRefresh(long fetchedAtMillis, long cachedVersion, long now, long currentVersion) {
+        if (now - fetchedAtMillis >= PROFILE_CACHE_MILLIS) return true;
+        return currentVersion >= 0 && cachedVersion != currentVersion;
     }
 
     private void rebuildSnapshotFromProfileCache() {
@@ -314,9 +382,16 @@ public final class RankService {
     }
 
     static Map<String, ProfileTiers> parseRankProfiles(String json) {
+        return parseRankProfileResponse(json).profiles();
+    }
+
+    private static ParsedProfileResponse parseRankProfileResponse(String json) {
         JsonObject root = JsonParser.parseString(json).getAsJsonObject();
         JsonElement profilesElement = root.get("profiles");
         if (profilesElement == null || !profilesElement.isJsonArray()) throw new JsonParseException("rank-profiles response must contain profiles");
+        JsonElement versionElement = root.get("version");
+        long version = versionElement != null && versionElement.isJsonPrimitive()
+                ? versionElement.getAsLong() : -1;
         Map<String, ProfileTiers> result = new LinkedHashMap<>();
         for (JsonElement element : profilesElement.getAsJsonArray()) {
             if (!element.isJsonObject()) continue;
@@ -350,7 +425,7 @@ public final class RankService {
             }
             result.put(name.toLowerCase(Locale.ROOT), new ProfileTiers(Map.copyOf(current), Map.copyOf(retired), Map.copyOf(peaks)));
         }
-        return Map.copyOf(result);
+        return new ParsedProfileResponse(version, Map.copyOf(result));
     }
 
     private static String firstString(JsonObject object, String preferredKey, String fallbackKey) {
@@ -365,18 +440,6 @@ public final class RankService {
         snapshot = next;
         lastSuccessfulUpdateMillis = System.currentTimeMillis();
         if (decision.invalidateDisplayCache()) TierTaggerClient.clearNametagCache();
-    }
-
-    @FunctionalInterface
-    private interface PlayerBatchConsumer {
-        void accept(List<String> playerNames) throws IOException, InterruptedException;
-    }
-
-    private static void forEachPlayerBatch(List<String> playerNames, PlayerBatchConsumer consumer)
-            throws IOException, InterruptedException {
-        for (int start = 0; start < playerNames.size(); start += PLAYER_QUERY_BATCH_SIZE) {
-            consumer.accept(playerNames.subList(start, Math.min(start + PLAYER_QUERY_BATCH_SIZE, playerNames.size())));
-        }
     }
 
     static String filteredEndpoint(String collection, String fields, List<String> playerNames) {
@@ -814,7 +877,8 @@ public final class RankService {
     private record Best(String tierCode, String kit, int score) {}
 
     record ProfileTiers(Map<String, String> current, Map<String, String> retired, Map<String, String> peaks) {}
-    private record CachedProfile(ProfileTiers tiers, long fetchedAtMillis) {}
+    private record CachedProfile(ProfileTiers tiers, long fetchedAtMillis, long version) {}
+    private record ParsedProfileResponse(long version, Map<String, ProfileTiers> profiles) {}
     private record ProfileCacheFile(int schemaVersion, long manifestVersion, Map<String, CachedProfile> profiles) {}
 
     record ParsedStats(

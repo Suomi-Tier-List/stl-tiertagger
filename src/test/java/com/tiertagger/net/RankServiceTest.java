@@ -36,6 +36,21 @@ class RankServiceTest {
     }
 
     @Test
+    void refreshesRecentlyCachedProfilesWhenManifestVersionChanges() {
+        long now = 2_000_000L;
+
+        assertFalse(RankService.profileNeedsRefresh(now - 1_000L, 41L, now, 41L));
+        assertTrue(RankService.profileNeedsRefresh(now - 1_000L, 41L, now, 42L));
+    }
+
+    @Test
+    void refreshesExpiredProfilesEvenWhenManifestIsUnavailable() {
+        long now = java.time.Duration.ofHours(25).toMillis();
+
+        assertTrue(RankService.profileNeedsRefresh(0L, 41L, now, -1L));
+    }
+
+    @Test
     void parsesDirectusPlacementsIntoCanonicalKitTiers() {
         String json = """
                 {"data":[

@@ -21,6 +21,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.entity.player.Player;
 import org.lwjgl.glfw.GLFW;
 
 import org.jetbrains.annotations.Nullable;
@@ -183,9 +184,17 @@ public class TierTaggerClient implements ClientModInitializer {
             return;
         }
         Set<String> names = new LinkedHashSet<>();
+        // Some servers deliberately limit the tab-list, so it cannot be the
+        // sole source of names for the visible-player rank lookup.
         for (PlayerInfo entry : MC.getConnection().getOnlinePlayers()) {
             String name = GameProfileCompat.getName(entry.getProfile());
             if (name != null && !name.isBlank()) names.add(name);
+        }
+        if (MC.level != null) {
+            for (Player player : MC.level.players()) {
+                String name = GameProfileCompat.getName(player.getGameProfile());
+                if (name != null && !name.isBlank()) names.add(name);
+            }
         }
         RankService.getInstance().setActivePlayerNames(names);
     }
@@ -231,8 +240,20 @@ public class TierTaggerClient implements ClientModInitializer {
 
     private void displayPlayerTiers(String playerName) {
         if (MC == null) return;
-        SttPlayerLookupScreen.ResultData result = SttPlayerLookupScreen.buildResult(MC, resolveSttPlayerName(playerName));
-        queuedScreen = new SttPlayerLookupScreen(result);
+        String resolvedName = resolveSttPlayerName(playerName);
+        if (MC.player != null) {
+            MC.player.sendSystemMessage(net.minecraft.network.chat.Component.literal("Fetching latest tier data for " + resolvedName + "..."));
+        }
+        // A manual lookup is deliberately fresh: it can target a player outside
+        // this world and must not show an old cached tier after an update.
+        RankService.getInstance().refreshPlayerNow(resolvedName).whenComplete((success, error) -> {
+            if (MC != null) {
+                MC.execute(() -> {
+                    SttPlayerLookupScreen.ResultData result = SttPlayerLookupScreen.buildResult(MC, resolvedName);
+                    queuedScreen = new SttPlayerLookupScreen(result);
+                });
+            }
+        });
     }
 
 
