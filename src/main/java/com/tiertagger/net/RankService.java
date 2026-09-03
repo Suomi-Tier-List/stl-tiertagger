@@ -8,7 +8,6 @@ import net.fabricmc.loader.api.FabricLoader;
 
 import java.io.IOException;
 import java.net.URI;
-import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -28,18 +27,14 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public final class RankService {
     private static final long DEFAULT_REFRESH_MILLIS = Duration.ofMinutes(5).toMillis();
     private static final String API_BASE = "https://data.suomitierlist.com/leaderboard/";
-    private static final String DIRECTUS_BASE = "https://data.suomitierlist.com/items/";
     private static final String MANIFEST_ENDPOINT = API_BASE + "manifest";
     private static final String RANK_PROFILES_ENDPOINT = API_BASE + "rank-profiles";
-    private static final String PLACEMENT_FIELDS = "tier,rank,player_id.current_name,game_mode_id.slug";
-    private static final String STATS_FIELDS = "peak_tier,retired_tier,player_id.current_name,game_mode_id.slug";
     private static final int PLAYER_QUERY_BATCH_SIZE = 100;
-    private static final int FALLBACK_QUERY_BATCH_SIZE = 50;
     private static final long PROFILE_CACHE_MILLIS = Duration.ofHours(24).toMillis();
     private static final long MANIFEST_INTERVAL_MILLIS = Duration.ofMinutes(1).toMillis();
-    // Schema 4 invalidates negative entries written while rank-profiles was
-    // incorrectly treated as complete for every requested player.
-    private static final int CACHE_SCHEMA_VERSION = 4;
+    // Schema 5 invalidates entries written before rank-profiles became the
+    // authoritative source for both ranked and unranked players.
+    private static final int CACHE_SCHEMA_VERSION = 5;
     private static final long MAX_CACHE_BYTES = 16L * 1024L * 1024L;
     private static final Gson CACHE_GSON = new Gson();
     private static final List<String> SCORING_KITS = List.of(
@@ -307,10 +302,9 @@ public final class RankService {
             batches.add(batch);
             requests.add(requestProfileBatch(batch, forceFresh));
         }
-        List<String> omitted = new ArrayList<>();
         for (int index = 0; index < batches.size(); index++) {
             try {
-                omitted.addAll(applyProfileBatch(batches.get(index), requests.get(index).get(), now));
+                applyProfileBatch(batches.get(index), requests.get(index).get(), now);
             } catch (InterruptedException e) {
                 recordFailure(failures, RANK_PROFILES_ENDPOINT, e);
                 break;
@@ -318,10 +312,6 @@ public final class RankService {
                 recordFailure(failures, RANK_PROFILES_ENDPOINT, e);
             }
         }
-        // rank-profiles currently omits some players that still have live placement rows.
-        // Query only those omitted names from Directus so completeness is restored without
-        // downloading the full ranking database used by older mod versions.
-        fetchOmittedProfiles(omitted, failures, now);
     }
 
     private CompletableFuture<HttpResponse<String>> requestProfileBatch(List<String> names, boolean forceFresh) {
@@ -339,12 +329,12 @@ public final class RankService {
         return http.sendAsync(builder.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
     }
 
-    private List<String> applyProfileBatch(List<String> names, HttpResponse<String> resp, long now) throws IOException {
+    private void applyProfileBatch(List<String> names, HttpResponse<String> resp, long now) throws IOException {
         String requestKey = String.join(",", names);
         if (resp.statusCode() == 429) throw new IOException("HTTP 429");
         if (resp.statusCode() == 304) {
             names.forEach(n -> touchCachedProfile(n, now, manifestVersion));
-            return List.of();
+            return;
         }
         if (resp.statusCode() < 200 || resp.statusCode() >= 300) {
             throw new IOException("HTTP " + resp.statusCode());
@@ -353,75 +343,13 @@ public final class RankService {
         ParsedProfileResponse parsed = parseRankProfileResponse(resp.body());
         long receivedVersion = parsed.version() >= 0 ? parsed.version() : manifestVersion;
         if (parsed.version() > manifestVersion) manifestVersion = parsed.version();
-        List<String> omitted = new ArrayList<>();
         for (String name : names) {
             String key = name.toLowerCase(Locale.ROOT);
             ProfileTiers tiers = parsed.profiles().get(key);
-            if (tiers == null) {
-                omitted.add(name);
-            } else {
-                profileCache.put(key, new CachedProfile(tiers, now, receivedVersion));
-            }
+            // The endpoint is authoritative. An omitted name is an unranked
+            // player, so cache an empty profile instead of querying Directus.
+            profileCache.put(key, new CachedProfile(tiers == null ? new ProfileTiers(Map.of(), Map.of(), Map.of()) : tiers, now, receivedVersion));
         }
-        return omitted;
-    }
-
-    private void fetchOmittedProfiles(List<String> names, List<String> failures, long now) {
-        for (int start = 0; start < names.size(); start += FALLBACK_QUERY_BATCH_SIZE) {
-            List<String> batch = List.copyOf(names.subList(start, Math.min(start + FALLBACK_QUERY_BATCH_SIZE, names.size())));
-            String placementsEndpoint = filteredEndpoint("placements", PLACEMENT_FIELDS, batch);
-            String statsEndpoint = filteredEndpoint("player_mode_stats", STATS_FIELDS, batch);
-            CompletableFuture<HttpResponse<String>> placements = requestJson(placementsEndpoint);
-            CompletableFuture<HttpResponse<String>> stats = requestJson(statsEndpoint);
-            try {
-                String placementsJson = successfulBody(placements.get());
-                String statsJson = successfulBody(stats.get());
-                Map<String, ProfileTiers> fallback = fallbackProfiles(batch, placementsJson, statsJson);
-                long version = manifestVersion;
-                for (String name : batch) {
-                    String key = name.toLowerCase(Locale.ROOT);
-                    profileCache.put(key, new CachedProfile(fallback.get(key), now, version));
-                }
-            } catch (InterruptedException e) {
-                recordFailure(failures, "targeted-fallback", e);
-                break;
-            } catch (IOException | ExecutionException | RuntimeException e) {
-                recordFailure(failures, "targeted-fallback", e);
-            }
-        }
-    }
-
-    private CompletableFuture<HttpResponse<String>> requestJson(String endpoint) {
-        HttpRequest request = HttpRequest.newBuilder(URI.create(endpoint))
-                .header("Accept", "application/json")
-                .timeout(Duration.ofSeconds(20))
-                .GET()
-                .build();
-        return http.sendAsync(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-    }
-
-    private static String successfulBody(HttpResponse<String> response) throws IOException {
-        if (response.statusCode() < 200 || response.statusCode() >= 300) {
-            throw new IOException("HTTP " + response.statusCode());
-        }
-        return response.body();
-    }
-
-    static Map<String, ProfileTiers> fallbackProfiles(List<String> requestedNames, String placementsJson, String statsJson) {
-        Map<String, Map<String, String>> current = parsePlacementTiers(placementsJson);
-        ParsedStats stats = parseStats(statsJson);
-        Map<String, ProfileTiers> result = new LinkedHashMap<>();
-        for (String name : requestedNames) {
-            String key = normalizePlayerKey(name);
-            if (key == null) continue;
-            Map<String, String> active = current.getOrDefault(key, Map.of());
-            Map<String, String> retired = stats.retired().getOrDefault(key, Map.of());
-            Map<String, String> peaks = stats.peaks().getOrDefault(key, Map.of());
-            if (!active.isEmpty() || !retired.isEmpty() || !peaks.isEmpty()) {
-                result.put(key, new ProfileTiers(active, retired, peaks));
-            }
-        }
-        return Map.copyOf(result);
     }
 
     private void touchCachedProfile(String name, long now, long version) {
@@ -543,16 +471,6 @@ public final class RankService {
         if (decision.invalidateDisplayCache()) TierTaggerClient.clearNametagCache();
     }
 
-    static String filteredEndpoint(String collection, String fields, List<String> playerNames) {
-        if (collection == null || collection.isBlank()) throw new IllegalArgumentException("Missing collection");
-        if (fields == null || fields.isBlank()) throw new IllegalArgumentException("Missing fields");
-        if (playerNames == null || playerNames.isEmpty()) throw new IllegalArgumentException("Missing player names");
-        String names = String.join(",", playerNames);
-        return DIRECTUS_BASE + collection
-                + "?limit=-1&fields=" + URLEncoder.encode(fields, StandardCharsets.UTF_8)
-                + "&filter%5Bplayer_id%5D%5Bcurrent_name%5D%5B_in%5D="
-                + URLEncoder.encode(names, StandardCharsets.UTF_8);
-    }
 
     private static List<String> normalizeActivePlayerNames(Collection<String> playerNames) {
         if (playerNames == null || playerNames.isEmpty()) return List.of();
