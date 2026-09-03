@@ -126,7 +126,7 @@ public final class RankService {
                 boolean needsFreshProfile = cached == null
                         || cached.tiers() == null
                         || profileNeedsRefresh(cached, System.currentTimeMillis(), manifestVersion);
-                if (needsFreshProfile) fetchProfiles(names, failures, true);
+                if (needsFreshProfile) fetchProfiles(names, failures, false);
                 failedEndpoints = failures.stream().distinct().toList();
                 rebuildSnapshotFromProfileCache();
                 result.complete(failures.isEmpty());

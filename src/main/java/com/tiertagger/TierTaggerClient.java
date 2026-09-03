@@ -242,11 +242,8 @@ public class TierTaggerClient implements ClientModInitializer {
     private void displayPlayerTiers(String playerName) {
         if (MC == null) return;
         String resolvedName = resolveSttPlayerName(playerName);
-        if (MC.player != null) {
-            MC.player.sendSystemMessage(net.minecraft.network.chat.Component.literal("Fetching latest tier data for " + resolvedName + "..."));
-        }
-        // A manual lookup is deliberately fresh: it can target a player outside
-        // this world and must not show an old cached tier after an update.
+        // The service reuses a current cached profile and fetches only a missing
+        // or stale one, including for players outside the current world.
         RankService.getInstance().refreshPlayerNow(resolvedName).whenComplete((success, error) -> {
             if (MC != null) {
                 MC.execute(() -> {
