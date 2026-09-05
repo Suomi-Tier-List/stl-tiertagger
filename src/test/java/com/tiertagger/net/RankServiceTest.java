@@ -36,6 +36,29 @@ class RankServiceTest {
     }
 
     @Test
+    void parsesPublicOverallPage() {
+        RankService.OverallPage page = RankService.parseOverallPage("""
+                {"version":108193,"entries":[
+                  {"position":1,"player_name":"Vanha","score":357},
+                  {"position":2,"player_name":"Hikinen","score":270}
+                ],"next_cursor":"WzIyMiw0Mzg5XQ"}
+                """);
+
+        assertEquals(108193L, page.version());
+        assertEquals(List.of(
+                new RankService.OverallEntry("vanha", 1, 357),
+                new RankService.OverallEntry("hikinen", 2, 270)
+        ), page.entries());
+        assertEquals("WzIyMiw0Mzg5XQ", page.nextCursor());
+    }
+
+    @Test
+    void rejectsInvalidPublicOverallPage() {
+        assertThrows(JsonParseException.class, () -> RankService.parseOverallPage("[]"));
+        assertThrows(JsonParseException.class, () -> RankService.parseOverallPage("{\"version\":1}"));
+    }
+
+    @Test
     void refreshesRecentlyCachedProfilesWhenManifestVersionChanges() {
         long now = 2_000_000L;
 

@@ -8,6 +8,7 @@ import net.fabricmc.loader.api.FabricLoader;
 
 import java.io.IOException;
 import java.net.URI;
+import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -29,9 +30,13 @@ public final class RankService {
     private static final String API_BASE = "https://data.suomitierlist.com/leaderboard/";
     private static final String MANIFEST_ENDPOINT = API_BASE + "manifest";
     private static final String RANK_PROFILES_ENDPOINT = API_BASE + "rank-profiles";
+    private static final String OVERALL_ENDPOINT = API_BASE + "overall";
     private static final int PLAYER_QUERY_BATCH_SIZE = 100;
+    private static final int OVERALL_PAGE_SIZE = 100;
+    private static final int MAX_OVERALL_PAGES = 1_000;
     private static final long PROFILE_CACHE_MILLIS = Duration.ofHours(24).toMillis();
     private static final long MANIFEST_INTERVAL_MILLIS = Duration.ofMinutes(1).toMillis();
+    private static final long OVERALL_CACHE_MILLIS = Duration.ofMinutes(1).toMillis();
     // Schema 5 invalidates entries written before rank-profiles became the
     // authoritative source for both ranked and unranked players.
     private static final int CACHE_SCHEMA_VERSION = 5;
@@ -72,6 +77,10 @@ public final class RankService {
     private volatile List<String> failedEndpoints = List.of();
     private volatile List<String> activePlayerNames = List.of();
     private final Map<String, CachedProfile> profileCache = new LinkedHashMap<>();
+    // Overall results are fetched only for /stt lookups. The normal visible-player
+    // sync remains limited to compact rank-profile batches.
+    private volatile Map<String, OverallPlacement> overallPlacements = Map.of();
+    private long overallPlacementCacheFetchedAtMillis = 0;
     private final Map<String, String> batchEtags = new HashMap<>();
     // The cache is rebuilt for every refresh so the in-memory snapshot stays current,
     // but the on-disk file only needs replacing when its persisted content changed.
@@ -131,6 +140,7 @@ public final class RankService {
                         || cached.tiers() == null
                         || profileNeedsRefresh(cached, System.currentTimeMillis(), manifestVersion);
                 if (needsFreshProfile) fetchProfiles(names, failures, false);
+                refreshOverallPlacements(failures);
                 failedEndpoints = failures.stream().distinct().toList();
                 rebuildSnapshotFromProfileCache();
                 result.complete(failures.isEmpty());
@@ -363,6 +373,86 @@ public final class RankService {
                     receivedVersion
             ));
         }
+    }
+
+    /**
+     * Loads the server-calculated Overall positions and points for {@code /stt}.
+     * This deliberately consumes the public cursor API rather than raw Directus
+     * collections, so the client cannot diverge from the website's score/order.
+     */
+    private void refreshOverallPlacements(List<String> failures) {
+        long now = System.currentTimeMillis();
+        if (now - overallPlacementCacheFetchedAtMillis < OVERALL_CACHE_MILLIS) return;
+
+        try {
+            Map<String, OverallPlacement> received = new LinkedHashMap<>();
+            Set<String> seenCursors = new HashSet<>();
+            String cursor = null;
+            long responseVersion = -1;
+            for (int pageNumber = 0; pageNumber < MAX_OVERALL_PAGES; pageNumber++) {
+                HttpResponse<String> response = requestOverallPage(cursor).get();
+                if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                    throw new IOException("HTTP " + response.statusCode());
+                }
+                OverallPage page = parseOverallPage(response.body());
+                if (responseVersion >= 0 && page.version() != responseVersion) {
+                    throw new IOException("Overall leaderboard changed while paging");
+                }
+                responseVersion = page.version();
+                for (OverallEntry entry : page.entries()) {
+                    received.put(entry.playerKey(), new OverallPlacement(entry.position(), entry.score()));
+                }
+                cursor = page.nextCursor();
+                if (cursor == null) break;
+                if (!seenCursors.add(cursor)) throw new IOException("Overall leaderboard returned a repeated cursor");
+            }
+            if (cursor != null) throw new IOException("Overall leaderboard exceeded " + MAX_OVERALL_PAGES + " pages");
+            overallPlacements = Map.copyOf(received);
+            overallPlacementCacheFetchedAtMillis = now;
+        } catch (IOException | InterruptedException | ExecutionException | RuntimeException e) {
+            recordFailure(failures, OVERALL_ENDPOINT, e);
+        }
+    }
+
+    private CompletableFuture<HttpResponse<String>> requestOverallPage(String cursor) {
+        String endpoint = OVERALL_ENDPOINT + "?limit=" + OVERALL_PAGE_SIZE;
+        if (cursor != null) {
+            endpoint += "&cursor=" + URLEncoder.encode(cursor, StandardCharsets.UTF_8);
+        }
+        return http.sendAsync(HttpRequest.newBuilder(URI.create(endpoint))
+                .header("Accept", "application/json")
+                .timeout(Duration.ofSeconds(20))
+                .GET()
+                .build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+    }
+
+    static OverallPage parseOverallPage(String json) {
+        JsonElement rootElement = JsonParser.parseString(json);
+        if (!rootElement.isJsonObject()) throw new JsonParseException("Overall response must be an object");
+        JsonObject root = rootElement.getAsJsonObject();
+        JsonElement versionElement = root.get("version");
+        JsonElement entriesElement = root.get("entries");
+        if (versionElement == null || !versionElement.isJsonPrimitive()) {
+            throw new JsonParseException("Overall response must contain a version");
+        }
+        if (entriesElement == null || !entriesElement.isJsonArray()) {
+            throw new JsonParseException("Overall response must contain entries");
+        }
+        List<OverallEntry> entries = new ArrayList<>();
+        for (JsonElement entryElement : entriesElement.getAsJsonArray()) {
+            if (!entryElement.isJsonObject()) continue;
+            JsonObject entry = entryElement.getAsJsonObject();
+            String playerKey = normalizePlayerKey(getString(entry.get("player_name")));
+            Integer position = getInteger(entry.get("position"));
+            Integer score = getInteger(entry.get("score"));
+            if (playerKey == null || position == null || position < 1 || score == null || score < 0) continue;
+            entries.add(new OverallEntry(playerKey, position, score));
+        }
+        return new OverallPage(
+                versionElement.getAsLong(),
+                List.copyOf(entries),
+                trimToNull(getString(root.get("next_cursor")))
+        );
     }
 
     private void touchCachedProfile(String name, long now, long version) {
@@ -711,10 +801,8 @@ public final class RankService {
     }
 
     public OverallPlacement getOverallPlacementForName(String name) {
-        // The snapshot intentionally contains only the current server's players. A global
-        // leaderboard position calculated from that subset would be false, so wait for a
-        // dedicated per-player overall-position API before showing one again.
-        return null;
+        String key = normalizePlayerKey(name);
+        return key == null ? null : overallPlacements.get(key);
     }
 
     static OverallPlacement overallPlacementForName(
@@ -959,4 +1047,6 @@ public final class RankService {
     }
 
     public record OverallPlacement(int placement, int points) {}
+    record OverallEntry(String playerKey, int position, int score) {}
+    record OverallPage(long version, List<OverallEntry> entries, String nextCursor) {}
 }

@@ -12,6 +12,8 @@ import java.nio.file.StandardCopyOption;
  */
 public final class UpdateFinisher {
     private static final String RESULT_FILE = ".suomitiertagger-update-result.txt";
+    private static final long INSTALL_RETRY_TIMEOUT_MILLIS = 30_000L;
+    private static final long INSTALL_RETRY_DELAY_MILLIS = 250L;
 
     private UpdateFinisher() {}
 
@@ -31,7 +33,10 @@ public final class UpdateFinisher {
             Path targetJar = Path.of(args[5]);
 
             waitForExit(parentPid);
-            FinishResult result = finishInstall(modsDirectory, currentJar, pendingJar, targetJar);
+            // On Windows, Fabric and the JVM can release the mod JAR a moment
+            // after the client process has stopped.  Do not abandon the staged
+            // update just because the first rename happens during that window.
+            FinishResult result = finishInstallAfterExit(modsDirectory, currentJar, pendingJar, targetJar);
             writeResult(modsDirectory, "SUCCESS\nInstalled: " + result.installedJar()
                     + "\nDisabled: " + result.disabledOldJar());
         } catch (Throwable error) {
@@ -111,6 +116,27 @@ public final class UpdateFinisher {
         while (parent != null && parent.isAlive()) {
             Thread.sleep(250L);
         }
+    }
+
+    private static FinishResult finishInstallAfterExit(
+            Path modsDirectory,
+            Path currentJar,
+            Path pendingJar,
+            Path targetJar
+    ) throws IOException, InterruptedException {
+        long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.MILLISECONDS
+                .toNanos(INSTALL_RETRY_TIMEOUT_MILLIS);
+        IOException lastFailure;
+        do {
+            try {
+                return finishInstall(modsDirectory, currentJar, pendingJar, targetJar);
+            } catch (IOException failure) {
+                lastFailure = failure;
+                if (System.nanoTime() >= deadline) break;
+                Thread.sleep(INSTALL_RETRY_DELAY_MILLIS);
+            }
+        } while (true);
+        throw new IOException("Timed out waiting for Minecraft to release the old update JAR", lastFailure);
     }
 
     private static Path requireManagedPath(Path path, Path modsDirectory, String suffix) throws IOException {
