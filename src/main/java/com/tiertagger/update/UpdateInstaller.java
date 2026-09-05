@@ -121,6 +121,10 @@ final class UpdateInstaller {
                 throw new IOException("Java executable was not found");
             }
 
+            UpdateFinisher.writePending(modsDir, "STAGED", currentJar, pendingJar, targetJar);
+            UpdateFinisher.appendDiagnostic(modsDir,
+                    "Validated update staged; launching helper for target " + targetJar.getFileName());
+
             Process helperProcess = new ProcessBuilder(
                     javaExecutable.toString(),
                     "-cp",
@@ -134,8 +138,9 @@ final class UpdateInstaller {
                     targetJar.toString()
             )
                     .redirectInput(ProcessBuilder.Redirect.PIPE)
-                    .redirectOutput(ProcessBuilder.Redirect.DISCARD)
-                    .redirectError(ProcessBuilder.Redirect.DISCARD)
+                    .redirectOutput(ProcessBuilder.Redirect.appendTo(
+                            modsDir.resolve(UpdateFinisher.DIAGNOSTIC_FILE).toFile()))
+                    .redirectErrorStream(true)
                     .start();
             try {
                 if (helperProcess.waitFor(250L, java.util.concurrent.TimeUnit.MILLISECONDS)) {
@@ -149,6 +154,7 @@ final class UpdateInstaller {
             launched = true;
         } finally {
             if (!launched) {
+                Files.deleteIfExists(modsDir.resolve(UpdateFinisher.PENDING_FILE));
                 Files.deleteIfExists(helperJar);
                 Files.deleteIfExists(helperDirectory);
             }

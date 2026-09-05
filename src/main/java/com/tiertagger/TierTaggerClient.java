@@ -8,6 +8,7 @@ import com.tiertagger.screen.SttPlayerLookupScreen;
 import com.tiertagger.update.UpdateAvailableScreen;
 import com.tiertagger.update.UpdateChecker;
 import com.tiertagger.update.UpdateFinisher;
+import com.tiertagger.update.UpdateStatusScreen;
 import com.tiertagger.util.GameProfileCompat;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.loader.api.FabricLoader;
@@ -26,6 +27,7 @@ import org.lwjgl.glfw.GLFW;
 
 import org.jetbrains.annotations.Nullable;
 
+import java.nio.file.Path;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -59,12 +61,14 @@ public class TierTaggerClient implements ClientModInitializer {
 
     private KeyMapping openMenuKey;
     private Screen queuedScreen;
+    private UpdateFinisher.PreviousUpdateStatus previousUpdateStatus;
     private int playerListSyncTicks;
 
     @Override
     public void onInitializeClient() {
         System.out.println("[SuomiTierTagger] TierTaggerClient.onInitializeClient starting");
-        UpdateFinisher.reportPreviousResult(FabricLoader.getInstance().getGameDir().resolve("mods"));
+        Path modsDirectory = FabricLoader.getInstance().getGameDir().resolve("mods");
+        previousUpdateStatus = UpdateFinisher.readPreviousStatus(modsDirectory);
         try {
             RankService.getInstance().start();
         } catch (Throwable t) {
@@ -168,6 +172,13 @@ public class TierTaggerClient implements ClientModInitializer {
             }
 
             if (client != null
+                    && client.gui.screen() instanceof net.minecraft.client.gui.screens.TitleScreen
+                    && previousUpdateStatus != null) {
+                var status = previousUpdateStatus;
+                previousUpdateStatus = null;
+                client.gui.setScreen(new UpdateStatusScreen(
+                        client.gui.screen(), FabricLoader.getInstance().getGameDir().resolve("mods"), status));
+            } else if (client != null
                     && client.gui.screen() instanceof net.minecraft.client.gui.screens.TitleScreen
                     && UpdateChecker.State.checked
                     && UpdateChecker.State.latest != null) {

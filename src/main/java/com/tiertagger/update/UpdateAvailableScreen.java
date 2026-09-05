@@ -33,7 +33,7 @@ public class UpdateAvailableScreen extends Screen {
 
     private Button ignoreButton;
     private Button updateButton;
-    private Button restartButton;
+    private Button exitButton;
     private Button continueButton;
 
     public UpdateAvailableScreen(Screen parent, UpdateChecker.UpdateInfo info) {
@@ -85,9 +85,7 @@ public class UpdateAvailableScreen extends Screen {
                 UpdateInstaller.InstallResult result = UpdateInstaller.downloadAndInstall(
                         http, info, modsDir, minecraftVersion, currentJar);
                 Minecraft.getInstance().execute(() -> {
-                    statusMessage = result.deferred()
-                            ? I18n.get("tt.update.staged")
-                            : I18n.get("tt.update.installed");
+                    statusMessage = I18n.get("tt.update.ready");
                     statusIsError = false;
                     downloading = false;
                     showPostDownloadButtons();
@@ -146,9 +144,9 @@ public class UpdateAvailableScreen extends Screen {
             return;
         }
 
-        // After a successful download (restart/continue buttons visible),
+        // After a successful download (exit/continue buttons visible),
         // just show the completion text.
-        if (restartButton != null && restartButton.visible) {
+        if (exitButton != null && exitButton.visible) {
             drawWrappedStatus(context, centerX, y);
             return;
         }
@@ -205,9 +203,9 @@ public class UpdateAvailableScreen extends Screen {
         int centerX = this.width / 2;
         int centerY = this.height / 2;
 
-        if (restartButton == null) {
-            restartButton = Button.builder(
-                    Component.translatable("tt.update.restart"),
+        if (exitButton == null) {
+            exitButton = Button.builder(
+                    Component.translatable("tt.update.exit"),
                     button -> {
                         Minecraft client = Minecraft.getInstance();
                         if (client != null) {
@@ -228,7 +226,7 @@ public class UpdateAvailableScreen extends Screen {
             .build();
         }
 
-        this.addRenderableWidget(restartButton);
+        this.addRenderableWidget(exitButton);
         this.addRenderableWidget(continueButton);
     }
 }
