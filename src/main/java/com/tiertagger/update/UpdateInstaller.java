@@ -100,7 +100,7 @@ final class UpdateInstaller {
         }
     }
 
-    private static void launchDeferredInstaller(
+    static void launchDeferredInstaller(
             Path modsDir,
             Path currentJar,
             Path pendingJar,

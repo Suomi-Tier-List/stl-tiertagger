@@ -34,6 +34,14 @@ loom {
             source = sourceSets.main
             ideConfigGenerated = true
         }
+        updaterStatusTest {
+            inherit client
+            configName = "TierTagger Updater Status Test"
+            runDir = "run-updater-status"
+            source = sourceSets.main
+            vmArg "-Dsuomitiertagger.captureUpdaterStatus=true"
+            ideConfigGenerated = true
+        }
     }
 }
 
@@ -68,6 +76,45 @@ tasks.register('installTestClientMods', Copy) {
 
 tasks.named('runTestClient') {
     dependsOn tasks.named('installTestClientMods')
+}
+
+tasks.named('runUpdaterStatusTest') {
+    doFirst {
+        def requestedState = (project.findProperty('updaterStatus') ?: 'SUCCESS')
+                .toString().toUpperCase(Locale.ROOT)
+        if (!(requestedState in ['SUCCESS', 'FAILED', 'PENDING'])) {
+            throw new GradleException('updaterStatus must be SUCCESS, FAILED, or PENDING')
+        }
+
+        def modsDirectory = layout.projectDirectory.dir('run-updater-status/mods').asFile
+        modsDirectory.mkdirs()
+        def resultMarker = new File(modsDirectory, '.suomitiertagger-update-result.txt')
+        def pendingMarker = new File(modsDirectory, '.suomitiertagger-update-pending.txt')
+        def diagnosticLog = new File(modsDirectory, '.suomitiertagger-update.log')
+        delete resultMarker, pendingMarker, diagnosticLog
+        delete layout.projectDirectory.dir('run-updater-status/screenshots')
+
+        if (requestedState == 'PENDING') {
+            pendingMarker.setText('READY\nTarget: suomitiertagger-6.8.1-test.jar\n', 'UTF-8')
+        } else {
+            resultMarker.setText(requestedState + '\nUpdater status-screen test marker\n', 'UTF-8')
+        }
+        diagnosticLog.setText('Updater status-screen test diagnostics\n', 'UTF-8')
+    }
+}
+
+tasks.register('runUpdaterHandoffTest', JavaExec) {
+    group = 'verification'
+    description = 'Runs an isolated end-to-end external updater handoff test.'
+    dependsOn tasks.named('jar'), tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.tiertagger.update.UpdaterHandoffHarness'
+    doFirst {
+        args = [
+                tasks.named('jar').get().archiveFile.get().asFile.absolutePath,
+                layout.buildDirectory.dir('updater-handoff-test').get().asFile.absolutePath
+        ]
+    }
 }
 
 test {

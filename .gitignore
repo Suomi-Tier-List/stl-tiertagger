@@ -14,6 +14,7 @@ bin/
 run/
 run-test/
 run-test
+run-updater-status/
 
 # Superpowers / misc
 .superpowers/

@@ -17,8 +17,10 @@ import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.resources.Identifier;
@@ -62,6 +64,7 @@ public class TierTaggerClient implements ClientModInitializer {
     private KeyMapping openMenuKey;
     private Screen queuedScreen;
     private UpdateFinisher.PreviousUpdateStatus previousUpdateStatus;
+    private long updaterStatusScreenshotAfterNanos = Long.MAX_VALUE;
     private int playerListSyncTicks;
 
     @Override
@@ -90,6 +93,13 @@ public class TierTaggerClient implements ClientModInitializer {
                 GLFW.GLFW_KEY_K,
                 KeyMapping.Category.register(Identifier.fromNamespaceAndPath("suomitiertagger", "suomitiertagger"))
         ));
+
+        ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
+            if (screen instanceof net.minecraft.client.gui.screens.TitleScreen
+                    && previousUpdateStatus != null) {
+                client.execute(() -> showPreviousUpdateStatus(client));
+            }
+        });
 
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
             clearNametagCache();
@@ -171,13 +181,19 @@ public class TierTaggerClient implements ClientModInitializer {
                 queuedScreen = null;
             }
 
+            if (System.nanoTime() >= updaterStatusScreenshotAfterNanos
+                    && client.gui.screen() instanceof UpdateStatusScreen
+                    && FabricLoader.getInstance().isDevelopmentEnvironment()
+                    && Boolean.getBoolean("suomitiertagger.captureUpdaterStatus")) {
+                updaterStatusScreenshotAfterNanos = Long.MAX_VALUE;
+                Screenshot.grab(client, false);
+                System.out.println("[SuomiTierTagger] Captured updater status test screenshot");
+            }
+
             if (client != null
                     && client.gui.screen() instanceof net.minecraft.client.gui.screens.TitleScreen
                     && previousUpdateStatus != null) {
-                var status = previousUpdateStatus;
-                previousUpdateStatus = null;
-                client.gui.setScreen(new UpdateStatusScreen(
-                        client.gui.screen(), FabricLoader.getInstance().getGameDir().resolve("mods"), status));
+                showPreviousUpdateStatus(client);
             } else if (client != null
                     && client.gui.screen() instanceof net.minecraft.client.gui.screens.TitleScreen
                     && UpdateChecker.State.checked
@@ -279,6 +295,20 @@ public class TierTaggerClient implements ClientModInitializer {
                 });
             }
         });
+    }
+
+    private void showPreviousUpdateStatus(Minecraft client) {
+        if (client == null || previousUpdateStatus == null) return;
+        var status = previousUpdateStatus;
+        previousUpdateStatus = null;
+        client.gui.setScreen(new UpdateStatusScreen(
+                client.gui.screen(), FabricLoader.getInstance().getGameDir().resolve("mods"), status));
+        System.out.println("[SuomiTierTagger] Showing previous updater status screen: " + status.state());
+        if (FabricLoader.getInstance().isDevelopmentEnvironment()
+                && Boolean.getBoolean("suomitiertagger.captureUpdaterStatus")) {
+            updaterStatusScreenshotAfterNanos = System.nanoTime()
+                    + java.util.concurrent.TimeUnit.SECONDS.toNanos(5L);
+        }
     }
 
 
