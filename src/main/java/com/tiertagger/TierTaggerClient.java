@@ -248,7 +248,23 @@ public class TierTaggerClient implements ClientModInitializer {
             if (MC != null) {
                 MC.execute(() -> {
                     SttPlayerLookupScreen.ResultData result = SttPlayerLookupScreen.buildResult(MC, resolvedName);
-                    queuedScreen = new SttPlayerLookupScreen(result);
+                    SttPlayerLookupScreen lookupScreen = new SttPlayerLookupScreen(result);
+                    queuedScreen = lookupScreen;
+
+                    // Overall positions require paging through the public leaderboard.
+                    // Do that after the tier screen is ready, then repaint only its
+                    // position/points if the player is still viewing this lookup.
+                    RankService.getInstance().refreshOverallPlacementsNow().whenComplete((overallLoaded, overallError) -> {
+                        if (MC != null) {
+                            MC.execute(() -> {
+                                if (MC.gui.screen() == lookupScreen) {
+                                    lookupScreen.updateOverallPlacement(
+                                            RankService.getInstance().getOverallPlacementForName(resolvedName)
+                                    );
+                                }
+                            });
+                        }
+                    });
                 });
             }
         });

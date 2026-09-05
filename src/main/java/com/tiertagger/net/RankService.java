@@ -140,7 +140,6 @@ public final class RankService {
                         || cached.tiers() == null
                         || profileNeedsRefresh(cached, System.currentTimeMillis(), manifestVersion);
                 if (needsFreshProfile) fetchProfiles(names, failures, false);
-                refreshOverallPlacements(failures);
                 failedEndpoints = failures.stream().distinct().toList();
                 rebuildSnapshotFromProfileCache();
                 result.complete(failures.isEmpty());
@@ -149,6 +148,24 @@ public final class RankService {
                 failedEndpoints = failures.stream().distinct().toList();
                 result.complete(false);
             }
+        });
+        return result;
+    }
+
+    /**
+     * Refreshes the cached Overall placements independently of a player-profile
+     * lookup. This can take several cursor pages, so callers should open their
+     * UI from {@link #refreshPlayerNow(String)} first and update it on completion.
+     */
+    public CompletableFuture<Boolean> refreshOverallPlacementsNow() {
+        CompletableFuture<Boolean> result = new CompletableFuture<>();
+        exec.execute(() -> {
+            List<String> failures = new ArrayList<>();
+            refreshOverallPlacements(failures);
+            if (!failures.isEmpty()) {
+                failedEndpoints = failures.stream().distinct().toList();
+            }
+            result.complete(failures.isEmpty());
         });
         return result;
     }

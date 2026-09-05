@@ -40,7 +40,7 @@ public class SttPlayerLookupScreen extends Screen {
     private static final int POSITION_SILVER = 0xFFC0C0C0;
     private static final int POSITION_BRONZE = 0xFFCD7F32;
 
-    private final ResultData data;
+    private ResultData data;
     private PlayerSkinWidget skinWidget;
 
     public SttPlayerLookupScreen(ResultData data) {
@@ -112,6 +112,20 @@ public class SttPlayerLookupScreen extends Screen {
                 overallPlacement == null ? null : overallPlacement.points(),
                 List.copyOf(orderedEntries),
                 Map.copyOf(peakTiers)
+        );
+    }
+
+    /** Updates only the asynchronously loaded Overall position and points. */
+    public void updateOverallPlacement(@Nullable RankService.OverallPlacement overallPlacement) {
+        data = new ResultData(
+                data.playerName(),
+                data.notFound(),
+                data.overallTierCode(),
+                data.bestKit(),
+                overallPlacement == null ? null : overallPlacement.placement(),
+                overallPlacement == null ? null : overallPlacement.points(),
+                data.kitTiers(),
+                data.peakTiers()
         );
     }
 
