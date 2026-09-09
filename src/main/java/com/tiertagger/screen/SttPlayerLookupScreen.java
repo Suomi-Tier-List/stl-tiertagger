@@ -115,20 +115,6 @@ public class SttPlayerLookupScreen extends Screen {
         );
     }
 
-    /** Updates only the asynchronously loaded Overall position and points. */
-    public void updateOverallPlacement(@Nullable RankService.OverallPlacement overallPlacement) {
-        data = new ResultData(
-                data.playerName(),
-                data.notFound(),
-                data.overallTierCode(),
-                data.bestKit(),
-                overallPlacement == null ? null : overallPlacement.placement(),
-                overallPlacement == null ? null : overallPlacement.points(),
-                data.kitTiers(),
-                data.peakTiers()
-        );
-    }
-
     @Override
     public void onClose() {
         if (minecraft != null) {

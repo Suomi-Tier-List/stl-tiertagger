@@ -26,36 +26,27 @@ class RankServiceTest {
     @Test
     void parsesLiveCompactRankProfiles() {
         Map<String, RankService.ProfileTiers> profiles = RankService.parseRankProfiles("""
-                {"version":35166,"profiles":[{"uuid":"example","name":"kanasose","tiers":{"sword":{"active":"HT3","peak":"HT2","retired":null},"axe":{"active":null,"peak":null,"retired":"LT4"}}}]}
+                {"version":35166,"leaderboard_version":35167,"profiles":[{"uuid":"example","name":"kanasose","tiers":{"sword":{"active":"HT3","peak":"HT2","retired":null},"axe":{"active":null,"peak":null,"retired":"LT4"}},"overall":{"position":12,"points":96}}]}
                 """);
 
         RankService.ProfileTiers player = profiles.get("kanasose");
         assertEquals("HT3", player.current().get(TierUtils.KIT_SWORD));
         assertEquals("HT2", player.peaks().get(TierUtils.KIT_SWORD));
         assertEquals("RLT4", player.retired().get(TierUtils.KIT_AXE));
+        assertEquals(new RankService.OverallPlacement(12, 96), player.overall());
     }
 
     @Test
-    void parsesPublicOverallPage() {
-        RankService.OverallPage page = RankService.parseOverallPage("""
-                {"version":108193,"entries":[
-                  {"position":1,"player_name":"Vanha","score":357},
-                  {"position":2,"player_name":"Hikinen","score":270}
-                ],"next_cursor":"WzIyMiw0Mzg5XQ"}
+    void ignoresInvalidProfileOverallValues() {
+        Map<String, RankService.ProfileTiers> profiles = RankService.parseRankProfiles("""
+                {"version":7,"leaderboard_version":8,"profiles":[
+                  {"name":"Alice","tiers":{},"overall":{"position":0,"points":60}},
+                  {"name":"Bob","tiers":{},"overall":{"position":2,"points":-1}}
+                ]}
                 """);
 
-        assertEquals(108193L, page.version());
-        assertEquals(List.of(
-                new RankService.OverallEntry("vanha", 1, 357),
-                new RankService.OverallEntry("hikinen", 2, 270)
-        ), page.entries());
-        assertEquals("WzIyMiw0Mzg5XQ", page.nextCursor());
-    }
-
-    @Test
-    void rejectsInvalidPublicOverallPage() {
-        assertThrows(JsonParseException.class, () -> RankService.parseOverallPage("[]"));
-        assertThrows(JsonParseException.class, () -> RankService.parseOverallPage("{\"version\":1}"));
+        assertNull(profiles.get("alice").overall());
+        assertNull(profiles.get("bob").overall());
     }
 
     @Test
@@ -64,6 +55,14 @@ class RankServiceTest {
 
         assertFalse(RankService.profileNeedsRefresh(now - 1_000L, 41L, now, 41L));
         assertTrue(RankService.profileNeedsRefresh(now - 1_000L, 41L, now, 42L));
+    }
+
+    @Test
+    void refreshesRecentlyCachedProfilesWhenLeaderboardVersionChanges() {
+        long now = 2_000_000L;
+
+        assertFalse(RankService.profileNeedsRefresh(now - 1_000L, 41L, 80L, now, 41L, 80L));
+        assertTrue(RankService.profileNeedsRefresh(now - 1_000L, 41L, 80L, now, 41L, 81L));
     }
 
     @Test
