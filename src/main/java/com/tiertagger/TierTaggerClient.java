@@ -8,6 +8,7 @@ import com.tiertagger.screen.SttPlayerLookupScreen;
 import com.tiertagger.update.UpdateAvailableScreen;
 import com.tiertagger.update.UpdateChecker;
 import com.tiertagger.update.UpdateFinisher;
+import com.tiertagger.update.UpdateStatusScreen;
 import com.tiertagger.util.GameProfileCompat;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.loader.api.FabricLoader;
@@ -16,20 +17,26 @@ import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.entity.player.Player;
 import org.lwjgl.glfw.GLFW;
 
 import org.jetbrains.annotations.Nullable;
 
+import java.nio.file.Path;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
+import java.util.LinkedHashSet;
 import java.util.Map;
+import java.util.Set;
 
 public class TierTaggerClient implements ClientModInitializer {
     private static final DateTimeFormatter STATUS_TIME = DateTimeFormatter
@@ -56,11 +63,15 @@ public class TierTaggerClient implements ClientModInitializer {
 
     private KeyMapping openMenuKey;
     private Screen queuedScreen;
+    private UpdateFinisher.PreviousUpdateStatus previousUpdateStatus;
+    private long updaterStatusScreenshotAfterNanos = Long.MAX_VALUE;
+    private int playerListSyncTicks;
 
     @Override
     public void onInitializeClient() {
         System.out.println("[SuomiTierTagger] TierTaggerClient.onInitializeClient starting");
-        UpdateFinisher.reportPreviousResult(FabricLoader.getInstance().getGameDir().resolve("mods"));
+        Path modsDirectory = FabricLoader.getInstance().getGameDir().resolve("mods");
+        previousUpdateStatus = UpdateFinisher.readPreviousStatus(modsDirectory);
         try {
             RankService.getInstance().start();
         } catch (Throwable t) {
@@ -83,8 +94,21 @@ public class TierTaggerClient implements ClientModInitializer {
                 KeyMapping.Category.register(Identifier.fromNamespaceAndPath("suomitiertagger", "suomitiertagger"))
         ));
 
-        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> clearNametagCache());
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> clearNametagCache());
+        ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
+            if (screen instanceof net.minecraft.client.gui.screens.TitleScreen
+                    && previousUpdateStatus != null) {
+                client.execute(() -> showPreviousUpdateStatus(client));
+            }
+        });
+
+        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
+            clearNametagCache();
+            syncOnlinePlayers();
+        });
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+            clearNametagCache();
+            RankService.getInstance().setActivePlayerNames(Set.of());
+        });
 
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> {
             dispatcher.register(ClientCommands.literal("stt")
@@ -142,6 +166,10 @@ public class TierTaggerClient implements ClientModInitializer {
         });
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            if (++playerListSyncTicks >= 20) {
+                playerListSyncTicks = 0;
+                syncOnlinePlayers();
+            }
             while (openMenuKey != null && openMenuKey.consumeClick()) {
                 if (MC.screen == null) {
                     MC.setScreen(new AdvancedConfigScreen(null));
@@ -153,7 +181,21 @@ public class TierTaggerClient implements ClientModInitializer {
                 queuedScreen = null;
             }
 
+            if (System.nanoTime() >= updaterStatusScreenshotAfterNanos
+                    && client.screen instanceof UpdateStatusScreen
+                    && FabricLoader.getInstance().isDevelopmentEnvironment()
+                    && Boolean.getBoolean("suomitiertagger.captureUpdaterStatus")) {
+                updaterStatusScreenshotAfterNanos = Long.MAX_VALUE;
+                Screenshot.grab(client.gameDirectory, client.getMainRenderTarget(), message ->
+                        System.out.println("[SuomiTierTagger] Updater status screenshot: " + message.getString()));
+                System.out.println("[SuomiTierTagger] Captured updater status test screenshot");
+            }
+
             if (client != null
+                    && client.screen instanceof net.minecraft.client.gui.screens.TitleScreen
+                    && previousUpdateStatus != null) {
+                showPreviousUpdateStatus(client);
+            } else if (client != null
                     && client.screen instanceof net.minecraft.client.gui.screens.TitleScreen
                     && UpdateChecker.State.checked
                     && UpdateChecker.State.latest != null) {
@@ -162,6 +204,27 @@ public class TierTaggerClient implements ClientModInitializer {
                 client.setScreen(new UpdateAvailableScreen(client.screen, info));
             }
         });
+    }
+
+    private static void syncOnlinePlayers() {
+        if (MC == null || MC.getConnection() == null) {
+            RankService.getInstance().setActivePlayerNames(Set.of());
+            return;
+        }
+        Set<String> names = new LinkedHashSet<>();
+        // Some servers deliberately limit the tab-list, so it cannot be the
+        // sole source of names for the visible-player rank lookup.
+        for (PlayerInfo entry : MC.getConnection().getOnlinePlayers()) {
+            String name = GameProfileCompat.getName(entry.getProfile());
+            if (name != null && !name.isBlank()) names.add(name);
+        }
+        if (MC.level != null) {
+            for (Player player : MC.level.players()) {
+                String name = GameProfileCompat.getName(player.getGameProfile());
+                if (name != null && !name.isBlank()) names.add(name);
+            }
+        }
+        RankService.getInstance().setActivePlayerNames(names);
     }
 
     private static void showSyncStatus(RankService.SyncStatus status) {
@@ -174,7 +237,8 @@ public class TierTaggerClient implements ClientModInitializer {
         addStatusLine(net.minecraft.network.chat.Component.translatable("tt.status.failed_endpoints", status.failedEndpoints().isEmpty()
                 ? net.minecraft.network.chat.Component.translatable("tt.status.none")
                 : String.join(", ", status.failedEndpoints())));
-        addStatusLine(net.minecraft.network.chat.Component.translatable("tt.status.player_count", status.loadedPlayerCount()));
+        addStatusLine(net.minecraft.network.chat.Component.translatable(
+                "tt.status.player_count", status.loadedPlayerCount(), status.activePlayerCount()));
         addStatusLine(net.minecraft.network.chat.Component.translatable("tt.status.data_age", status.dataAgeMillis() < 0
                 ? net.minecraft.network.chat.Component.translatable("tt.status.no_data")
                 : formatDuration(status.dataAgeMillis())));
@@ -205,8 +269,32 @@ public class TierTaggerClient implements ClientModInitializer {
 
     private void displayPlayerTiers(String playerName) {
         if (MC == null) return;
-        SttPlayerLookupScreen.ResultData result = SttPlayerLookupScreen.buildResult(MC, resolveSttPlayerName(playerName));
-        queuedScreen = new SttPlayerLookupScreen(result);
+        String resolvedName = resolveSttPlayerName(playerName);
+        // The service reuses a current cached profile and fetches only a missing
+        // or stale one, including for players outside the current world.
+        RankService.getInstance().refreshPlayerNow(resolvedName).whenComplete((success, error) -> {
+            if (MC != null) {
+                MC.execute(() -> {
+                    SttPlayerLookupScreen.ResultData result = SttPlayerLookupScreen.buildResult(MC, resolvedName);
+                    SttPlayerLookupScreen lookupScreen = new SttPlayerLookupScreen(result);
+                    queuedScreen = lookupScreen;
+                });
+            }
+        });
+    }
+
+    private void showPreviousUpdateStatus(Minecraft client) {
+        if (client == null || previousUpdateStatus == null) return;
+        var status = previousUpdateStatus;
+        previousUpdateStatus = null;
+        client.setScreen(new UpdateStatusScreen(
+                client.screen, FabricLoader.getInstance().getGameDir().resolve("mods"), status));
+        System.out.println("[SuomiTierTagger] Showing previous updater status screen: " + status.state());
+        if (FabricLoader.getInstance().isDevelopmentEnvironment()
+                && Boolean.getBoolean("suomitiertagger.captureUpdaterStatus")) {
+            updaterStatusScreenshotAfterNanos = System.nanoTime()
+                    + java.util.concurrent.TimeUnit.SECONDS.toNanos(5L);
+        }
     }
 
 

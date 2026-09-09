@@ -14,6 +14,35 @@ repositories {
     mavenCentral()
     // Loom adds the Fabric maven automatically, but it doesn't hurt to have it:
     maven { url = 'https://maven.fabricmc.net/' }
+    maven {
+        name = 'CurseMaven'
+        url = 'https://www.cursemaven.com'
+        content { includeGroup 'curse.maven' }
+    }
+}
+
+configurations {
+    testClientMods
+}
+
+loom {
+    runs {
+        testClient {
+            inherit client
+            configName = "TierTagger Test Client"
+            runDir = "run-test"
+            source = sourceSets.main
+            ideConfigGenerated = true
+        }
+        updaterStatusTest {
+            inherit client
+            configName = "TierTagger Updater Status Test"
+            runDir = "run-updater-status"
+            source = sourceSets.main
+            vmArg "-Dsuomitiertagger.captureUpdaterStatus=true"
+            ideConfigGenerated = true
+        }
+    }
 }
 
 sourceSets {
@@ -25,7 +54,7 @@ sourceSets {
 }
 
 dependencies {
-    minecraft "com.mojang:minecraft:26.1"
+    minecraft "com.mojang:minecraft:${project.minecraft_version}"
 
     implementation "net.fabricmc:fabric-loader:${project.loader_version}"
     implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
@@ -33,6 +62,64 @@ dependencies {
     implementation 'com.google.code.gson:gson:2.11.0'
     testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.11.4'
+
+    // Carpet's release tagged for Minecraft 26.1 (CurseForge file 8221732).
+    testClientMods 'curse.maven:carpet-349239:8221732'
+}
+
+tasks.register('installTestClientMods', Copy) {
+    group = 'fabric'
+    description = 'Installs extra mods used only by the isolated test client'
+    doFirst {
+        delete fileTree(layout.projectDirectory.dir('run-test/mods')) {
+            include 'carpet-349239-*.jar'
+        }
+    }
+    from configurations.testClientMods
+    into layout.projectDirectory.dir('run-test/mods')
+}
+
+tasks.named('runTestClient') {
+    dependsOn tasks.named('installTestClientMods')
+}
+
+tasks.named('runUpdaterStatusTest') {
+    doFirst {
+        def requestedState = (project.findProperty('updaterStatus') ?: 'SUCCESS')
+                .toString().toUpperCase(Locale.ROOT)
+        if (!(requestedState in ['SUCCESS', 'FAILED', 'PENDING'])) {
+            throw new GradleException('updaterStatus must be SUCCESS, FAILED, or PENDING')
+        }
+
+        def modsDirectory = layout.projectDirectory.dir('run-updater-status/mods').asFile
+        modsDirectory.mkdirs()
+        def resultMarker = new File(modsDirectory, '.suomitiertagger-update-result.txt')
+        def pendingMarker = new File(modsDirectory, '.suomitiertagger-update-pending.txt')
+        def diagnosticLog = new File(modsDirectory, '.suomitiertagger-update.log')
+        delete resultMarker, pendingMarker, diagnosticLog
+        delete layout.projectDirectory.dir('run-updater-status/screenshots')
+
+        if (requestedState == 'PENDING') {
+            pendingMarker.setText('READY\nTarget: suomitiertagger-6.8.1-test.jar\n', 'UTF-8')
+        } else {
+            resultMarker.setText(requestedState + '\nUpdater status-screen test marker\n', 'UTF-8')
+        }
+        diagnosticLog.setText('Updater status-screen test diagnostics\n', 'UTF-8')
+    }
+}
+
+tasks.register('runUpdaterHandoffTest', JavaExec) {
+    group = 'verification'
+    description = 'Runs an isolated end-to-end external updater handoff test.'
+    dependsOn tasks.named('jar'), tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.tiertagger.update.UpdaterHandoffHarness'
+    doFirst {
+        args = [
+                tasks.named('jar').get().archiveFile.get().asFile.absolutePath,
+                layout.buildDirectory.dir('updater-handoff-test').get().asFile.absolutePath
+        ]
+    }
 }
 
 test {

@@ -6,10 +6,9 @@ import com.tiertagger.net.RankService;
 import com.tiertagger.render.TierDisplayResolver;
 import com.tiertagger.render.TierTextFormatter;
 import com.tiertagger.util.GameProfileCompat;
+import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import java.util.Locale;
 import net.minecraft.client.Minecraft;
@@ -20,11 +19,10 @@ import net.minecraft.world.entity.player.Player;
 @Mixin(Player.class)
 public abstract class PlayerEntityMixin {
 
-    @Inject(method = "getDisplayName", at = @At("RETURN"), cancellable = true)
-    private void tiertagger$appendTierLabel(CallbackInfoReturnable<Component> cir) {
-        if (ConfigManager.isDisabled() || !ConfigManager.isShowWorldNametags()) return;
-        Component original = cir.getReturnValue();
-        if (original == null) return;
+    @ModifyReturnValue(method = "getDisplayName", at = @At("RETURN"))
+    private Component tiertagger$appendTierLabel(Component original) {
+        if (ConfigManager.isDisabled() || !ConfigManager.isShowWorldNametags()) return original;
+        if (original == null) return null;
 
         ConfigManager.ConfigData config = ConfigManager.get();
         Minecraft client = Minecraft.getInstance();
@@ -32,15 +30,15 @@ public abstract class PlayerEntityMixin {
         if (client != null && client.player != null
                 && self.getUUID().equals(client.player.getUUID())
                 && Boolean.FALSE.equals(config.showSelf)) {
-            return;
+            return original;
         }
 
         String name = GameProfileCompat.getName(self.getGameProfile());
         if (name == null || name.isBlank()) name = original.getString();
-        if (name == null || name.isBlank()) return;
+        if (name == null || name.isBlank()) return original;
 
         ConfigManager.SlotPosition position = ConfigManager.getSlotAPosition();
-        if (position == ConfigManager.SlotPosition.OFF) return;
+        if (position == ConfigManager.SlotPosition.OFF) return original;
         ConfigManager.SeparatorMode separatorMode = ConfigManager.getSeparatorMode();
         boolean showPeak = ConfigManager.isShowPeakInNametag();
         String cacheKey = "tier:" + name.toLowerCase(Locale.ROOT) + ":" + config.selectedKit
@@ -60,7 +58,7 @@ public abstract class PlayerEntityMixin {
                     showPeak
             );
             tierText = TierTextFormatter.formatNametag(display, position, separatorMode, ConfigManager::colorFor);
-            if (tierText == null) return;
+            if (tierText == null) return original;
             TierTaggerClient.putNametagCache(cacheKey, tierText.copy());
         }
 
@@ -68,6 +66,6 @@ public abstract class PlayerEntityMixin {
         if (position == ConfigManager.SlotPosition.LEFT) result.append(tierText);
         result.append(original);
         if (position == ConfigManager.SlotPosition.RIGHT) result.append(tierText);
-        cir.setReturnValue(result);
+        return result;
     }
 }

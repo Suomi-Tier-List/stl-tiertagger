@@ -13,6 +13,9 @@ bin/
 # Run directory (Minecraft instance created by Loom)
 run/
 run-test/
+run-test
+run-updater-status/
+
 # Superpowers / misc
 .superpowers/
 muistio.txt
