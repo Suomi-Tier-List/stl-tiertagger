@@ -22,3 +22,5 @@ Tiers-26.1/
 # OS
 Thumbs.db
 .DS_Store
+
+run-updater-status/
