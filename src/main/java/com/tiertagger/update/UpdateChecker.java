@@ -5,7 +5,6 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import net.fabricmc.loader.api.FabricLoader;
-import net.minecraft.SharedConstants;
 
 import java.net.URI;
 import java.net.URLEncoder;
@@ -15,7 +14,6 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
-import java.lang.reflect.Method;
 
 /** Checks Modrinth for a newer compatible release. */
 public final class UpdateChecker {
@@ -193,33 +191,11 @@ public final class UpdateChecker {
 
     private static String getGameMinecraftVersion() {
         try {
-            Object gv = SharedConstants.getGameVersion();
-            if (gv == null) return null;
-
-            // Avoid compile-time linking to a specific GameVersion method name.
-            // Different MC/Yarn versions expose different accessors.
-            String[] candidates = {
-                    "getName",
-                    "getId",
-                    "getVersionString",
-                    "getReleaseTarget",
-                    "name"
-            };
-
-            for (String m : candidates) {
-                try {
-                    Method method = gv.getClass().getMethod(m);
-                    Object out = method.invoke(gv);
-                    if (out instanceof String s) {
-                        String v = trimToNull(s);
-                        if (v != null) return v;
-                    }
-                } catch (Throwable ignored) {
-                }
-            }
-
-            // Last resort: toString() sometimes contains the version.
-            return normalizeMcVersion(gv.toString());
+            String metadataVersion = FabricLoader.getInstance().getModContainer("minecraft")
+                    .map(c -> c.getMetadata().getVersion().getFriendlyString())
+                    .map(UpdateChecker::normalizeMcVersion).orElse(null);
+            if (metadataVersion != null) return metadataVersion;
+            return null;
         } catch (Throwable ignored) {
             return null;
         }

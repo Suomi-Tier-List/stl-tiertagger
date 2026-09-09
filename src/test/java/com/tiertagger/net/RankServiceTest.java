@@ -5,46 +5,142 @@ import com.tiertagger.util.TierUtils;
 import org.junit.jupiter.api.Test;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class RankServiceTest {
     @Test
-    void parsesDirectusPlacementsAndBuildsBestTier() {
-        String json = """
-                [
-                  {"player_id":{"current_name":"Alice"},"game_mode_id":{"slug":"sword"},"tier":2,"rank":"L"},
-                  {"player_id":{"current_name":"Alice"},"game_mode_id":{"slug":"mace"},"tier":1,"rank":"H"},
-                  {"player_id":{"current_name":"Bob"},"game_mode_id":{"slug":"nethpot"},"tier":3,"rank":"L"},
-                  {"player_id":42,"game_mode_id":{"slug":"axe"},"tier":1,"rank":"H"}
-                ]
-                """;
+    void parsesPublicRankProfiles() {
+        Map<String, RankService.ProfileTiers> profiles = RankService.parseRankProfiles("""
+                {"version":7,"profiles":[{"player_name":"Alice","modes":{"sword":{"placements":[{"tier":"HT2"}],"peak_tier":"HT1","retired_tier":null},"axe":{"placements":[],"peak_tier":null,"retired_tier":"RLT3"}}}]}
+                """);
 
-        RankService.ActiveData parsed = RankService.parsePlacements(json);
-
-        assertEquals("LT2", parsed.kits().get("alice").get(TierUtils.KIT_SWORD));
-        assertEquals("HT1", parsed.kits().get("alice").get(TierUtils.KIT_MACE));
-        assertEquals("HT1", parsed.best().get("alice").tierCode());
-        assertEquals(TierUtils.KIT_MACE, parsed.best().get("alice").kit());
-        assertFalse(parsed.kits().containsKey("42"));
+        RankService.ProfileTiers alice = profiles.get("alice");
+        assertEquals("HT2", alice.current().get(TierUtils.KIT_SWORD));
+        assertEquals("HT1", alice.peaks().get(TierUtils.KIT_SWORD));
+        assertEquals("RLT3", alice.retired().get(TierUtils.KIT_AXE));
     }
 
     @Test
-    void parsesDirectusHistoricalStatsAndRejectsWrongTierKinds() {
+    void parsesLiveCompactRankProfiles() {
+        Map<String, RankService.ProfileTiers> profiles = RankService.parseRankProfiles("""
+                {"version":35166,"leaderboard_version":35167,"profiles":[{"uuid":"example","name":"kanasose","tiers":{"sword":{"active":"HT3","peak":"HT2","retired":null},"axe":{"active":null,"peak":null,"retired":"LT4"}},"overall":{"position":12,"points":96}}]}
+                """);
+
+        RankService.ProfileTiers player = profiles.get("kanasose");
+        assertEquals("HT3", player.current().get(TierUtils.KIT_SWORD));
+        assertEquals("HT2", player.peaks().get(TierUtils.KIT_SWORD));
+        assertEquals("RLT4", player.retired().get(TierUtils.KIT_AXE));
+        assertEquals(new RankService.OverallPlacement(12, 96), player.overall());
+    }
+
+    @Test
+    void ignoresInvalidProfileOverallValues() {
+        Map<String, RankService.ProfileTiers> profiles = RankService.parseRankProfiles("""
+                {"version":7,"leaderboard_version":8,"profiles":[
+                  {"name":"Alice","tiers":{},"overall":{"position":0,"points":60}},
+                  {"name":"Bob","tiers":{},"overall":{"position":2,"points":-1}}
+                ]}
+                """);
+
+        assertNull(profiles.get("alice").overall());
+        assertNull(profiles.get("bob").overall());
+    }
+
+    @Test
+    void refreshesRecentlyCachedProfilesWhenManifestVersionChanges() {
+        long now = 2_000_000L;
+
+        assertFalse(RankService.profileNeedsRefresh(now - 1_000L, 41L, now, 41L));
+        assertTrue(RankService.profileNeedsRefresh(now - 1_000L, 41L, now, 42L));
+    }
+
+    @Test
+    void refreshesRecentlyCachedProfilesWhenLeaderboardVersionChanges() {
+        long now = 2_000_000L;
+
+        assertFalse(RankService.profileNeedsRefresh(now - 1_000L, 41L, 80L, now, 41L, 80L));
+        assertTrue(RankService.profileNeedsRefresh(now - 1_000L, 41L, 80L, now, 41L, 81L));
+    }
+
+    @Test
+    void refreshesExpiredProfilesEvenWhenManifestIsUnavailable() {
+        long now = java.time.Duration.ofHours(25).toMillis();
+
+        assertTrue(RankService.profileNeedsRefresh(0L, 41L, now, -1L));
+    }
+
+    @Test
+    void parsesDirectusPlacementsIntoCanonicalKitTiers() {
+        String json = """
+                {"data":[
+                  {"tier":1,"rank":"H","player_id":{"current_name":" Alice "},"game_mode_id":{"slug":"sword"}},
+                  {"tier":2,"rank":"L","player_id":{"current_name":"Bob"},"game_mode_id":{"slug":"nethpot"}},
+                  {"tier":9,"rank":"H","player_id":{"current_name":"Ignored"},"game_mode_id":{"slug":"axe"}},
+                  {"tier":1,"rank":"H","player_id":null,"game_mode_id":{"slug":"axe"}}
+                ]}
+                """;
+
+        Map<String, Map<String, String>> parsed = RankService.parsePlacementTiers(json);
+
+        assertEquals("HT1", parsed.get("alice").get(TierUtils.KIT_SWORD));
+        assertEquals("LT2", parsed.get("bob").get(TierUtils.KIT_NETHPOT));
+        assertFalse(parsed.containsKey("ignored"));
+    }
+
+    @Test
+    void parsesDirectusPeakAndRetiredStats() {
+        String json = """
+                {"data":[
+                  {"peak_tier":"HT1","retired_tier":"RLT2","player_id":{"current_name":"Alice"},"game_mode_id":{"slug":"sword"}},
+                  {"peak_tier":"invalid","retired_tier":"ht3","player_id":{"current_name":"Bob"},"game_mode_id":{"slug":"mace"}}
+                ]}
+                """;
+
+        RankService.ParsedStats parsed = RankService.parseStats(json);
+
+        assertEquals("HT1", parsed.peaks().get("alice").get(TierUtils.KIT_SWORD));
+        assertEquals("RLT2", parsed.retired().get("alice").get(TierUtils.KIT_SWORD));
+        assertEquals("RHT3", parsed.retired().get("bob").get(TierUtils.KIT_MACE));
+        assertFalse(parsed.peaks().containsKey("bob"));
+    }
+
+    @Test
+    void rejectsInvalidDirectusEnvelope() {
+        assertThrows(JsonParseException.class, () -> RankService.parsePlacementTiers("[]"));
+        assertThrows(JsonParseException.class, () -> RankService.parseStats("{\"data\":{}}"));
+    }
+
+    @Test
+    void parsesRetiredMatrixByHeadersAndUsesLastValidDuplicate() {
         String json = """
                 [
-                  {"player_id":{"current_name":"Alice"},"game_mode_id":{"slug":"axe"},"retired_tier":"rlt2","peak_tier":"HT1"},
-                  {"player_id":{"current_name":"Bob"},"game_mode_id":{"slug":"smp"},"retired_tier":"HT2","peak_tier":"RHT1"}
+                  {"Player":" Alice ","Sword":"rht3","Axe":"RLT2","NethPot":"HT1","Unknown":"RHT1"},
+                  {"Player":"alice","Sword":"RLT2","Mace":"RHT5"},
+                  {"Player":"Blank","Sword":"","Axe":"invalid"}
                 ]
                 """;
 
-        RankService.HistoricalData parsed = RankService.parsePlayerModeStats(json);
+        Map<String, Map<String, String>> parsed = RankService.parseTierMatrix(json, RankService.MatrixKind.RETIRED);
 
-        assertEquals("RLT2", parsed.retired().get("alice").get(TierUtils.KIT_AXE));
-        assertEquals("HT1", parsed.peaks().get("alice").get(TierUtils.KIT_AXE));
-        assertFalse(parsed.retired().containsKey("bob"));
-        assertFalse(parsed.peaks().containsKey("bob"));
+        assertEquals("RLT2", parsed.get("alice").get(TierUtils.KIT_SWORD));
+        assertEquals("RLT2", parsed.get("alice").get(TierUtils.KIT_AXE));
+        assertEquals("RHT5", parsed.get("alice").get(TierUtils.KIT_MACE));
+        assertFalse(parsed.get("alice").containsKey(TierUtils.KIT_NETHPOT));
+        assertFalse(parsed.containsKey("blank"));
+    }
+
+    @Test
+    void parsesPeakMatrixAndRejectsRetiredValues() {
+        String json = """
+                [{"Name":"Bob","Sword":"HT2","Axe":"rlt1","Crystal":"LT3","SMP":"HT6"}]
+                """;
+
+        Map<String, Map<String, String>> parsed = RankService.parseTierMatrix(json, RankService.MatrixKind.PEAK);
+
+        assertEquals(Map.of(TierUtils.KIT_SWORD, "HT2", TierUtils.KIT_CRYSTAL, "LT3"), parsed.get("bob"));
     }
 
     @Test
@@ -85,11 +181,10 @@ class RankServiceTest {
     }
 
     @Test
-    void emptyArraysClearAndInvalidRootsFailParsing() {
-        assertTrue(RankService.parsePlacements("[]").kits().isEmpty());
-        assertTrue(RankService.parsePlayerModeStats("[]").peaks().isEmpty());
-        assertThrows(JsonParseException.class, () -> RankService.parsePlacements("{}"));
-        assertThrows(JsonParseException.class, () -> RankService.parsePlayerModeStats("{}"));
+    void emptyArrayClearsAndInvalidRootFailsParsing() {
+        assertTrue(RankService.parseTierMatrix("[]", RankService.MatrixKind.PEAK).isEmpty());
+        assertThrows(JsonParseException.class,
+                () -> RankService.parseTierMatrix("{}", RankService.MatrixKind.RETIRED));
     }
 
     @Test

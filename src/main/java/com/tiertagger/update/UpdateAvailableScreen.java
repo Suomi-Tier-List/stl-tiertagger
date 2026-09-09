@@ -34,7 +34,7 @@ public class UpdateAvailableScreen extends Screen {
 
     private ButtonWidget ignoreButton;
     private ButtonWidget updateButton;
-    private ButtonWidget restartButton;
+    private ButtonWidget exitButton;
     private ButtonWidget continueButton;
 
     public UpdateAvailableScreen(Screen parent, UpdateChecker.UpdateInfo info) {
@@ -83,12 +83,10 @@ public class UpdateAvailableScreen extends Screen {
         String minecraftVersion = UpdateChecker.resolveMinecraftVersion();
         CompletableFuture.runAsync(() -> {
             try {
-                UpdateInstaller.InstallResult result = UpdateInstaller.downloadAndInstall(
+                UpdateInstaller.downloadAndInstall(
                         http, info, modsDir, minecraftVersion, currentJar);
                 MinecraftClient.getInstance().execute(() -> {
-                    statusMessage = result.deferred()
-                            ? I18n.translate("tt.update.staged")
-                            : I18n.translate("tt.update.installed");
+                    statusMessage = I18n.translate("tt.update.ready");
                     statusIsError = false;
                     downloading = false;
                     showPostDownloadButtons();
@@ -147,9 +145,9 @@ public class UpdateAvailableScreen extends Screen {
             return;
         }
 
-        // After a successful download (restart/continue buttons visible),
+        // After a successful download (exit/continue buttons visible),
         // just show the completion text.
-        if (restartButton != null && restartButton.visible) {
+        if (exitButton != null && exitButton.visible) {
             drawWrappedStatus(context, centerX, y);
             return;
         }
@@ -206,9 +204,9 @@ public class UpdateAvailableScreen extends Screen {
         int centerX = this.width / 2;
         int centerY = this.height / 2;
 
-        if (restartButton == null) {
-            restartButton = ButtonWidget.builder(
-                    Text.translatable("tt.update.restart"),
+        if (exitButton == null) {
+            exitButton = ButtonWidget.builder(
+                    Text.translatable("tt.update.exit"),
                     button -> {
                         MinecraftClient client = MinecraftClient.getInstance();
                         if (client != null) {
@@ -229,7 +227,7 @@ public class UpdateAvailableScreen extends Screen {
             .build();
         }
 
-        this.addDrawableChild(restartButton);
+        this.addDrawableChild(exitButton);
         this.addDrawableChild(continueButton);
     }
 }
