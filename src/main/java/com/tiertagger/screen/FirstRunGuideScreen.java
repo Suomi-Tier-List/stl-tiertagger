@@ -70,7 +70,7 @@ public final class FirstRunGuideScreen extends Screen {
     private int panelX() { return (width - panelWidth()) / 2; }
     private int panelY() { return (height - panelHeight()) / 2; }
     private int panelWidth() { return Math.min(width - 16, 500); }
-    private int panelHeight() { return Math.min(height - 16, 340); }
+    private int panelHeight() { return Math.min(height - 16, 310); }
     private int headerHeight() { return step == Step.INTRODUCTION ? 96 : 84; }
     private int cardsTop() { return panelY() + headerHeight(); }
     private int cardsBottom() { return panelY() + panelHeight() - FOOTER_HEIGHT; }
@@ -89,8 +89,7 @@ public final class FirstRunGuideScreen extends Screen {
         int x = panelX();
         int y = panelY();
         int w = panelWidth();
-        int h = panelHeight();
-        OverlayTheme.drawPanel(graphics, x, y, w, h, OverlayTheme.SHELL_BG, OverlayTheme.SHELL_EDGE);
+        OverlayTheme.drawPanel(graphics, x, y, w, panelHeight(), OverlayTheme.SHELL_BG, OverlayTheme.SHELL_EDGE);
         graphics.fill(x + 1, y + 1, x + w - 1, y + headerHeight() - 2, OverlayTheme.HEADER_BG);
         graphics.fill(x + 1, y + headerHeight() - 2, x + w - 1, y + headerHeight() - 1, OverlayTheme.ACCENT_DARK);
         if (step == Step.INTRODUCTION) {
@@ -102,7 +101,7 @@ public final class FirstRunGuideScreen extends Screen {
         graphics.fill(x + 1, cardsBottom(), x + w - 1, cardsBottom() + 1, OverlayTheme.SHELL_EDGE_SOFT);
         if (step == Step.INTRODUCTION) {
             graphics.centeredText(font, Component.translatable("tt.first_run.community"), width / 2,
-                    panelY() + panelHeight() - 42, OverlayTheme.TEXT_MUTED);
+                    cardsBottom() - 16, OverlayTheme.TEXT_MUTED);
         } else if (saveFailed) {
             graphics.centeredText(font, Component.translatable("tt.first_run.save_failed"), width / 2,
                     cardsBottom() + 2, OverlayTheme.TEXT_DANGER);
@@ -121,11 +120,32 @@ public final class FirstRunGuideScreen extends Screen {
         graphics.centeredText(font, Component.translatable("tt.first_run.intro_heading"), width / 2, y + 76,
                 OverlayTheme.TEXT_MUTED);
 
-        int lineY = y + headerHeight() + 15;
-        for (String key : new String[]{"tt.first_run.guide_1", "tt.first_run.guide_2",
-                "tt.first_run.guide_3", "tt.first_run.guide_4", "tt.first_run.guide_5"}) {
-            graphics.centeredText(font, Component.translatable(key), width / 2, lineY, OverlayTheme.TEXT_SECONDARY);
-            lineY += 14;
+        if (panelHeight() < 286) {
+            int lineY = y + headerHeight() + 6;
+            for (String key : new String[]{"tt.first_run.guide_1", "tt.first_run.guide_2",
+                    "tt.first_run.guide_3", "tt.first_run.guide_4", "tt.first_run.guide_5"}) {
+                graphics.centeredText(font, Component.translatable(key), width / 2, lineY, OverlayTheme.TEXT_SECONDARY);
+                lineY += 12;
+            }
+            return;
+        }
+
+        graphics.centeredText(font, Component.translatable("tt.first_run.intro_summary"), width / 2,
+                y + headerHeight() + 9, OverlayTheme.TEXT_SECONDARY);
+        drawFeature(graphics, "tt.first_run.feature_tiers", "tt.first_run.feature_tiers_1",
+                "tt.first_run.feature_tiers_2", y + headerHeight() + 27);
+        drawFeature(graphics, "tt.first_run.feature_settings", "tt.first_run.feature_settings_1",
+                "tt.first_run.feature_settings_2", y + headerHeight() + 70);
+        drawFeature(graphics, "tt.first_run.feature_lookup", "tt.first_run.feature_lookup_1",
+                null, y + headerHeight() + 113);
+    }
+
+    private void drawFeature(GuiGraphicsExtractor graphics, String titleKey, String lineOneKey, String lineTwoKey, int y) {
+        graphics.centeredText(font, Component.translatable(titleKey), width / 2, y, OverlayTheme.ACCENT);
+        graphics.centeredText(font, Component.translatable(lineOneKey), width / 2, y + 13, OverlayTheme.TEXT_SECONDARY);
+        if (lineTwoKey != null) {
+            graphics.centeredText(font, Component.translatable(lineTwoKey), width / 2, y + 25,
+                    OverlayTheme.TEXT_MUTED);
         }
     }
 
