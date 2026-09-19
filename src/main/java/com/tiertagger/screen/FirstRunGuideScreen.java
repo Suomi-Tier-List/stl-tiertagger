@@ -122,22 +122,20 @@ public final class FirstRunGuideScreen extends Screen {
 
         if (panelHeight() < 286) {
             int lineY = y + headerHeight() + 6;
-            for (String key : new String[]{"tt.first_run.guide_1", "tt.first_run.guide_2",
-                    "tt.first_run.guide_3", "tt.first_run.guide_4", "tt.first_run.guide_5"}) {
+            for (String key : new String[]{"tt.first_run.guide_3", "tt.first_run.guide_4",
+                    "tt.first_run.guide_5", "tt.first_run.guide_1", "tt.first_run.guide_2"}) {
                 graphics.centeredText(font, Component.translatable(key), width / 2, lineY, OverlayTheme.TEXT_SECONDARY);
                 lineY += 12;
             }
             return;
         }
 
-        graphics.centeredText(font, Component.translatable("tt.first_run.intro_summary"), width / 2,
-                y + headerHeight() + 9, OverlayTheme.TEXT_SECONDARY);
-        drawFeature(graphics, "tt.first_run.feature_tiers", "tt.first_run.feature_tiers_1",
-                "tt.first_run.feature_tiers_2", y + headerHeight() + 27);
         drawFeature(graphics, "tt.first_run.feature_settings", "tt.first_run.feature_settings_1",
-                "tt.first_run.feature_settings_2", y + headerHeight() + 70);
+                "tt.first_run.feature_settings_2", y + headerHeight() + 9);
         drawFeature(graphics, "tt.first_run.feature_lookup", "tt.first_run.feature_lookup_1",
-                null, y + headerHeight() + 113);
+                null, y + headerHeight() + 52);
+        drawFeature(graphics, "tt.first_run.feature_tiers", "tt.first_run.feature_tiers_1",
+                "tt.first_run.feature_tiers_2", y + headerHeight() + 95);
     }
 
     private void drawFeature(GuiGraphicsExtractor graphics, String titleKey, String lineOneKey, String lineTwoKey, int y) {
