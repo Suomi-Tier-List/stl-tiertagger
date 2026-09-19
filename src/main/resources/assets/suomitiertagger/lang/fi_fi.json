@@ -65,6 +65,8 @@
   "tt.kit.all": "Kaikki",
   "tt.colors.title": "Värit",
   "tt.colors.help": "Muokkaa korkean ja matalan tierin värejä rinnakkain.",
+  "tt.colors.presets": "Valmiit värisetit",
+  "tt.colors.presets_help": "Valitse valmis tierien värisetti.",
   "tt.colors.input_help": "Syötä #RRGGBB tai klikkaa väriesikatselua.",
   "tt.colors.tier": "Tier",
   "tt.colors.tier_number": "Tier %s",

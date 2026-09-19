@@ -17,6 +17,11 @@ public class ColorsTab {
     private static final int PREVIEW_SIZE = 18;
     private static final int RESET_WIDTH = 16;
     private static final int GROUP_WIDTH = FIELD_WIDTH + 6 + PREVIEW_SIZE + 4 + RESET_WIDTH;
+    private static final int PRESET_CARD_HEIGHT = 76;
+    private static final int PRESET_CARD_HEIGHT_STACKED = 60;
+    private static final int PRESET_CARD_GAP = 6;
+    private static final int PRESET_HEADER_HEIGHT = 30;
+    private static final int PRESET_FOOTER_HEIGHT = 10;
     private static final int COMPARISON_CARD_HEIGHT = 300;
     private static final int STACKED_CARD_HEIGHT = 388;
 
@@ -58,11 +63,11 @@ public class ColorsTab {
         }
 
         for (int i = 0; i < HT_CODES.length; i++) {
-            int logicalY = layout.firstRowY() + i * layout.rowGap();
+            int logicalY = layout.cardY() + layout.firstRowY() + i * layout.rowGap();
             createField(HT_CODES[i], layout.htFieldX(), parent.contentY(logicalY) - 4);
             createField(LT_CODES[i], layout.ltFieldX(), parent.contentY(logicalY) - 4);
         }
-        int extraBaseLogicalY = layout.firstRowY() + HT_CODES.length * layout.rowGap() + 8;
+        int extraBaseLogicalY = layout.cardY() + layout.firstRowY() + HT_CODES.length * layout.rowGap() + 8;
         for (int i = 0; i < EXTRA_CODES.length; i++) {
             createField(EXTRA_CODES[i], layout.htFieldX(), parent.contentY(extraBaseLogicalY + i * 28) - 4);
         }
@@ -70,11 +75,11 @@ public class ColorsTab {
 
     private void initStacked(Layout layout) {
         for (int i = 0; i < HT_CODES.length; i++) {
-            int blockTop = layout.firstRowY() + i * layout.rowGap();
+            int blockTop = layout.cardY() + layout.firstRowY() + i * layout.rowGap();
             createField(HT_CODES[i], layout.htFieldX(), parent.contentY(blockTop + 12) - 4);
             createField(LT_CODES[i], layout.ltFieldX(), parent.contentY(blockTop + 30) - 4);
         }
-        int extraBaseLogicalY = layout.firstRowY() + HT_CODES.length * layout.rowGap() + 8;
+        int extraBaseLogicalY = layout.cardY() + layout.firstRowY() + HT_CODES.length * layout.rowGap() + 8;
         for (int i = 0; i < EXTRA_CODES.length; i++) {
             createField(EXTRA_CODES[i], layout.htFieldX(), parent.contentY(extraBaseLogicalY + i * 28) - 4);
         }
@@ -103,6 +108,7 @@ public class ColorsTab {
 
     public void render(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
         Layout layout = layout();
+        renderPresets(context, layout);
         int renderY = parent.contentY(layout.cardY());
         int pad = parent.getCardPadding();
 
@@ -152,7 +158,7 @@ public class ColorsTab {
                         com.tiertagger.ui.OverlayTheme.SHELL_EDGE_SOFT);
             }
         }
-        int extraBaseY = parent.contentY(layout.firstRowY() + HT_CODES.length * layout.rowGap() + 8);
+        int extraBaseY = parent.contentY(layout.cardY() + layout.firstRowY() + HT_CODES.length * layout.rowGap() + 8);
         for (int i = 0; i < EXTRA_CODES.length; i++) {
             int rowY = extraBaseY + i * 28;
             context.text(parent.getFont(), tr(EXTRA_LABEL_KEYS[i]), layout.tierLabelX(), rowY + 4, parent.getPrimaryTextColor());
@@ -180,7 +186,7 @@ public class ColorsTab {
                         com.tiertagger.ui.OverlayTheme.SHELL_EDGE_SOFT);
             }
         }
-        int extraBaseY = parent.contentY(layout.firstRowY() + HT_CODES.length * layout.rowGap() + 8);
+        int extraBaseY = parent.contentY(layout.cardY() + layout.firstRowY() + HT_CODES.length * layout.rowGap() + 8);
         for (int i = 0; i < EXTRA_CODES.length; i++) {
             int rowY = extraBaseY + i * 28;
             context.text(parent.getFont(), tr(EXTRA_LABEL_KEYS[i]), layout.tierLabelX(), rowY + 4, parent.getPrimaryTextColor());
@@ -206,6 +212,11 @@ public class ColorsTab {
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         if (button != 0) {
             return false;
+        }
+        TierColorPreset preset = hitPreset((int) mouseX, (int) mouseY);
+        if (preset != null) {
+            applyPreset(preset);
+            return true;
         }
         String hit = hitPreview((int) mouseX, (int) mouseY);
         if (hit == null) {
@@ -247,18 +258,22 @@ public class ColorsTab {
     }
 
     public int getContentHeight() {
-        return layout().cardHeight();
+        Layout layout = layout();
+        return layout.cardY() + layout.cardHeight();
     }
 
     private Layout layout() {
         int cardX = parent.getContentX();
         int cardWidth = parent.getContentWidth();
         int pad = parent.getCardPadding();
+        boolean stacked = cardWidth < 320;
+        int presetCardHeight = presetCardHeight(stacked);
+        int cardY = presetCardHeight + parent.getSectionGap();
 
-        if (cardWidth < 320) {
+        if (stacked) {
             int fieldX = cardX + cardWidth - pad - GROUP_WIDTH;
             int tierLabelX = cardX + pad;
-            return new Layout(cardX, 0, cardWidth, STACKED_CARD_HEIGHT, true, tierLabelX, fieldX, fieldX, 74, 48);
+            return new Layout(cardX, cardY, cardWidth, STACKED_CARD_HEIGHT, true, tierLabelX, fieldX, fieldX, 74, 48);
         }
 
         int innerWidth = cardWidth - pad * 2;
@@ -269,7 +284,124 @@ public class ColorsTab {
         int htFieldX = tierLabelX + tierWidth + gap;
         int ltFieldX = htFieldX + GROUP_WIDTH + gap;
 
-        return new Layout(cardX, 0, cardWidth, COMPARISON_CARD_HEIGHT, false, tierLabelX, htFieldX, ltFieldX, 96, 24);
+        return new Layout(cardX, cardY, cardWidth, COMPARISON_CARD_HEIGHT, false, tierLabelX, htFieldX, ltFieldX, 96, 24);
+    }
+
+    private void renderPresets(GuiGraphicsExtractor context, Layout layout) {
+        int presetY = parent.contentY(0);
+        int pad = parent.getCardPadding();
+        int presetHeight = presetCardHeight(layout.stacked());
+        parent.drawCard(context, layout.cardX(), presetY, layout.cardWidth(), presetHeight, false);
+        parent.drawCardTitle(context, tr("tt.colors.presets"), tr("tt.colors.presets_help"),
+                layout.cardX() + pad, presetY + 10);
+
+        TierColorPreset[] presets = TierColorPreset.values();
+        if (layout.stacked()) {
+            int x = layout.cardX() + pad;
+            int width = layout.cardWidth() - pad * 2;
+            for (int i = 0; i < presets.length; i++) {
+                drawPreset(context, presets[i], x, presetY + PRESET_HEADER_HEIGHT
+                        + i * (PRESET_CARD_HEIGHT_STACKED + PRESET_CARD_GAP), width, PRESET_CARD_HEIGHT_STACKED, true);
+            }
+            return;
+        }
+
+        int width = (layout.cardWidth() - pad * 2 - PRESET_CARD_GAP * (presets.length - 1)) / presets.length;
+        int x = layout.cardX() + pad;
+        for (TierColorPreset preset : presets) {
+            drawPreset(context, preset, x, presetY + PRESET_HEADER_HEIGHT, width, PRESET_CARD_HEIGHT, false);
+            x += width + PRESET_CARD_GAP;
+        }
+    }
+
+    private void drawPreset(GuiGraphicsExtractor context, TierColorPreset preset, int x, int y, int width, int height,
+                            boolean stacked) {
+        boolean selected = isPresetSelected(preset);
+        com.tiertagger.ui.OverlayTheme.drawPanel(context, x, y, width, height,
+                selected ? com.tiertagger.ui.OverlayTheme.ACCENT_SURFACE : com.tiertagger.ui.OverlayTheme.CARD_BG,
+                selected ? parent.getAccentColor() : com.tiertagger.ui.OverlayTheme.CARD_EDGE);
+        context.text(parent.getFont(), preset.label(), x + 7, y + 6, parent.getPrimaryTextColor());
+        if (selected) {
+            context.text(parent.getFont(), "\u2713", x + width - 13, y + 6, com.tiertagger.ui.OverlayTheme.TEXT_SUCCESS);
+        }
+
+        if (stacked) {
+            drawPresetRow(context, preset, HT_CODES, x + 7, y + 24, width - 14);
+            drawPresetRow(context, preset, LT_CODES, x + 7, y + 41, width - 14);
+            return;
+        }
+
+        int half = (width - 14) / 2;
+        for (int i = 1; i <= 5; i++) {
+            int rowY = y + 23 + (i - 1) * 9;
+            drawPresetColor(context, preset, "HT" + i, x + 7, rowY);
+            drawPresetColor(context, preset, "LT" + i, x + 7 + half, rowY);
+        }
+    }
+
+    private void drawPresetRow(GuiGraphicsExtractor context, TierColorPreset preset, String[] codes, int x, int y, int width) {
+        int cellWidth = width / codes.length;
+        for (int i = 0; i < codes.length; i++) {
+            drawPresetColor(context, preset, codes[i], x + i * cellWidth, y);
+        }
+    }
+
+    private void drawPresetColor(GuiGraphicsExtractor context, TierColorPreset preset, String code, int x, int y) {
+        int rgb = parseHex(preset.colors().get(code));
+        Component label = Component.literal(code).setStyle(net.minecraft.network.chat.Style.EMPTY.withColor(
+                net.minecraft.network.chat.TextColor.fromRgb(rgb)));
+        context.text(parent.getFont(), label, x, y, parent.getMutedTextColor());
+    }
+
+    private TierColorPreset hitPreset(int mouseX, int mouseY) {
+        Layout layout = layout();
+        int presetY = parent.contentY(0) + PRESET_HEADER_HEIGHT;
+        int pad = parent.getCardPadding();
+        TierColorPreset[] presets = TierColorPreset.values();
+        if (layout.stacked()) {
+            int x = layout.cardX() + pad;
+            int width = layout.cardWidth() - pad * 2;
+            for (int i = 0; i < presets.length; i++) {
+                int y = presetY + i * (PRESET_CARD_HEIGHT_STACKED + PRESET_CARD_GAP);
+                if (inside(mouseX, mouseY, x, y, width, PRESET_CARD_HEIGHT_STACKED)) return presets[i];
+            }
+            return null;
+        }
+
+        int width = (layout.cardWidth() - pad * 2 - PRESET_CARD_GAP * (presets.length - 1)) / presets.length;
+        int x = layout.cardX() + pad;
+        for (TierColorPreset preset : presets) {
+            if (inside(mouseX, mouseY, x, presetY, width, PRESET_CARD_HEIGHT)) return preset;
+            x += width + PRESET_CARD_GAP;
+        }
+        return null;
+    }
+
+    private void applyPreset(TierColorPreset preset) {
+        for (Map.Entry<String, String> entry : preset.colors().entrySet()) {
+            String color = entry.getValue();
+            tempColors.put(entry.getKey(), color);
+            EditBox field = fields.get(entry.getKey());
+            if (field != null) field.setValue(color);
+        }
+        parent.markDirty();
+    }
+
+    private boolean isPresetSelected(TierColorPreset preset) {
+        for (Map.Entry<String, String> entry : preset.colors().entrySet()) {
+            EditBox field = fields.get(entry.getKey());
+            String value = field == null ? tempColors.get(entry.getKey()) : normalizeHex(field.getValue());
+            if (!entry.getValue().equals(value)) return false;
+        }
+        return true;
+    }
+
+    private static int presetCardHeight(boolean stacked) {
+        if (stacked) {
+            return PRESET_HEADER_HEIGHT + TierColorPreset.values().length * PRESET_CARD_HEIGHT_STACKED
+                    + (TierColorPreset.values().length - 1) * PRESET_CARD_GAP + PRESET_FOOTER_HEIGHT;
+        }
+        return PRESET_HEADER_HEIGHT + PRESET_CARD_HEIGHT + PRESET_FOOTER_HEIGHT;
     }
 
     private void resetColor(String code) {
