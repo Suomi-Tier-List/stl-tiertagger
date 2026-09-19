@@ -3,12 +3,18 @@ package com.tiertagger.screen;
 import com.tiertagger.TierTaggerClient;
 import com.tiertagger.config.ConfigManager;
 import com.tiertagger.config.TierColorPreset;
+import com.tiertagger.render.TierTextFormatter;
 import com.tiertagger.ui.OverlayTheme;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.FontDescription;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.chat.Style;
+import net.minecraft.network.chat.TextColor;
+import net.minecraft.resources.Identifier;
 
 public final class FirstRunGuideScreen extends Screen {
     private static final int CARD_HEIGHT = 64;
@@ -18,6 +24,11 @@ public final class FirstRunGuideScreen extends Screen {
     private static final int GRID_CARD_HEIGHT = 92;
     private static final String[] HT_CODES = {"HT1", "HT2", "HT3", "HT4", "HT5"};
     private static final String[] LT_CODES = {"LT1", "LT2", "LT3", "LT4", "LT5"};
+    private static final String[] PREVIEW_KITS = {
+            "Sword", "Axe", "Crystal", "NethPot", "Mace",
+            "UHC", "DiaPot", "SMP", "Axe", "Sword"
+    };
+    private static final Identifier KIT_ICON_FONT = Identifier.fromNamespaceAndPath("minecraft", "tiertagger-icons-md");
 
     private final Screen parent;
     private TierColorPreset selected;
@@ -133,8 +144,7 @@ public final class FirstRunGuideScreen extends Screen {
     private void drawCompactColor(GuiGraphicsExtractor graphics, TierColorPreset preset, String code,
                                   int x, int y) {
         int rgb = Integer.parseInt(preset.colors().get(code).substring(1), 16);
-        graphics.fill(x, y, x + 8, y + 8, 0xFF000000 | rgb);
-        graphics.text(font, code, x + 10, y, OverlayTheme.TEXT_SECONDARY);
+        graphics.text(font, tierPreview(code, rgb), x, y, OverlayTheme.TEXT_SECONDARY);
     }
 
     private void drawColorRow(GuiGraphicsExtractor graphics, TierColorPreset preset, String[] codes,
@@ -144,9 +154,22 @@ public final class FirstRunGuideScreen extends Screen {
             String code = codes[i];
             int cellX = x + i * cellWidth;
             int rgb = Integer.parseInt(preset.colors().get(code).substring(1), 16);
-            graphics.fill(cellX, y, cellX + 10, y + 10, 0xFF000000 | rgb);
-            graphics.text(font, code, cellX + 13, y + 1, OverlayTheme.TEXT_SECONDARY);
+            graphics.text(font, tierPreview(code, rgb), cellX, y + 1, OverlayTheme.TEXT_SECONDARY);
         }
+    }
+
+    /** Builds a stable, varied in-game example without color swatches. */
+    private static MutableComponent tierPreview(String code, int color) {
+        int tierIndex = code.charAt(2) - '1';
+        int kitIndex = (code.charAt(0) == 'L' ? 5 : 0) + tierIndex;
+        String icon = TierTextFormatter.iconForKit(PREVIEW_KITS[kitIndex]);
+        MutableComponent preview = Component.empty();
+        if (icon != null) {
+            preview.append(Component.literal(icon).setStyle(
+                    Style.EMPTY.withFont(new FontDescription.Resource(KIT_ICON_FONT))));
+            preview.append(Component.literal(" "));
+        }
+        return preview.append(Component.literal(code).setStyle(Style.EMPTY.withColor(TextColor.fromRgb(color))));
     }
 
     @Override
