@@ -11,7 +11,6 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FontDescription;
-import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
 import net.minecraft.network.chat.TextColor;
 import net.minecraft.resources.Identifier;
@@ -29,6 +28,7 @@ public final class FirstRunGuideScreen extends Screen {
             "UHC", "DiaPot", "SMP", "Axe", "Sword"
     };
     private static final Identifier KIT_ICON_FONT = Identifier.fromNamespaceAndPath("minecraft", "tiertagger-icons-md");
+    private static final int PREVIEW_ICON_SLOT_WIDTH = 12;
 
     private final Screen parent;
     private TierColorPreset selected;
@@ -144,7 +144,7 @@ public final class FirstRunGuideScreen extends Screen {
     private void drawCompactColor(GuiGraphicsExtractor graphics, TierColorPreset preset, String code,
                                   int x, int y) {
         int rgb = Integer.parseInt(preset.colors().get(code).substring(1), 16);
-        graphics.text(font, tierPreview(code, rgb), x, y, OverlayTheme.TEXT_SECONDARY);
+        drawTierPreview(graphics, code, rgb, x, y);
     }
 
     private void drawColorRow(GuiGraphicsExtractor graphics, TierColorPreset preset, String[] codes,
@@ -154,22 +154,23 @@ public final class FirstRunGuideScreen extends Screen {
             String code = codes[i];
             int cellX = x + i * cellWidth;
             int rgb = Integer.parseInt(preset.colors().get(code).substring(1), 16);
-            graphics.text(font, tierPreview(code, rgb), cellX, y + 1, OverlayTheme.TEXT_SECONDARY);
+            drawTierPreview(graphics, code, rgb, cellX, y + 1);
         }
     }
 
-    /** Builds a stable, varied in-game example without color swatches. */
-    private static MutableComponent tierPreview(String code, int color) {
+    /** Draws a stable, varied in-game example without color swatches. */
+    private void drawTierPreview(GuiGraphicsExtractor graphics, String code, int color, int x, int y) {
         int tierIndex = code.charAt(2) - '1';
         int kitIndex = (code.charAt(0) == 'L' ? 5 : 0) + tierIndex;
         String icon = TierTextFormatter.iconForKit(PREVIEW_KITS[kitIndex]);
-        MutableComponent preview = Component.empty();
         if (icon != null) {
-            preview.append(Component.literal(icon).setStyle(
-                    Style.EMPTY.withFont(new FontDescription.Resource(KIT_ICON_FONT))));
-            preview.append(Component.literal(" "));
+            Component iconComponent = Component.literal(icon).setStyle(
+                    Style.EMPTY.withFont(new FontDescription.Resource(KIT_ICON_FONT)));
+            graphics.text(font, iconComponent, x + (PREVIEW_ICON_SLOT_WIDTH - font.width(iconComponent)) / 2, y,
+                    OverlayTheme.TEXT_PRIMARY);
         }
-        return preview.append(Component.literal(code).setStyle(Style.EMPTY.withColor(TextColor.fromRgb(color))));
+        graphics.text(font, Component.literal(code).setStyle(Style.EMPTY.withColor(TextColor.fromRgb(color))),
+                x + PREVIEW_ICON_SLOT_WIDTH, y, OverlayTheme.TEXT_SECONDARY);
     }
 
     @Override
