@@ -1,5 +1,6 @@
 package com.tiertagger.config;
 
+import com.tiertagger.render.TierTextFormatter;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -7,6 +8,9 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.resources.language.I18n;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.FontDescription;
+import net.minecraft.network.chat.Style;
+import net.minecraft.resources.Identifier;
 
 public class ColorsTab {
     private static final String[] HT_CODES = {"HT1", "HT2", "HT3", "HT4", "HT5"};
@@ -20,10 +24,16 @@ public class ColorsTab {
     private static final int PRESET_CARD_HEIGHT = 76;
     private static final int PRESET_CARD_HEIGHT_STACKED = 60;
     private static final int PRESET_CARD_GAP = 6;
-    private static final int PRESET_HEADER_HEIGHT = 30;
+    private static final int PRESET_HEADER_HEIGHT = 38;
     private static final int PRESET_FOOTER_HEIGHT = 10;
     private static final int COMPARISON_CARD_HEIGHT = 300;
     private static final int STACKED_CARD_HEIGHT = 388;
+    private static final String[] PREVIEW_KITS = {
+            "Sword", "Axe", "Crystal", "NethPot", "Mace",
+            "UHC", "DiaPot", "SMP", "Axe", "Sword"
+    };
+    private static final Identifier KIT_ICON_FONT = Identifier.fromNamespaceAndPath("minecraft", "tiertagger-icons-md");
+    private static final int PREVIEW_ICON_SLOT_WIDTH = 12;
 
     private final AdvancedConfigScreen parent;
     private final Map<String, EditBox> fields = new LinkedHashMap<>();
@@ -348,9 +358,19 @@ public class ColorsTab {
 
     private void drawPresetColor(GuiGraphicsExtractor context, TierColorPreset preset, String code, int x, int y) {
         int rgb = parseHex(preset.colors().get(code));
+        int tierIndex = code.charAt(2) - '1';
+        int kitIndex = (code.charAt(0) == 'L' ? 5 : 0) + tierIndex;
+        String icon = TierTextFormatter.iconForKit(PREVIEW_KITS[kitIndex]);
+        if (icon != null) {
+            Component iconComponent = Component.literal(icon).setStyle(
+                    Style.EMPTY.withFont(new FontDescription.Resource(KIT_ICON_FONT)));
+            context.text(parent.getFont(), iconComponent,
+                    x + (PREVIEW_ICON_SLOT_WIDTH - parent.getFont().width(iconComponent)) / 2, y,
+                    parent.getPrimaryTextColor());
+        }
         Component label = Component.literal(code).setStyle(net.minecraft.network.chat.Style.EMPTY.withColor(
                 net.minecraft.network.chat.TextColor.fromRgb(rgb)));
-        context.text(parent.getFont(), label, x, y, parent.getMutedTextColor());
+        context.text(parent.getFont(), label, x + PREVIEW_ICON_SLOT_WIDTH, y, parent.getMutedTextColor());
     }
 
     private TierColorPreset hitPreset(int mouseX, int mouseY) {
