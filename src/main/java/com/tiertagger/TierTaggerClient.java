@@ -5,6 +5,7 @@ import com.tiertagger.config.AdvancedConfigScreen;
 import com.tiertagger.config.ConfigManager;
 import com.tiertagger.net.RankService;
 import com.tiertagger.screen.SttPlayerLookupScreen;
+import com.tiertagger.screen.FirstRunGuideScreen;
 import com.tiertagger.update.UpdateAvailableScreen;
 import com.tiertagger.update.UpdateChecker;
 import com.tiertagger.update.UpdateFinisher;
@@ -66,6 +67,9 @@ public class TierTaggerClient implements ClientModInitializer {
     private UpdateFinisher.PreviousUpdateStatus previousUpdateStatus;
     private long updaterStatusScreenshotAfterNanos = Long.MAX_VALUE;
     private int playerListSyncTicks;
+    private boolean firstRunOfferedAtTitle;
+    private boolean firstRunOfferedInWorld;
+    private boolean firstRunPendingInWorld;
 
     @Override
     public void onInitializeClient() {
@@ -104,10 +108,14 @@ public class TierTaggerClient implements ClientModInitializer {
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
             clearNametagCache();
             syncOnlinePlayers();
+            if (!ConfigManager.isOnboardingComplete() && !firstRunOfferedInWorld) {
+                firstRunPendingInWorld = true;
+            }
         });
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             clearNametagCache();
             RankService.getInstance().setActivePlayerNames(Set.of());
+            firstRunPendingInWorld = false;
         });
 
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> {
@@ -196,11 +204,26 @@ public class TierTaggerClient implements ClientModInitializer {
                 showPreviousUpdateStatus(client);
             } else if (client != null
                     && client.gui.screen() instanceof net.minecraft.client.gui.screens.TitleScreen
+                    && !firstRunOfferedAtTitle
+                    && !ConfigManager.isOnboardingComplete()) {
+                firstRunOfferedAtTitle = true;
+                client.gui.setScreen(new FirstRunGuideScreen(client.gui.screen()));
+            } else if (client != null
+                    && client.gui.screen() instanceof net.minecraft.client.gui.screens.TitleScreen
                     && UpdateChecker.State.checked
                     && UpdateChecker.State.latest != null) {
                 var info = UpdateChecker.State.latest;
                 UpdateChecker.State.latest = null;
                 client.gui.setScreen(new UpdateAvailableScreen(client.gui.screen(), info));
+            }
+
+            if (client != null && firstRunPendingInWorld && !firstRunOfferedInWorld
+                    && client.level != null && client.player != null && client.gui.screen() == null) {
+                firstRunPendingInWorld = false;
+                if (!ConfigManager.isOnboardingComplete()) {
+                    firstRunOfferedInWorld = true;
+                    client.gui.setScreen(new FirstRunGuideScreen(null));
+                }
             }
         });
     }

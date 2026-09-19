@@ -1,4 +1,12 @@
 {
+  "tt.first_run.title": "Tervetuloa Suomi Tier Taggeriin",
+  "tt.first_run.guide_1": "Tierit näkyvät nimikylteissä, tab-listassa ja chatissa.",
+  "tt.first_run.guide_2": "Asetukset: K-näppäin.",
+  "tt.first_run.guide_3": "Pelaajahaku: /stt <pelaaja>.",
+  "tt.first_run.choose": "Valitse tierien värit:",
+  "tt.first_run.later": "Myöhemmin",
+  "tt.first_run.done": "Valmis",
+  "tt.first_run.save_failed": "Tallennus epäonnistui. Yritä uudelleen.",
   "key.suomitiertagger.open_menu": "Avaa asetukset",
   "key.category.suomitiertagger.suomitiertagger": "Suomi Tier Tagger",
   "tt.settings.title": "SuomiTierTaggerin asetukset",

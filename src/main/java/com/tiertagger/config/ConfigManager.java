@@ -12,6 +12,8 @@ import java.io.Writer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -171,8 +173,56 @@ public final class ConfigManager {
     }
 
     public static synchronized void resetToDefaults() {
-        cached = defaults();
+        cached = resetDataToDefaults(get());
         persist(cached);
+    }
+
+    static ConfigData resetDataToDefaults(ConfigData current) {
+        ConfigData reset = defaults();
+        reset.onboardingComplete = Boolean.TRUE.equals(current.onboardingComplete);
+        return reset;
+    }
+
+    public static synchronized boolean isOnboardingComplete() {
+        return Boolean.TRUE.equals(get().onboardingComplete);
+    }
+
+    public static synchronized boolean completeOnboarding(TierColorPreset preset) {
+        if (preset == null) return false;
+        ConfigData next = withPreset(get(), preset);
+        Path cfgFile = FabricLoader.getInstance().getConfigDir().resolve(FILE_NAME);
+        if (!writeFirstRun(cfgFile, next)) return false;
+        cached = next;
+        return true;
+    }
+
+    static ConfigData withPreset(ConfigData current, TierColorPreset preset) {
+        ConfigData next = GSON.fromJson(GSON.toJson(current), ConfigData.class);
+        next.tierColors = new LinkedHashMap<>(next.tierColors);
+        next.tierColors.putAll(preset.colors());
+        next.onboardingComplete = true;
+        return next;
+    }
+
+    static boolean writeFirstRun(Path cfgFile, ConfigData next) {
+        Path cfgDir = cfgFile.getParent();
+        Path tempFile = cfgDir.resolve(cfgFile.getFileName() + ".tmp");
+        try {
+            Files.createDirectories(cfgDir);
+            try (Writer writer = Files.newBufferedWriter(tempFile, StandardCharsets.UTF_8)) {
+                GSON.toJson(next, writer);
+            }
+            try {
+                Files.move(tempFile, cfgFile, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException ignored) {
+                Files.move(tempFile, cfgFile, StandardCopyOption.REPLACE_EXISTING);
+            }
+            return true;
+        } catch (IOException e) {
+            System.err.println("[SuomiTierTagger] Failed to save first-run choices: " + e);
+            try { Files.deleteIfExists(tempFile); } catch (IOException ignored) {}
+            return false;
+        }
     }
 
     public static synchronized void clearCache() {
@@ -248,6 +298,7 @@ public final class ConfigManager {
         if (!Objects.equals(before.showTabTiers,            after.showTabTiers))            return true;
         if (!Objects.equals(before.showWorldNametags,       after.showWorldNametags))       return true;
         if (!Objects.equals(before.showChatTiers,           after.showChatTiers))           return true;
+        if (!Objects.equals(before.onboardingComplete,       after.onboardingComplete))       return true;
         return false;
     }
 
@@ -280,6 +331,7 @@ public final class ConfigManager {
         d.showTabTiers            = (in.showTabTiers == null)            ? def.showTabTiers            : in.showTabTiers;
         d.showWorldNametags       = (in.showWorldNametags == null)       ? def.showWorldNametags       : in.showWorldNametags;
         d.showChatTiers           = (in.showChatTiers == null)           ? def.showChatTiers           : in.showChatTiers;
+        d.onboardingComplete       = (in.onboardingComplete == null)       ? def.onboardingComplete       : in.onboardingComplete;
         return d;
     }
 
@@ -298,6 +350,7 @@ public final class ConfigManager {
         d.showTabTiers = true;
         d.showWorldNametags = true;
         d.showChatTiers = true;
+        d.onboardingComplete = false;
         Map<String, String> colors = new LinkedHashMap<>();
         colors.put("HT1", "#990000"); // T1: 153-0-0 (dark red)
         colors.put("LT1", "#990000"); // T1: 153-0-0 (dark red)
@@ -366,6 +419,9 @@ public final class ConfigManager {
 
         @SerializedName("showChatTiers")
         public Boolean showChatTiers;
+
+        @SerializedName("onboardingComplete")
+        public Boolean onboardingComplete;
 
     }
 }

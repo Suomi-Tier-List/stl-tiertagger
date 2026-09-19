@@ -1,0 +1,205 @@
+package com.tiertagger.screen;
+
+import com.tiertagger.TierTaggerClient;
+import com.tiertagger.config.ConfigManager;
+import com.tiertagger.config.TierColorPreset;
+import com.tiertagger.ui.OverlayTheme;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.network.chat.Component;
+
+public final class FirstRunGuideScreen extends Screen {
+    private static final int CARD_HEIGHT = 64;
+    private static final int CARD_GAP = 6;
+    private static final int HEADER_HEIGHT = 84;
+    private static final int FOOTER_HEIGHT = 42;
+    private static final int GRID_CARD_HEIGHT = 92;
+    private static final String[] HT_CODES = {"HT1", "HT2", "HT3", "HT4", "HT5"};
+    private static final String[] LT_CODES = {"LT1", "LT2", "LT3", "LT4", "LT5"};
+
+    private final Screen parent;
+    private TierColorPreset selected;
+    private Button doneButton;
+    private int scroll;
+    private boolean saveFailed;
+
+    public FirstRunGuideScreen(Screen parent) {
+        super(Component.translatable("tt.first_run.title"));
+        this.parent = parent;
+    }
+
+    @Override
+    protected void init() {
+        int center = width / 2;
+        int footerY = panelY() + panelHeight() - 27;
+        addRenderableWidget(Button.builder(Component.translatable("tt.first_run.later"), ignored -> onClose())
+                .bounds(center - 103, footerY, 96, 20).build());
+        doneButton = addRenderableWidget(Button.builder(Component.translatable("tt.first_run.done"), ignored -> finish())
+                .bounds(center + 7, footerY, 96, 20).build());
+        doneButton.active = selected != null;
+        scroll = Math.min(scroll, maxScroll());
+    }
+
+    private int panelX() { return (width - panelWidth()) / 2; }
+    private int panelY() { return (height - panelHeight()) / 2; }
+    private int panelWidth() { return Math.min(width - 16, 500); }
+    private int panelHeight() { return Math.min(height - 16, 240); }
+    private int cardsTop() { return panelY() + HEADER_HEIGHT; }
+    private int cardsBottom() { return panelY() + panelHeight() - FOOTER_HEIGHT; }
+    private boolean horizontalCards() {
+        return panelWidth() >= 260 && cardsBottom() - cardsTop() >= GRID_CARD_HEIGHT + 6;
+    }
+    private int maxScroll() {
+        if (horizontalCards()) return 0;
+        return Math.max(0, TierColorPreset.values().length * (CARD_HEIGHT + CARD_GAP) - CARD_GAP
+                - (cardsBottom() - cardsTop()));
+    }
+
+    @Override
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
+        OverlayTheme.drawScrim(graphics, width, height);
+        int x = panelX();
+        int y = panelY();
+        int w = panelWidth();
+        int h = panelHeight();
+        OverlayTheme.drawPanel(graphics, x, y, w, h, OverlayTheme.SHELL_BG, OverlayTheme.SHELL_EDGE);
+        graphics.fill(x + 1, y + 1, x + w - 1, y + HEADER_HEIGHT - 2, OverlayTheme.HEADER_BG);
+        graphics.fill(x + 1, y + HEADER_HEIGHT - 2, x + w - 1, y + HEADER_HEIGHT - 1, OverlayTheme.ACCENT_DARK);
+        graphics.centeredText(font, Component.translatable("tt.first_run.title"), width / 2, y + 10,
+                OverlayTheme.TEXT_PRIMARY);
+        int lineY = y + 27;
+        for (String key : new String[]{"tt.first_run.guide_1", "tt.first_run.guide_2", "tt.first_run.guide_3"}) {
+            graphics.centeredText(font, Component.translatable(key), width / 2, lineY, OverlayTheme.TEXT_SECONDARY);
+            lineY += 15;
+        }
+        graphics.centeredText(font, Component.translatable("tt.first_run.choose"), width / 2, y + 71,
+                OverlayTheme.TEXT_MUTED);
+
+        graphics.enableScissor(x + 5, cardsTop(), x + w - 5, cardsBottom());
+        TierColorPreset[] presets = TierColorPreset.values();
+        if (horizontalCards()) {
+            int cardWidth = (w - 30) / 3;
+            int startX = x + (w - (cardWidth * 3 + CARD_GAP * 2)) / 2;
+            int cardY = cardsTop() + (cardsBottom() - cardsTop() - GRID_CARD_HEIGHT) / 2;
+            for (int i = 0; i < presets.length; i++) {
+                drawGridPreset(graphics, presets[i], startX + i * (cardWidth + CARD_GAP), cardY, cardWidth);
+            }
+        } else {
+            for (int i = 0; i < presets.length; i++) {
+                int cardY = cardsTop() + i * (CARD_HEIGHT + CARD_GAP) - scroll;
+                if (cardY + CARD_HEIGHT > cardsTop() && cardY < cardsBottom()) {
+                    drawPreset(graphics, presets[i], x + 9, cardY, w - 18);
+                }
+            }
+        }
+        graphics.disableScissor();
+
+        graphics.fill(x + 1, cardsBottom(), x + w - 1, cardsBottom() + 1, OverlayTheme.SHELL_EDGE_SOFT);
+        if (saveFailed) {
+            graphics.centeredText(font, Component.translatable("tt.first_run.save_failed"), width / 2,
+                    cardsBottom() + 2, OverlayTheme.TEXT_DANGER);
+        }
+        super.extractRenderState(graphics, mouseX, mouseY, delta);
+    }
+
+    private void drawPreset(GuiGraphicsExtractor graphics, TierColorPreset preset, int x, int y, int w) {
+        boolean active = preset == selected;
+        OverlayTheme.drawPanel(graphics, x, y, w, CARD_HEIGHT,
+                active ? OverlayTheme.ACCENT_SURFACE : OverlayTheme.CARD_BG,
+                active ? OverlayTheme.ACCENT : OverlayTheme.CARD_EDGE);
+        graphics.text(font, preset.label(), x + 9, y + 7, OverlayTheme.TEXT_PRIMARY);
+        if (active) graphics.text(font, "✓", x + w - 17, y + 7, OverlayTheme.TEXT_SUCCESS);
+        drawColorRow(graphics, preset, HT_CODES, x + 9, y + 24, w - 18);
+        drawColorRow(graphics, preset, LT_CODES, x + 9, y + 43, w - 18);
+    }
+
+    private void drawGridPreset(GuiGraphicsExtractor graphics, TierColorPreset preset, int x, int y, int w) {
+        boolean active = preset == selected;
+        OverlayTheme.drawPanel(graphics, x, y, w, GRID_CARD_HEIGHT,
+                active ? OverlayTheme.ACCENT_SURFACE : OverlayTheme.CARD_BG,
+                active ? OverlayTheme.ACCENT : OverlayTheme.CARD_EDGE);
+        graphics.text(font, preset.label(), x + 6, y + 6, OverlayTheme.TEXT_PRIMARY);
+        if (active) graphics.text(font, "✓", x + w - 12, y + 6, OverlayTheme.TEXT_SUCCESS);
+        int half = (w - 12) / 2;
+        for (int i = 1; i <= 5; i++) {
+            int rowY = y + 24 + (i - 1) * 12;
+            drawCompactColor(graphics, preset, "HT" + i, x + 6, rowY);
+            drawCompactColor(graphics, preset, "LT" + i, x + 6 + half, rowY);
+        }
+    }
+
+    private void drawCompactColor(GuiGraphicsExtractor graphics, TierColorPreset preset, String code,
+                                  int x, int y) {
+        int rgb = Integer.parseInt(preset.colors().get(code).substring(1), 16);
+        graphics.fill(x, y, x + 8, y + 8, 0xFF000000 | rgb);
+        graphics.text(font, code, x + 10, y, OverlayTheme.TEXT_SECONDARY);
+    }
+
+    private void drawColorRow(GuiGraphicsExtractor graphics, TierColorPreset preset, String[] codes,
+                              int x, int y, int width) {
+        int cellWidth = width / 5;
+        for (int i = 0; i < codes.length; i++) {
+            String code = codes[i];
+            int cellX = x + i * cellWidth;
+            int rgb = Integer.parseInt(preset.colors().get(code).substring(1), 16);
+            graphics.fill(cellX, y, cellX + 10, y + 10, 0xFF000000 | rgb);
+            graphics.text(font, code, cellX + 13, y + 1, OverlayTheme.TEXT_SECONDARY);
+        }
+    }
+
+    @Override
+    public boolean mouseClicked(MouseButtonEvent click, boolean consumed) {
+        if (click.button() == 0 && click.x() >= panelX() + 9 && click.x() < panelX() + panelWidth() - 9
+                && click.y() >= cardsTop() && click.y() < cardsBottom()) {
+            int index;
+            boolean hit;
+            if (horizontalCards()) {
+                int cardWidth = (panelWidth() - 30) / 3;
+                int startX = panelX() + (panelWidth() - (cardWidth * 3 + CARD_GAP * 2)) / 2;
+                int cardY = cardsTop() + (cardsBottom() - cardsTop() - GRID_CARD_HEIGHT) / 2;
+                int relativeX = (int) click.x() - startX;
+                index = relativeX / (cardWidth + CARD_GAP);
+                hit = relativeX >= 0 && relativeX % (cardWidth + CARD_GAP) < cardWidth
+                        && click.y() >= cardY && click.y() < cardY + GRID_CARD_HEIGHT;
+            } else {
+                int relativeY = (int) click.y() - cardsTop() + scroll;
+                index = relativeY / (CARD_HEIGHT + CARD_GAP);
+                hit = relativeY % (CARD_HEIGHT + CARD_GAP) < CARD_HEIGHT;
+            }
+            if (hit && index >= 0 && index < TierColorPreset.values().length) {
+                selected = TierColorPreset.values()[index];
+                doneButton.active = true;
+                saveFailed = false;
+                return true;
+            }
+        }
+        return super.mouseClicked(click, consumed);
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
+        if (!horizontalCards() && mouseX >= panelX() && mouseX < panelX() + panelWidth()
+                && mouseY >= cardsTop() && mouseY < cardsBottom()) {
+            scroll = Math.max(0, Math.min(maxScroll(), scroll - (int) Math.signum(verticalAmount) * 24));
+            return true;
+        }
+        return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
+    }
+
+    private void finish() {
+        if (selected == null) return;
+        if (!ConfigManager.completeOnboarding(selected)) {
+            saveFailed = true;
+            return;
+        }
+        TierTaggerClient.clearNametagCache();
+        minecraft.gui.setScreen(parent);
+    }
+
+    @Override
+    public void onClose() {
+        minecraft.gui.setScreen(parent);
+    }
+}

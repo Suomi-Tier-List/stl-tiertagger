@@ -2,12 +2,66 @@ package com.tiertagger.config;
 
 import com.google.gson.Gson;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ConfigManagerTest {
     private static final Gson GSON = new Gson();
+
+    @TempDir
+    Path tempDir;
+
+    @Test
+    void preservesExistingColorsUntilExplicitPresetChoice() {
+        ConfigManager.ConfigData existing = GSON.fromJson("""
+                {"configVersion":10,"tierColors":{"HT1":"#123456","LT1":"#654321",
+                "SEPARATOR_STATIC":"#111111","PEAK_INDICATOR":"#222222"}}
+                """, ConfigManager.ConfigData.class);
+        ConfigManager.ConfigData migrated = ConfigManager.withDefaults(existing);
+
+        assertFalse(migrated.onboardingComplete);
+        assertEquals("#123456", migrated.tierColors.get("HT1"));
+
+        ConfigManager.ConfigData selected = ConfigManager.withPreset(migrated, TierColorPreset.MCTIERS);
+        assertEquals("#123456", migrated.tierColors.get("HT1"));
+        assertEquals("#E8BA3A", selected.tierColors.get("HT1"));
+        assertEquals("#111111", selected.tierColors.get("SEPARATOR_STATIC"));
+        assertTrue(selected.onboardingComplete);
+    }
+
+    @Test
+    void presetsContainExactTierColors() {
+        assertEquals(Map.of("HT1", "#990000", "LT1", "#990000", "HT2", "#FF0000", "LT2", "#FF0000",
+                "HT3", "#FF9900", "LT3", "#FF9900", "HT4", "#FFCC00", "LT4", "#FFCC00",
+                "HT5", "#FFFF00", "LT5", "#FFFF00"), TierColorPreset.DEFAULT.colors());
+        assertEquals(Map.of("HT1", "#E8BA3A", "LT1", "#D5B355", "HT2", "#C4D3E7", "LT2", "#A0A7B2",
+                "HT3", "#F89F5A", "LT3", "#C67B42", "HT4", "#81749A", "LT4", "#655B79",
+                "HT5", "#8F82A8", "LT5", "#655B79"), TierColorPreset.MCTIERS.colors());
+        assertEquals(Map.of("HT1", "#F5CE4D", "LT1", "#F5CE4D", "HT2", "#BFCDD6", "LT2", "#BFCDD6",
+                "HT3", "#B06453", "LT3", "#B06453", "HT4", "#A0323D", "LT4", "#A0323D",
+                "HT5", "#BCBBC1", "LT5", "#BCBBC1"), TierColorPreset.PVPTIERS.colors());
+    }
+
+    @Test
+    void completionSurvivesDiskReloadAndSettingsReset() throws Exception {
+        ConfigManager.ConfigData initial = ConfigManager.withDefaults(null);
+        ConfigManager.ConfigData selected = ConfigManager.withPreset(initial, TierColorPreset.PVPTIERS);
+        Path file = tempDir.resolve("tiertagger.json");
+        assertTrue(ConfigManager.writeFirstRun(file, selected));
+
+        ConfigManager.ConfigData reloaded = ConfigManager.withDefaults(
+                GSON.fromJson(Files.readString(file), ConfigManager.ConfigData.class));
+        assertTrue(reloaded.onboardingComplete);
+        assertEquals("#A0323D", reloaded.tierColors.get("LT4"));
+        assertTrue(ConfigManager.resetDataToDefaults(reloaded).onboardingComplete);
+    }
 
     @Test
     void preservesDisabledTabTiersAcrossJsonRoundTrip() {
