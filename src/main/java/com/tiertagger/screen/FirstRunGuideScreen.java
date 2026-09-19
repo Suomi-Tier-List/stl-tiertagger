@@ -8,6 +8,7 @@ import com.tiertagger.ui.OverlayTheme;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FontDescription;
@@ -18,7 +19,6 @@ import net.minecraft.resources.Identifier;
 public final class FirstRunGuideScreen extends Screen {
     private static final int CARD_HEIGHT = 64;
     private static final int CARD_GAP = 6;
-    private static final int HEADER_HEIGHT = 84;
     private static final int FOOTER_HEIGHT = 42;
     private static final int GRID_CARD_HEIGHT = 92;
     private static final String[] HT_CODES = {"HT1", "HT2", "HT3", "HT4", "HT5"};
@@ -31,6 +31,7 @@ public final class FirstRunGuideScreen extends Screen {
     private static final int PREVIEW_ICON_SLOT_WIDTH = 12;
 
     private final Screen parent;
+    private Step step = Step.INTRODUCTION;
     private TierColorPreset selected;
     private Button doneButton;
     private int scroll;
@@ -41,23 +42,37 @@ public final class FirstRunGuideScreen extends Screen {
         this.parent = parent;
     }
 
+    private enum Step {
+        INTRODUCTION,
+        COLORS
+    }
+
     @Override
     protected void init() {
+        clearWidgets();
         int center = width / 2;
         int footerY = panelY() + panelHeight() - 27;
-        addRenderableWidget(Button.builder(Component.translatable("tt.first_run.later"), ignored -> onClose())
-                .bounds(center - 103, footerY, 96, 20).build());
-        doneButton = addRenderableWidget(Button.builder(Component.translatable("tt.first_run.done"), ignored -> finish())
-                .bounds(center + 7, footerY, 96, 20).build());
-        doneButton.active = selected != null;
+        if (step == Step.INTRODUCTION) {
+            addRenderableWidget(Button.builder(Component.translatable("tt.first_run.later"), ignored -> onClose())
+                    .bounds(center - 103, footerY, 96, 20).build());
+            addRenderableWidget(Button.builder(Component.translatable("tt.first_run.next"), ignored -> showColors())
+                    .bounds(center + 7, footerY, 96, 20).build());
+        } else {
+            addRenderableWidget(Button.builder(Component.translatable("tt.first_run.back"), ignored -> showIntroduction())
+                    .bounds(center - 103, footerY, 96, 20).build());
+            doneButton = addRenderableWidget(Button.builder(Component.translatable("tt.first_run.done"), ignored -> finish())
+                    .bounds(center + 7, footerY, 96, 20).build());
+            doneButton.active = selected != null;
+        }
         scroll = Math.min(scroll, maxScroll());
     }
 
     private int panelX() { return (width - panelWidth()) / 2; }
     private int panelY() { return (height - panelHeight()) / 2; }
     private int panelWidth() { return Math.min(width - 16, 500); }
-    private int panelHeight() { return Math.min(height - 16, 240); }
-    private int cardsTop() { return panelY() + HEADER_HEIGHT; }
+    private int panelHeight() { return Math.min(height - 16, 340); }
+    private int headerHeight() { return step == Step.INTRODUCTION ? 96 : 84; }
+    private int cardsTop() { return panelY() + headerHeight(); }
     private int cardsBottom() { return panelY() + panelHeight() - FOOTER_HEIGHT; }
     private boolean horizontalCards() {
         return panelWidth() >= 260 && cardsBottom() - cardsTop() >= GRID_CARD_HEIGHT + 6;
@@ -76,16 +91,50 @@ public final class FirstRunGuideScreen extends Screen {
         int w = panelWidth();
         int h = panelHeight();
         OverlayTheme.drawPanel(graphics, x, y, w, h, OverlayTheme.SHELL_BG, OverlayTheme.SHELL_EDGE);
-        graphics.fill(x + 1, y + 1, x + w - 1, y + HEADER_HEIGHT - 2, OverlayTheme.HEADER_BG);
-        graphics.fill(x + 1, y + HEADER_HEIGHT - 2, x + w - 1, y + HEADER_HEIGHT - 1, OverlayTheme.ACCENT_DARK);
-        graphics.centeredText(font, Component.translatable("tt.first_run.title"), width / 2, y + 10,
-                OverlayTheme.TEXT_PRIMARY);
-        int lineY = y + 27;
-        for (String key : new String[]{"tt.first_run.guide_1", "tt.first_run.guide_2", "tt.first_run.guide_3"}) {
-            graphics.centeredText(font, Component.translatable(key), width / 2, lineY, OverlayTheme.TEXT_SECONDARY);
-            lineY += 15;
+        graphics.fill(x + 1, y + 1, x + w - 1, y + headerHeight() - 2, OverlayTheme.HEADER_BG);
+        graphics.fill(x + 1, y + headerHeight() - 2, x + w - 1, y + headerHeight() - 1, OverlayTheme.ACCENT_DARK);
+        if (step == Step.INTRODUCTION) {
+            drawIntroduction(graphics, x, y, w);
+        } else {
+            drawColorPicker(graphics, x, y, w);
         }
-        graphics.centeredText(font, Component.translatable("tt.first_run.choose"), width / 2, y + 71,
+
+        graphics.fill(x + 1, cardsBottom(), x + w - 1, cardsBottom() + 1, OverlayTheme.SHELL_EDGE_SOFT);
+        if (step == Step.INTRODUCTION) {
+            graphics.centeredText(font, Component.translatable("tt.first_run.community"), width / 2,
+                    panelY() + panelHeight() - 42, OverlayTheme.TEXT_MUTED);
+        } else if (saveFailed) {
+            graphics.centeredText(font, Component.translatable("tt.first_run.save_failed"), width / 2,
+                    cardsBottom() + 2, OverlayTheme.TEXT_DANGER);
+        }
+        super.extractRenderState(graphics, mouseX, mouseY, delta);
+    }
+
+    private void drawIntroduction(GuiGraphicsExtractor graphics, int x, int y, int w) {
+        int logoSize = 44;
+        int logoX = x + (w - logoSize) / 2;
+        graphics.blit(RenderPipelines.GUI_TEXTURED,
+                Identifier.fromNamespaceAndPath("suomitiertagger", "icon.png"),
+                logoX, y + 7, 0f, 0f, logoSize, logoSize, 256, 256, 256, 256);
+        graphics.centeredText(font, Component.translatable("tt.first_run.title"), width / 2, y + 57,
+                OverlayTheme.TEXT_PRIMARY);
+        graphics.centeredText(font, Component.translatable("tt.first_run.intro_heading"), width / 2, y + 76,
+                OverlayTheme.TEXT_MUTED);
+
+        int lineY = y + headerHeight() + 15;
+        for (String key : new String[]{"tt.first_run.guide_1", "tt.first_run.guide_2",
+                "tt.first_run.guide_3", "tt.first_run.guide_4", "tt.first_run.guide_5"}) {
+            graphics.centeredText(font, Component.translatable(key), width / 2, lineY, OverlayTheme.TEXT_SECONDARY);
+            lineY += 14;
+        }
+    }
+
+    private void drawColorPicker(GuiGraphicsExtractor graphics, int x, int y, int w) {
+        graphics.centeredText(font, Component.translatable("tt.first_run.color_title"), width / 2, y + 12,
+                OverlayTheme.TEXT_PRIMARY);
+        graphics.centeredText(font, Component.translatable("tt.first_run.choose"), width / 2, y + 32,
+                OverlayTheme.TEXT_SECONDARY);
+        graphics.centeredText(font, Component.translatable("tt.first_run.color_hint"), width / 2, y + 57,
                 OverlayTheme.TEXT_MUTED);
 
         graphics.enableScissor(x + 5, cardsTop(), x + w - 5, cardsBottom());
@@ -106,13 +155,6 @@ public final class FirstRunGuideScreen extends Screen {
             }
         }
         graphics.disableScissor();
-
-        graphics.fill(x + 1, cardsBottom(), x + w - 1, cardsBottom() + 1, OverlayTheme.SHELL_EDGE_SOFT);
-        if (saveFailed) {
-            graphics.centeredText(font, Component.translatable("tt.first_run.save_failed"), width / 2,
-                    cardsBottom() + 2, OverlayTheme.TEXT_DANGER);
-        }
-        super.extractRenderState(graphics, mouseX, mouseY, delta);
     }
 
     private void drawPreset(GuiGraphicsExtractor graphics, TierColorPreset preset, int x, int y, int w) {
@@ -175,7 +217,7 @@ public final class FirstRunGuideScreen extends Screen {
 
     @Override
     public boolean mouseClicked(MouseButtonEvent click, boolean consumed) {
-        if (click.button() == 0 && click.x() >= panelX() + 9 && click.x() < panelX() + panelWidth() - 9
+        if (step == Step.COLORS && click.button() == 0 && click.x() >= panelX() + 9 && click.x() < panelX() + panelWidth() - 9
                 && click.y() >= cardsTop() && click.y() < cardsBottom()) {
             int index;
             boolean hit;
@@ -194,7 +236,7 @@ public final class FirstRunGuideScreen extends Screen {
             }
             if (hit && index >= 0 && index < TierColorPreset.values().length) {
                 selected = TierColorPreset.values()[index];
-                doneButton.active = true;
+                if (doneButton != null) doneButton.active = true;
                 saveFailed = false;
                 return true;
             }
@@ -204,7 +246,7 @@ public final class FirstRunGuideScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
-        if (!horizontalCards() && mouseX >= panelX() && mouseX < panelX() + panelWidth()
+        if (step == Step.COLORS && !horizontalCards() && mouseX >= panelX() && mouseX < panelX() + panelWidth()
                 && mouseY >= cardsTop() && mouseY < cardsBottom()) {
             scroll = Math.max(0, Math.min(maxScroll(), scroll - (int) Math.signum(verticalAmount) * 24));
             return true;
@@ -220,6 +262,16 @@ public final class FirstRunGuideScreen extends Screen {
         }
         TierTaggerClient.clearNametagCache();
         minecraft.gui.setScreen(parent);
+    }
+
+    private void showColors() {
+        step = Step.COLORS;
+        init();
+    }
+
+    private void showIntroduction() {
+        step = Step.INTRODUCTION;
+        init();
     }
 
     @Override
