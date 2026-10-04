@@ -1,5 +1,5 @@
 plugins {
-    id 'net.fabricmc.fabric-loom' version '1.16-SNAPSHOT'
+    id 'net.fabricmc.fabric-loom' version "${loom_version}"
     id 'maven-publish'
 }
 
@@ -63,8 +63,8 @@ dependencies {
     testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.11.4'
 
-    // Carpet v26.2 for Minecraft 26.2 (CurseForge file 8261203).
-    testClientMods 'curse.maven:carpet-349239:8261203'
+    // Carpet v26.3 for Minecraft 26.3 (CurseForge file 8894313).
+    testClientMods 'curse.maven:carpet-349239:8894313'
 }
 
 tasks.register('installTestClientMods', Copy) {

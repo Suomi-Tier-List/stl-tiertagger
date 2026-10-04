@@ -8,7 +8,7 @@ Launch an isolated Minecraft development client with the current mod sources:
 
 The client stores worlds, options, logs, and mod configuration in `run-test/`.
 This keeps test data separate from the normal Loom `runClient` profile.
-Before launch, Gradle installs Carpet v26.2 into `run-test/mods/`. Carpet remains
+Before launch, Gradle installs Carpet v26.3 into `run-test/mods/`. Carpet remains
 test-client-only and is not bundled into the TierTagger release JAR.
 
 ## Manual smoke test

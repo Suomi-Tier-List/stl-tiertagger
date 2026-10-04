@@ -1,5 +1,7 @@
 package com.tiertagger.screen;
 
+import com.mojang.blaze3d.platform.InputConstants;
+
 import com.tiertagger.TierTaggerClient;
 import com.tiertagger.config.ConfigManager;
 import com.tiertagger.config.TierColorPreset;
@@ -235,7 +237,7 @@ public final class FirstRunGuideScreen extends Screen {
 
     @Override
     public boolean mouseClicked(MouseButtonEvent click, boolean consumed) {
-        if (step == Step.COLORS && click.button() == 0 && click.x() >= panelX() + 9 && click.x() < panelX() + panelWidth() - 9
+        if (step == Step.COLORS && click.button() == InputConstants.MOUSE_BUTTON_LEFT && click.x() >= panelX() + 9 && click.x() < panelX() + panelWidth() - 9
                 && click.y() >= cardsTop() && click.y() < cardsBottom()) {
             int index;
             boolean hit;

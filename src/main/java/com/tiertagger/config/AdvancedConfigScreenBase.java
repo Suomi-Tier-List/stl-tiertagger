@@ -1,5 +1,7 @@
 package com.tiertagger.config;
 
+import com.mojang.blaze3d.platform.InputConstants;
+
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
@@ -620,7 +622,7 @@ public class AdvancedConfigScreenBase extends Screen {
     }
 
     public boolean handleMouseClicked(double mouseX, double mouseY, int button) {
-        if (button == 0 && isScrollable() && inside(mouseX, mouseY, getScrollbarX() - 2, getContentViewportTop(), SCROLLBAR_WIDTH + 4, getContentViewportHeight())) {
+        if (button == InputConstants.MOUSE_BUTTON_LEFT && isScrollable() && inside(mouseX, mouseY, getScrollbarX() - 2, getContentViewportTop(), SCROLLBAR_WIDTH + 4, getContentViewportHeight())) {
             draggingScrollbar = true;
             updateScrollFromThumb(mouseY);
             return true;

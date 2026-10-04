@@ -1,5 +1,7 @@
 package com.tiertagger.config;
 
+import com.mojang.blaze3d.platform.InputConstants;
+
 import com.tiertagger.render.TierTextFormatter;
 import java.util.LinkedHashMap;
 import java.util.Locale;
@@ -220,7 +222,7 @@ public class ColorsTab {
     }
 
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (button != 0) {
+        if (button != InputConstants.MOUSE_BUTTON_LEFT) {
             return false;
         }
         TierColorPreset preset = hitPreset((int) mouseX, (int) mouseY);
