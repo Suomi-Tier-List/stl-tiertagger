@@ -11,6 +11,7 @@ import com.tiertagger.update.UpdateChecker;
 import com.tiertagger.update.UpdateFinisher;
 import com.tiertagger.update.UpdateStatusScreen;
 import com.tiertagger.util.GameProfileCompat;
+import com.tiertagger.util.PlayerNameSuggestions;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
@@ -122,11 +123,11 @@ public class TierTaggerClient implements ClientModInitializer {
             dispatcher.register(ClientCommands.literal("stt")
                     .then(ClientCommands.argument("player", StringArgumentType.greedyString())
                             .suggests((ctx, builder) -> {
-                                if (MC != null && MC.getConnection() != null) {
-                                    MC.getConnection().getOnlinePlayers().stream()
+                                var connection = ctx.getSource().getClient().getConnection();
+                                if (connection != null) {
+                                    return PlayerNameSuggestions.suggest(connection.getOnlinePlayers().stream()
                                             .map(info -> GameProfileCompat.getName(info.getProfile()))
-                                            .filter(name -> name != null && !name.isBlank())
-                                            .forEach(builder::suggest);
+                                            .toList(), builder);
                                 }
                                 return builder.buildFuture();
                             })
