@@ -4,7 +4,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 public enum TierColorPreset {
-    DEFAULT("Default", new String[]{
+    DEFAULT("STL", new String[]{
             "#990000", "#990000", "#FF0000", "#FF0000", "#FF9900", "#FF9900",
             "#FFCC00", "#FFCC00", "#FFFF00", "#FFFF00"
     }),
