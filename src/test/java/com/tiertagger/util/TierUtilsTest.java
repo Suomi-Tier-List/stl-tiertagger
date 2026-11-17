@@ -30,4 +30,10 @@ class TierUtilsTest {
         assertEquals(0, TierUtils.tierPoints(""));
         assertEquals(0, TierUtils.tierPoints("HT6"));
     }
+
+    @Test
+    void canonicalKitRecognizesSpear() {
+        assertEquals(TierUtils.KIT_SPEAR, TierUtils.canonicalKit("spear"));
+        assertEquals(TierUtils.KIT_SPEAR, TierUtils.canonicalKit("Spear"));
+    }
 }

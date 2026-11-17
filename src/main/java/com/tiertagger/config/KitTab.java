@@ -133,7 +133,7 @@ public class KitTab {
     private void rebuildOptions() {
         options.clear();
         options.add("All");
-        for (String kit : new String[]{"Sword", "Axe", "NethPot", "UHC", "DiaPot", "Crystal", "SMP", "Mace"}) {
+        for (String kit : new String[]{"Sword", "Axe", "NethPot", "UHC", "DiaPot", "Crystal", "SMP", "Mace", "Spear"}) {
             options.add(kit);
         }
     }
