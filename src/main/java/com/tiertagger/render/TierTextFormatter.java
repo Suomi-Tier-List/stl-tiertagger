@@ -60,6 +60,7 @@ public final class TierTextFormatter {
             case "Sword" -> "\uE706";
             case "UHC" -> "\uE707";
             case "Crystal" -> "\uE708";
+            case "Spear" -> "\uE709";
             default -> null;
         };
     }

@@ -6,7 +6,7 @@
       "ascent": 7,
       "height": 8,
       "chars": [
-        ""
+        "\ue701"
       ]
     },
     {
@@ -15,7 +15,7 @@
       "ascent": 7,
       "height": 8,
       "chars": [
-        ""
+        "\ue702"
       ]
     },
     {
@@ -24,7 +24,7 @@
       "ascent": 8,
       "height": 9,
       "chars": [
-        ""
+        "\ue703"
       ]
     },
     {
@@ -33,7 +33,7 @@
       "ascent": 7,
       "height": 8,
       "chars": [
-        ""
+        "\ue704"
       ]
     },
     {
@@ -42,7 +42,7 @@
       "ascent": 8,
       "height": 9,
       "chars": [
-        ""
+        "\ue705"
       ]
     },
     {
@@ -51,7 +51,7 @@
       "ascent": 7,
       "height": 8,
       "chars": [
-        ""
+        "\ue706"
       ]
     },
     {
@@ -60,7 +60,7 @@
       "height": 9,
       "ascent": 8,
       "chars": [
-        ""
+        "\ue707"
       ]
     },
     {
@@ -69,7 +69,16 @@
       "height": 9,
       "ascent": 8,
       "chars": [
-        ""
+        "\ue708"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "suomitiertagger:stt/spear.png",
+      "ascent": 7,
+      "height": 8,
+      "chars": [
+        "\ue709"
       ]
     }
   ]
