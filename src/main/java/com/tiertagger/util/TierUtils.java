@@ -13,6 +13,7 @@ public final class TierUtils {
     public static final String KIT_CRYSTAL = "Crystal";
     public static final String KIT_SMP     = "SMP";
     public static final String KIT_MACE    = "Mace";
+    public static final String KIT_SPEAR   = "Spear";
 
     public static int tierScore(String tier) {
         if (tier == null) return Integer.MAX_VALUE;
@@ -66,6 +67,7 @@ public final class TierUtils {
         if (lower.contains("crystal")) return KIT_CRYSTAL;
         if (lower.contains("smp")) return KIT_SMP;
         if (lower.contains("mace")) return KIT_MACE;
+        if (lower.contains("spear")) return KIT_SPEAR;
         return s;
     }
 }

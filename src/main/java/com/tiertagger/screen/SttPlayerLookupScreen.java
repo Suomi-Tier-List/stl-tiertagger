@@ -295,7 +295,7 @@ public class SttPlayerLookupScreen extends Screen {
     }
 
     private static String[] canonicalKitOrder() {
-        return new String[]{"Sword", "Axe", "NethPot", "UHC", "DiaPot", "Crystal", "SMP", "Mace"};
+        return new String[]{"Sword", "Axe", "NethPot", "UHC", "DiaPot", "Crystal", "SMP", "Mace", "Spear"};
     }
 
     private static @Nullable String firstNonBlank(@Nullable String... values) {
@@ -326,6 +326,7 @@ public class SttPlayerLookupScreen extends Screen {
             case "Crystal" -> '\uE708';
             case "SMP"     -> '\uE705';
             case "Mace"    -> '\uE702';
+            case "Spear"   -> '\uE709';
             default        -> '\uE706';
         };
     }
