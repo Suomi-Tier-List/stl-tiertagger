@@ -75,8 +75,8 @@
     {
       "type": "bitmap",
       "file": "suomitiertagger:stt/spear.png",
-      "ascent": 7,
-      "height": 8,
+      "ascent": 8,
+      "height": 10,
       "chars": [
         "\ue709"
       ]
