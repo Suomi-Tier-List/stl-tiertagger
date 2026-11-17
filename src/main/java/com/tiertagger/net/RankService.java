@@ -45,7 +45,8 @@ public final class RankService {
             TierUtils.KIT_DIAPOT,
             TierUtils.KIT_CRYSTAL,
             TierUtils.KIT_SMP,
-            TierUtils.KIT_MACE
+            TierUtils.KIT_MACE,
+            TierUtils.KIT_SPEAR
     );
 
     private static final RankService INSTANCE = new RankService();
@@ -688,6 +689,7 @@ public final class RankService {
             case "crystal" -> TierUtils.KIT_CRYSTAL;
             case "smp" -> TierUtils.KIT_SMP;
             case "mace" -> TierUtils.KIT_MACE;
+            case "spear" -> TierUtils.KIT_SPEAR;
             default -> null;
         };
     }
@@ -947,6 +949,7 @@ public final class RankService {
             case "crystal" -> TierUtils.KIT_CRYSTAL;
             case "smp" -> TierUtils.KIT_SMP;
             case "mace" -> TierUtils.KIT_MACE;
+            case "spear" -> TierUtils.KIT_SPEAR;
             default -> null;
         };
     }
@@ -977,6 +980,7 @@ public final class RankService {
             case TierUtils.KIT_CRYSTAL -> 6;
             case TierUtils.KIT_SMP     -> 7;
             case TierUtils.KIT_MACE    -> 8;
+            case TierUtils.KIT_SPEAR   -> 9;
             default -> 999;
         };
     }

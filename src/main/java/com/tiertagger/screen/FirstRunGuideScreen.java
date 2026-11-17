@@ -25,7 +25,7 @@ public final class FirstRunGuideScreen extends Screen {
     private static final String[] LT_CODES = {"LT1", "LT2", "LT3", "LT4", "LT5"};
     private static final String[] PREVIEW_KITS = {
             "Sword", "Axe", "Crystal", "NethPot", "Mace",
-            "UHC", "DiaPot", "SMP", "Axe", "Sword"
+            "UHC", "DiaPot", "SMP", "Spear", "Sword"
     };
     private static final Identifier KIT_ICON_FONT = Identifier.fromNamespaceAndPath("minecraft", "tiertagger-icons-md");
     private static final int PREVIEW_ICON_SLOT_WIDTH = 12;

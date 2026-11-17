@@ -52,7 +52,7 @@ class IconFontResourceTest {
 
     private static Set<Integer> expectedGlyphs() {
         Set<Integer> glyphs = new HashSet<>();
-        for (int glyph = 0xE701; glyph <= 0xE708; glyph++) {
+        for (int glyph = 0xE701; glyph <= 0xE709; glyph++) {
             glyphs.add(glyph);
         }
         return glyphs;

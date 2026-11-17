@@ -30,7 +30,7 @@ public class ColorsTab {
     private static final int STACKED_CARD_HEIGHT = 388;
     private static final String[] PREVIEW_KITS = {
             "Sword", "Axe", "Crystal", "NethPot", "Mace",
-            "UHC", "DiaPot", "SMP", "Axe", "Sword"
+            "UHC", "DiaPot", "SMP", "Spear", "Sword"
     };
     private static final Identifier KIT_ICON_FONT = Identifier.fromNamespaceAndPath("minecraft", "tiertagger-icons-md");
     private static final int PREVIEW_ICON_SLOT_WIDTH = 12;
