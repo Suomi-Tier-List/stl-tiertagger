@@ -2,39 +2,40 @@ package com.tiertagger.screen;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
+
+import org.jetbrains.annotations.Nullable;
+
+import com.tiertagger.config.ConfigManager;
+import com.tiertagger.net.RankService;
+import com.tiertagger.ui.OverlayTheme;
+import com.tiertagger.util.GameProfileCompat;
+import com.tiertagger.util.KitType;
+import com.tiertagger.util.TierUtils;
+
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.PlayerSkinWidget;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.client.resources.language.I18n;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.FontDescription;
+import net.minecraft.network.chat.Style;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.component.ResolvableProfile;
-import org.jetbrains.annotations.Nullable;
-
-import com.tiertagger.config.ConfigManager;
-import com.tiertagger.net.RankService;
-import com.tiertagger.util.TierUtils;
-import com.tiertagger.ui.OverlayTheme;
-import com.tiertagger.util.GameProfileCompat;
 
 public class SttPlayerLookupScreen extends Screen {
-    private static final int TIER_CHIP_SIZE = 22;
-    private static final int TIER_ROW_HEIGHT = 28;
-    private static final int TIER_ROW_GAP = 12;
-    private static final int SKIN_WIDTH = 160;
-    private static final int SKIN_HEIGHT = 300;
-    private static final int COLUMN_GAP = 48;
-    private static final int CLOSE_BUTTON_WIDTH = 20;
-    private static final int CLOSE_BUTTON_HEIGHT = 20;
+    private static final int HEADER_HEIGHT = 40;
+    private static final int TIER_CHIP_SIZE = 20;
+    private static final int TIER_ROW_HEIGHT = 24;
+    private static final int TIER_ROW_GAP = 3;
     private static final Identifier KIT_ICON_FONT = Identifier.fromNamespaceAndPath("minecraft", "tiertagger-icons");
     private static final int ICON_FONT_HEIGHT = 22;
     private static final int ICON_FONT_ASCENT = 8;
-    private static final float ICON_SCALE = 0.75f;
+    private static final float ICON_SCALE = 0.72f;
     private static final float ICON_CENTER_X_NUDGE = -1.5f;
     private static final int POSITION_GOLD = 0xFFFFD700;
     private static final int POSITION_SILVER = 0xFFC0C0C0;
@@ -42,6 +43,11 @@ public class SttPlayerLookupScreen extends Screen {
 
     private ResultData data;
     private PlayerSkinWidget skinWidget;
+    private EditBox searchField;
+    private Button searchButton;
+    private Button closeButton;
+    private boolean loading;
+    private String loadingName = "";
 
     public SttPlayerLookupScreen(ResultData data) {
         super(Component.translatable("tt.lookup.title"));
@@ -50,21 +56,64 @@ public class SttPlayerLookupScreen extends Screen {
 
     @Override
     protected void init() {
-        addRenderableWidget(Button.builder(Component.literal("X"), button -> onClose())
-                .bounds(this.width - CLOSE_BUTTON_WIDTH - 10, 10, CLOSE_BUTTON_WIDTH, CLOSE_BUTTON_HEIGHT)
-                .build());
+        clearWidgets();
+        Layout layout = layout();
+
+        closeButton = Button.builder(Component.literal("×"), button -> onClose())
+                .bounds(layout.panelX() + layout.panelW() - 28, layout.panelY() + 10, 20, 20)
+                .build();
+        closeButton.setAlpha(0.0F);
+        addRenderableWidget(closeButton);
+
+        int searchBtnW = 48;
+        int searchFieldW = Math.min(130, Math.max(76, layout.panelW() / 3));
+        int searchBtnX = closeButton.getX() - 6 - searchBtnW;
+        int searchFieldX = searchBtnX - 6 - searchFieldW;
+
+        searchField = new EditBox(this.font, searchFieldX, layout.panelY() + 11, searchFieldW, 18,
+                Component.translatable("tt.lookup.search_placeholder"));
+        searchField.setMaxLength(16);
+        searchField.setBordered(false);
+        searchField.setValue(data.playerName());
+        searchField.setHint(Component.translatable("tt.lookup.search_placeholder"));
+        addRenderableWidget(searchField);
+
+        searchButton = Button.builder(Component.translatable("tt.action.search"), button -> triggerSearch())
+                .bounds(searchBtnX, layout.panelY() + 10, searchBtnW, 20)
+                .build();
+        searchButton.setAlpha(0.0F);
+        addRenderableWidget(searchButton);
+
         if (minecraft != null && !data.playerName().isBlank()) {
             ResolvableProfile profile = ResolvableProfile.createUnresolved(data.playerName());
             skinWidget = new PlayerSkinWidget(
-                    SKIN_WIDTH,
-                    SKIN_HEIGHT,
+                    layout.skinW(),
+                    layout.skinH(),
                     minecraft.getEntityModels(),
                     () -> minecraft.playerSkinRenderCache().createLookup(profile).get().playerSkin()
             );
-            Layout layout = layout();
             skinWidget.setPosition(layout.skinX(), layout.skinY());
             addRenderableWidget(skinWidget);
+        } else {
+            skinWidget = null;
         }
+    }
+
+    private void triggerSearch() {
+        if (searchField == null || minecraft == null) return;
+        String query = searchField.getValue().trim();
+        if (query.isBlank() || loading) return;
+        loading = true;
+        loadingName = query;
+        RankService.getInstance().refreshPlayerNow(query).whenComplete((ok, err) -> {
+            if (minecraft != null) {
+                minecraft.execute(() -> {
+                    loading = false;
+                    this.data = buildResult(minecraft, query);
+                    init();
+                });
+            }
+        });
     }
 
     public static ResultData buildResult(Minecraft client, String rawPlayerName) {
@@ -77,7 +126,7 @@ public class SttPlayerLookupScreen extends Screen {
         RankService.OverallPlacement overallPlacement = rankService.getOverallPlacementForName(playerName);
 
         List<KitTierEntry> orderedEntries = new ArrayList<>();
-        for (String kit : canonicalKitOrder()) {
+        for (String kit : KitType.canonicalNames()) {
             String tier = firstNonBlank(
                     directKitTiers.get(kit),
                     retiredKitTiers.get(kit),
@@ -129,115 +178,208 @@ public class SttPlayerLookupScreen extends Screen {
 
     @Override
     public void extractBackground(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
-        // This screen draws its own overlay and does not use the vanilla blur path.
+        // Custom OverlayTheme scrim replaces vanilla blur.
     }
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
         Layout layout = layout();
         OverlayTheme.drawScrim(context, this.width, this.height);
-        drawPlayerName(context, layout);
-        drawTierRows(context, layout);
+
+        OverlayTheme.drawShadowedPanel(context, layout.panelX(), layout.panelY(), layout.panelW(), layout.panelH(),
+                OverlayTheme.SHELL_BG, OverlayTheme.SHELL_EDGE);
+
+        context.fill(layout.panelX() + 1, layout.panelY() + 1,
+                layout.panelX() + layout.panelW() - 1, layout.panelY() + HEADER_HEIGHT, OverlayTheme.HEADER_BG);
+        context.fill(layout.panelX() + 1, layout.panelY() + HEADER_HEIGHT - 2,
+                layout.panelX() + layout.panelW() - 1, layout.panelY() + HEADER_HEIGHT, OverlayTheme.ACCENT_DARK);
+
+        int maxTitleW = Math.max(60, (searchField != null ? searchField.getX() : layout.panelX() + layout.panelW()) - (layout.panelX() + 20));
+        Component headerTitle = OverlayTheme.fitText(this.font, this.title, maxTitleW);
+        context.text(this.font, headerTitle, layout.panelX() + 14, layout.panelY() + 15, OverlayTheme.TEXT_PRIMARY);
+
+        if (searchField != null) {
+            int border = searchField.isFocused() ? OverlayTheme.ACCENT : OverlayTheme.CARD_EDGE;
+            OverlayTheme.drawPanel(context, searchField.getX() - 3, searchField.getY() - 2,
+                    searchField.getWidth() + 6, searchField.getHeight() + 4, OverlayTheme.CONTROL_BG, border);
+        }
+
+        OverlayTheme.drawCard(context, layout.leftCardX(), layout.bodyY(), layout.leftCardW(), layout.bodyH(), true);
+        OverlayTheme.drawInset(context, layout.skinX() - 4, layout.skinY() - 4, layout.skinW() + 8, layout.skinH() + 8);
+        drawPlayerSummary(context, layout);
+
+        OverlayTheme.drawCard(context, layout.rightCardX(), layout.bodyY(), layout.rightCardW(), layout.bodyH(), false);
+        Component hoveredTooltip = null;
+        if (loading) {
+            context.centeredText(this.font,
+                    Component.translatable("tt.lookup.loading", loadingName),
+                    layout.rightCardX() + layout.rightCardW() / 2,
+                    layout.bodyY() + layout.bodyH() / 2 - 4,
+                    OverlayTheme.WARNING);
+        } else if (data.notFound()) {
+            drawNotFoundState(context, layout);
+        } else {
+            hoveredTooltip = drawTierRows(context, layout, mouseX, mouseY);
+        }
+
         super.extractRenderState(context, mouseX, mouseY, delta);
+        OverlayTheme.drawActionButton(context, this.font, searchButton, true, false);
+        OverlayTheme.drawActionButton(context, this.font, closeButton, false, false);
+
+        if (hoveredTooltip != null) {
+            OverlayTheme.drawFloatingTooltip(context, this.font, hoveredTooltip, mouseX, mouseY, this.width, this.height);
+        }
     }
 
-    private Layout layout() {
-        int infoColumnWidth = 160;
-        int totalWidth = SKIN_WIDTH + COLUMN_GAP + infoColumnWidth;
-
-        int blockX = (this.width - totalWidth) / 2;
-        int blockY = (this.height - SKIN_HEIGHT) / 2;
-
-        int infoX = blockX + SKIN_WIDTH + COLUMN_GAP;
-        int nameY = blockY + 4;
-        int rankingY = nameY + 18;
-        int dividerY = rankingY + 13;
-        int firstTierRowY = dividerY + 10;
-
-        return new Layout(
-                blockX,
-                blockY,
-                infoX,
-                nameY,
-                rankingY,
-                dividerY,
-                firstTierRowY,
-                infoColumnWidth
-        );
-    }
-
-    private void drawPlayerName(GuiGraphicsExtractor context, Layout layout) {
+    private void drawPlayerSummary(GuiGraphicsExtractor context, Layout layout) {
         String name = data.playerName().isBlank() ? I18n.get("tt.lookup.unknown_player") : data.playerName();
-        drawScaledText(context, name, layout.infoX(), layout.nameY(), 1.5f, OverlayTheme.TEXT_PRIMARY);
+        int centerX = layout.leftCardX() + layout.leftCardW() / 2;
+        int summaryY = layout.skinY() + layout.skinH() + 12;
+
+        Component fittedName = OverlayTheme.fitText(this.font, Component.literal(name), layout.leftCardW() - 16);
+        context.centeredText(this.font, fittedName, centerX, summaryY, OverlayTheme.TEXT_PRIMARY);
+
         if (data.overallPlacement() != null && data.totalPoints() != null) {
             String position = I18n.get("tt.lookup.position", data.overallPlacement());
             String points = I18n.get("tt.lookup.points", data.totalPoints());
-            context.text(
-                    this.font,
-                    position,
-                    layout.infoX(),
-                    layout.rankingY(),
-                    positionColor(data.overallPlacement())
-            );
-            context.text(
-                    this.font,
-                    points,
-                    layout.infoX() + this.font.width(position),
-                    layout.rankingY(),
-                    OverlayTheme.TEXT_MUTED
-            );
+            int totalW = this.font.width(position) + this.font.width(points);
+            int startX = centerX - totalW / 2;
+            context.text(this.font, position, startX, summaryY + 14, positionColor(data.overallPlacement()));
+            context.text(this.font, points, startX + this.font.width(position), summaryY + 14, OverlayTheme.TEXT_MUTED);
+        } else {
+            context.centeredText(this.font,
+                    Component.translatable("tt.lookup.unranked"), centerX, summaryY + 14, OverlayTheme.TEXT_MUTED);
         }
-        context.fill(layout.infoX(), layout.dividerY(), layout.infoX() + layout.infoColumnWidth(), layout.dividerY() + 1, OverlayTheme.SHELL_EDGE_SOFT);
+
+        if (data.overallTierCode() != null && data.bestKit() != null) {
+            String bestLabel = I18n.get("tt.lookup.best_tier", data.overallTierCode(), data.bestKit());
+            int badgeW = Math.min(layout.leftCardW() - 16, this.font.width(bestLabel) + 12);
+            int badgeX = centerX - badgeW / 2;
+            int badgeY = summaryY + 29;
+            int tierColor = toArgb(ConfigManager.colorFor(stripRetiredPrefix(data.overallTierCode())));
+            OverlayTheme.drawPanel(context, badgeX, badgeY, badgeW, 16, OverlayTheme.CONTROL_BG, OverlayTheme.CARD_EDGE);
+            context.centeredText(this.font,
+                    OverlayTheme.fitText(this.font, Component.literal(bestLabel), badgeW - 8),
+                    centerX, badgeY + 4, tierColor);
+        }
     }
 
-    private void drawTierRows(GuiGraphicsExtractor context, Layout layout) {
+    private void drawNotFoundState(GuiGraphicsExtractor context, Layout layout) {
+        int centerX = layout.rightCardX() + layout.rightCardW() / 2;
+        int centerY = layout.bodyY() + layout.bodyH() / 2 - 18;
+        context.centeredText(this.font,
+                Component.translatable("tt.lookup.not_found_title"), centerX, centerY, OverlayTheme.TEXT_PRIMARY);
+        var lines = this.font.split(Component.translatable("tt.lookup.not_found_help"), layout.rightCardW() - 28);
+        int lineY = centerY + 16;
+        for (var line : lines) {
+            context.text(this.font, line, centerX - this.font.width(line) / 2, lineY, OverlayTheme.TEXT_MUTED, false);
+            lineY += 11;
+        }
+    }
+
+    private @Nullable Component drawTierRows(GuiGraphicsExtractor context, Layout layout, int mouseX, int mouseY) {
         List<KitTierEntry> kits = data.kitTiers();
+        Component tooltip = null;
+        int rowX = layout.rightCardX() + 10;
+        int rowW = layout.rightCardW() - 20;
+        int startY = layout.bodyY() + 10;
+
         for (int i = 0; i < kits.size(); i++) {
-            int rowY = layout.firstTierRowY() + i * TIER_ROW_HEIGHT;
-            drawTierRow(context, layout.infoX(), rowY, kits.get(i));
+            int rowY = startY + i * (TIER_ROW_HEIGHT + TIER_ROW_GAP);
+            KitTierEntry entry = kits.get(i);
+            boolean hovered = mouseX >= rowX && mouseX < rowX + rowW && mouseY >= rowY && mouseY < rowY + TIER_ROW_HEIGHT;
+            Component rowTip = drawTierRow(context, rowX, rowY, rowW, entry, hovered);
+            if (hovered && rowTip != null) tooltip = rowTip;
         }
+        return tooltip;
     }
 
-    private void drawTierRow(GuiGraphicsExtractor context, int x, int y, KitTierEntry entry) {
+    private @Nullable Component drawTierRow(GuiGraphicsExtractor context, int x, int y, int width, KitTierEntry entry, boolean hovered) {
         boolean hasTier = entry.hasTier();
+        int rowBg = hovered ? OverlayTheme.CONTROL_HOVER : (hasTier ? OverlayTheme.CONTROL_BG : OverlayTheme.CONTROL_DISABLED);
+        int rowBorder = hovered ? OverlayTheme.CARD_EDGE : OverlayTheme.SHELL_EDGE_SOFT;
+        OverlayTheme.drawPanel(context, x, y, width, TIER_ROW_HEIGHT, rowBg, rowBorder);
+
+        int boxX = x + 3;
+        int boxY = y + (TIER_ROW_HEIGHT - TIER_CHIP_SIZE) / 2;
+        OverlayTheme.drawPanel(context, boxX, boxY, TIER_CHIP_SIZE, TIER_CHIP_SIZE, 0x66000000, OverlayTheme.CARD_EDGE);
+        drawKitGlyphCentered(context, boxX, boxY, TIER_CHIP_SIZE, KitType.glyphForKit(entry.kit()),
+                hasTier ? 0xFFFFFFFF : 0xFF7A828F);
+
+        int textY = y + (TIER_ROW_HEIGHT - this.font.lineHeight) / 2;
+        int kitNameX = boxX + TIER_CHIP_SIZE + 8;
+        context.text(this.font, entry.kit(), kitNameX, textY,
+                hasTier ? OverlayTheme.TEXT_PRIMARY : OverlayTheme.TEXT_MUTED);
+
+        String tierText = hasTier ? entry.tierCode() : "—";
         int tierColor = hasTier
                 ? toArgb(ConfigManager.colorFor(stripRetiredPrefix(entry.tierCode())))
                 : OverlayTheme.TEXT_MUTED;
-        String tierText = hasTier ? entry.tierCode() : "—";
 
-        int textY = y + (TIER_ROW_HEIGHT - this.font.lineHeight) / 2;
-        int boxSize = TIER_CHIP_SIZE;
-        int boxX = x;
-        int boxY = y + (TIER_ROW_HEIGHT - boxSize) / 2;
-        context.fill(boxX, boxY, boxX + boxSize, boxY + boxSize, 0x66000000);
-        context.fill(boxX, boxY, boxX + boxSize, boxY + 1, 0xFF444444);
-        context.fill(boxX, boxY + boxSize - 1, boxX + boxSize, boxY + boxSize, 0xFF444444);
-        context.fill(boxX, boxY, boxX + 1, boxY + boxSize, 0xFF444444);
-        context.fill(boxX + boxSize - 1, boxY, boxX + boxSize, boxY + boxSize, 0xFF444444);
-        drawKitGlyphCentered(context, boxX, boxY, boxSize, glyphForKit(entry.kit()), 0xFFFFFFFF);
-
-        int textX = x + TIER_CHIP_SIZE + TIER_ROW_GAP;
-        context.text(this.font, tierText, textX, textY, tierColor);
-
+        String peakLabel = null;
+        String rawPeak = null;
         if (hasTier && ConfigManager.isShowPeakInNametag()) {
             String peak = data.peakTiers().get(entry.kit());
             if (peak != null && !peak.isBlank()) {
-                String basePeak    = stripRetiredPrefix(peak);
+                String basePeak = stripRetiredPrefix(peak);
                 String baseCurrent = stripRetiredPrefix(entry.tierCode());
                 if (TierUtils.tierScore(basePeak) < TierUtils.tierScore(baseCurrent)) {
-                    int peakColor  = toArgb(ConfigManager.colorFor("PEAK_INDICATOR"));
-                    String peakLabel = " ↑" + peak;
-                    int peakX = textX + this.font.width(tierText) + 2;
-                    context.text(this.font, peakLabel, peakX, textY, peakColor);
+                    rawPeak = peak;
+                    peakLabel = "↑" + peak;
                 }
             }
         }
+
+        int rightEdge = x + width - 8;
+        if (peakLabel != null) {
+            int peakW = this.font.width(peakLabel);
+            int peakX = rightEdge - peakW;
+            context.text(this.font, peakLabel, peakX, textY,
+                    toArgb(ConfigManager.colorFor("PEAK_INDICATOR")));
+            rightEdge = peakX - 6;
+        }
+        int tierW = this.font.width(tierText);
+        context.text(this.font, tierText, rightEdge - tierW, textY, tierColor);
+
+        if (!hasTier) return null;
+        boolean retired = entry.tierCode().startsWith("R");
+        if (retired && rawPeak != null) {
+            return Component.translatable("tt.lookup.retired_tooltip", entry.tierCode())
+                    .append(Component.literal(" • "))
+                    .append(Component.translatable("tt.lookup.peak_tooltip", rawPeak));
+        }
+        if (retired) return Component.translatable("tt.lookup.retired_tooltip", entry.tierCode());
+        if (rawPeak != null) return Component.translatable("tt.lookup.peak_tooltip", rawPeak);
+        return null;
+    }
+
+    private Layout layout() {
+        int panelW = Math.min(480, this.width - 16);
+        int bodyH = 9 * (TIER_ROW_HEIGHT + TIER_ROW_GAP) - TIER_ROW_GAP + 20;
+        int panelH = Math.min(this.height - 16, HEADER_HEIGHT + bodyH + 20);
+        int panelX = (this.width - panelW) / 2;
+        int panelY = (this.height - panelH) / 2;
+
+        int pad = 10;
+        int bodyY = panelY + HEADER_HEIGHT + pad;
+        int actualBodyH = panelH - HEADER_HEIGHT - pad * 2;
+        int leftCardW = Math.max(132, (panelW - pad * 3) * 38 / 100);
+        int rightCardW = panelW - pad * 3 - leftCardW;
+        int leftCardX = panelX + pad;
+        int rightCardX = leftCardX + leftCardW + pad;
+
+        int skinW = Math.min(118, leftCardW - 24);
+        int skinH = Math.max(120, Math.min(180, actualBodyH - 72));
+        int skinX = leftCardX + (leftCardW - skinW) / 2;
+        int skinY = bodyY + 12;
+
+        return new Layout(panelX, panelY, panelW, panelH, bodyY, actualBodyH,
+                leftCardX, leftCardW, rightCardX, rightCardW, skinX, skinY, skinW, skinH);
     }
 
     private void drawKitGlyphCentered(GuiGraphicsExtractor context, int boxX, int boxY, int boxSize, char glyph, int color) {
         Component iconText = Component.literal(String.valueOf(glyph))
-                .setStyle(net.minecraft.network.chat.Style.EMPTY.withFont(
-                        new net.minecraft.network.chat.FontDescription.Resource(KIT_ICON_FONT)));
+                .setStyle(Style.EMPTY.withFont(new FontDescription.Resource(KIT_ICON_FONT)));
         int glyphWidth = this.font.width(iconText);
         float scaledWidth = glyphWidth * ICON_SCALE;
         float scaledHeight = ICON_FONT_HEIGHT * ICON_SCALE;
@@ -252,19 +394,7 @@ public class SttPlayerLookupScreen extends Screen {
         matrices.popMatrix();
     }
 
-    private void drawScaledText(GuiGraphicsExtractor context, String text, int x, int y, float scale, int color) {
-        var matrices = context.pose();
-        matrices.pushMatrix();
-        matrices.scale(scale, scale);
-        int scaledX = Math.round(x / scale);
-        int scaledY = Math.round(y / scale);
-        context.text(this.font, text, scaledX, scaledY, color);
-        matrices.popMatrix();
-    }
-
-    private static int toArgb(int rgb) {
-        return 0xFF000000 | (rgb & 0x00FFFFFF);
-    }
+    private static int toArgb(int rgb) { return 0xFF000000 | (rgb & 0x00FFFFFF); }
 
     private static int positionColor(int placement) {
         return switch (placement) {
@@ -294,10 +424,6 @@ public class SttPlayerLookupScreen extends Screen {
         return best;
     }
 
-    private static String[] canonicalKitOrder() {
-        return new String[]{"Sword", "Axe", "NethPot", "UHC", "DiaPot", "Crystal", "SMP", "Mace", "Spear"};
-    }
-
     private static @Nullable String firstNonBlank(@Nullable String... values) {
         for (String value : values) {
             if (value != null && !value.isBlank()) return value;
@@ -316,30 +442,12 @@ public class SttPlayerLookupScreen extends Screen {
         return null;
     }
 
-    private static char glyphForKit(String canonicalKit) {
-        return switch (canonicalKit) {
-            case "Sword"   -> '\uE706';
-            case "Axe"     -> '\uE701';
-            case "NethPot" -> '\uE703';
-            case "UHC"     -> '\uE707';
-            case "DiaPot"  -> '\uE704';
-            case "Crystal" -> '\uE708';
-            case "SMP"     -> '\uE705';
-            case "Mace"    -> '\uE702';
-            case "Spear"   -> '\uE709';
-            default        -> '\uE706';
-        };
-    }
-
     private record Layout(
-            int skinX,
-            int skinY,
-            int infoX,
-            int nameY,
-            int rankingY,
-            int dividerY,
-            int firstTierRowY,
-            int infoColumnWidth
+            int panelX, int panelY, int panelW, int panelH,
+            int bodyY, int bodyH,
+            int leftCardX, int leftCardW,
+            int rightCardX, int rightCardW,
+            int skinX, int skinY, int skinW, int skinH
     ) {}
 
     public record ResultData(
