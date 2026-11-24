@@ -136,6 +136,18 @@ public class TierTaggerClient implements ClientModInitializer {
                                 return 1;
                             })
                     )
+                    .then(ClientCommands.literal("config")
+                        .executes(ctx -> {
+                            queuedScreen = new AdvancedConfigScreen(null);
+                            return 1;
+                        })
+                    )
+                    .then(ClientCommands.literal("settings")
+                        .executes(ctx -> {
+                            queuedScreen = new AdvancedConfigScreen(null);
+                            return 1;
+                        })
+                    )
                     .then(ClientCommands.literal("refresh")
                         .executes(ctx -> {
                             RankService.getInstance().refreshNow();

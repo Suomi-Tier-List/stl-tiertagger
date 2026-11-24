@@ -172,6 +172,38 @@ public final class ConfigManager {
         persist(get());
     }
 
+    public static synchronized void update(java.util.function.Consumer<ConfigData> updater) {
+        ConfigData d = get();
+        updater.accept(d);
+        persist(d);
+    }
+
+    public static String defaultColorHex(String code) {
+        if (code == null) return "#FFFFFF";
+        String key = code.toUpperCase(Locale.ROOT);
+        String presetColor = TierColorPreset.DEFAULT.colors().get(key);
+        if (presetColor != null) return presetColor;
+        return switch (key) {
+            case "SEPARATOR_STATIC" -> "#555555";
+            case "PEAK_INDICATOR" -> "#AAAAAA";
+            default -> "#FFFFFF";
+        };
+    }
+
+    public static synchronized void applyTierColorsNoPersist(ConfigData d, Map<String, String> colors) {
+        if (colors == null) return;
+        Map<String, String> norm = new LinkedHashMap<>();
+        for (Map.Entry<String, String> e : colors.entrySet()) {
+            String key = e.getKey() == null ? null : e.getKey().toUpperCase(Locale.ROOT);
+            if (key == null || key.isBlank()) continue;
+            String val = normalizeHex(e.getValue());
+            if (val != null) norm.put(key, val);
+        }
+        if (!norm.isEmpty()) {
+            d.tierColors = norm;
+        }
+    }
+
     public static synchronized void resetToDefaults() {
         cached = resetDataToDefaults(get());
         persist(cached);

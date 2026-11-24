@@ -5,20 +5,21 @@ import com.tiertagger.config.ConfigManager;
 import com.tiertagger.net.RankService;
 import com.tiertagger.render.TierDisplayResolver;
 import com.tiertagger.render.TierTextFormatter;
+import com.tiertagger.util.ChatPlayerExtractor;
+import com.tiertagger.util.GameProfileCompat;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.ChatComponent;
+import net.minecraft.network.chat.Component;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
-import net.minecraft.client.gui.components.ChatComponent;
-import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.MutableComponent;
 
 @Mixin(ChatComponent.class)
 public abstract class ChatHudMixin {
-    private static final Pattern NAME_PATTERN = Pattern.compile("<([A-Za-z0-9_]{1,16})>");
 
     @ModifyVariable(
             method = "addMessage(Lnet/minecraft/network/chat/Component;Lnet/minecraft/network/chat/MessageSignature;Lnet/minecraft/client/multiplayer/chat/GuiMessageSource;Lnet/minecraft/client/multiplayer/chat/GuiMessageTag;)V",
@@ -28,9 +29,10 @@ public abstract class ChatHudMixin {
     private Component tiertagger$injectChatIcon(Component message) {
         if (ConfigManager.isDisabled() || !ConfigManager.isShowChatTiers() || message == null) return message;
 
-        Matcher matcher = NAME_PATTERN.matcher(message.getString());
-        if (!matcher.find()) return message;
-        String name = matcher.group(1);
+        List<String> onlineNames = collectOnlinePlayerNames();
+        String name = ChatPlayerExtractor.extractSender(message.getString(), onlineNames);
+        if (name == null) return message;
+
         ConfigManager.ConfigData config = ConfigManager.get();
         boolean showPeak = ConfigManager.isShowPeakInNametag();
         String cacheKey = "chat:" + name.toLowerCase(Locale.ROOT) + ":" + config.selectedKit + ":" + showPeak;
@@ -50,7 +52,17 @@ public abstract class ChatHudMixin {
             TierTaggerClient.putNametagCache(cacheKey, prefix.copy());
         }
 
-        MutableComponent result = Component.empty().append(prefix).append(Component.literal(" ")).append(message);
-        return result;
+        return Component.empty().append(prefix).append(Component.literal(" ")).append(message);
+    }
+
+    private static List<String> collectOnlinePlayerNames() {
+        Minecraft client = Minecraft.getInstance();
+        if (client == null || client.getConnection() == null) return List.of();
+        List<String> names = new ArrayList<>();
+        for (var entry : client.getConnection().getOnlinePlayers()) {
+            String n = GameProfileCompat.getName(entry.getProfile());
+            if (n != null && !n.isBlank()) names.add(n);
+        }
+        return names;
     }
 }

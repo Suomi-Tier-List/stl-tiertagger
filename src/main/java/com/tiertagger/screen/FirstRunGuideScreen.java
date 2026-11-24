@@ -33,6 +33,8 @@ public final class FirstRunGuideScreen extends Screen {
     private final Screen parent;
     private Step step = Step.INTRODUCTION;
     private TierColorPreset selected;
+    private Button leftButton;
+    private Button rightButton;
     private Button doneButton;
     private int scroll;
     private boolean saveFailed;
@@ -53,16 +55,26 @@ public final class FirstRunGuideScreen extends Screen {
         int center = width / 2;
         int footerY = panelY() + panelHeight() - 27;
         if (step == Step.INTRODUCTION) {
-            addRenderableWidget(Button.builder(Component.translatable("tt.first_run.later"), ignored -> onClose())
-                    .bounds(center - 103, footerY, 96, 20).build());
-            addRenderableWidget(Button.builder(Component.translatable("tt.first_run.next"), ignored -> showColors())
-                    .bounds(center + 7, footerY, 96, 20).build());
+            leftButton = Button.builder(Component.translatable("tt.first_run.later"), ignored -> onClose())
+                    .bounds(center - 103, footerY, 96, 20).build();
+            leftButton.setAlpha(0.0F);
+            addRenderableWidget(leftButton);
+            rightButton = Button.builder(Component.translatable("tt.first_run.next"), ignored -> showColors())
+                    .bounds(center + 7, footerY, 96, 20).build();
+            rightButton.setAlpha(0.0F);
+            addRenderableWidget(rightButton);
+            doneButton = null;
         } else {
-            addRenderableWidget(Button.builder(Component.translatable("tt.first_run.back"), ignored -> showIntroduction())
-                    .bounds(center - 103, footerY, 96, 20).build());
-            doneButton = addRenderableWidget(Button.builder(Component.translatable("tt.first_run.done"), ignored -> finish())
-                    .bounds(center + 7, footerY, 96, 20).build());
+            leftButton = Button.builder(Component.translatable("tt.first_run.back"), ignored -> showIntroduction())
+                    .bounds(center - 103, footerY, 96, 20).build();
+            leftButton.setAlpha(0.0F);
+            addRenderableWidget(leftButton);
+            doneButton = Button.builder(Component.translatable("tt.first_run.done"), ignored -> finish())
+                    .bounds(center + 7, footerY, 96, 20).build();
+            doneButton.setAlpha(0.0F);
+            addRenderableWidget(doneButton);
             doneButton.active = selected != null;
+            rightButton = doneButton;
         }
         scroll = Math.min(scroll, maxScroll());
     }
@@ -89,7 +101,7 @@ public final class FirstRunGuideScreen extends Screen {
         int x = panelX();
         int y = panelY();
         int w = panelWidth();
-        OverlayTheme.drawPanel(graphics, x, y, w, panelHeight(), OverlayTheme.SHELL_BG, OverlayTheme.SHELL_EDGE);
+        OverlayTheme.drawShadowedPanel(graphics, x, y, w, panelHeight(), OverlayTheme.SHELL_BG, OverlayTheme.SHELL_EDGE);
         graphics.fill(x + 1, y + 1, x + w - 1, y + headerHeight() - 2, OverlayTheme.HEADER_BG);
         graphics.fill(x + 1, y + headerHeight() - 2, x + w - 1, y + headerHeight() - 1, OverlayTheme.ACCENT_DARK);
         if (step == Step.INTRODUCTION) {
@@ -98,6 +110,7 @@ public final class FirstRunGuideScreen extends Screen {
             drawColorPicker(graphics, x, y, w);
         }
 
+        graphics.fill(x + 1, cardsBottom(), x + w - 1, y + panelHeight() - 1, OverlayTheme.HEADER_BG);
         graphics.fill(x + 1, cardsBottom(), x + w - 1, cardsBottom() + 1, OverlayTheme.SHELL_EDGE_SOFT);
         if (step == Step.INTRODUCTION) {
             graphics.centeredText(font, Component.translatable("tt.first_run.community"), width / 2,
@@ -107,6 +120,8 @@ public final class FirstRunGuideScreen extends Screen {
                     cardsBottom() + 2, OverlayTheme.TEXT_DANGER);
         }
         super.extractRenderState(graphics, mouseX, mouseY, delta);
+        OverlayTheme.drawActionButton(graphics, font, leftButton, false, false);
+        OverlayTheme.drawActionButton(graphics, font, rightButton, true, false);
     }
 
     private void drawIntroduction(GuiGraphicsExtractor graphics, int x, int y, int w) {

@@ -50,19 +50,7 @@ public final class TierTextFormatter {
     }
 
     public static String iconForKit(String kit) {
-        if (kit == null) return null;
-        return switch (kit) {
-            case "Axe" -> "\uE701";
-            case "Mace" -> "\uE702";
-            case "NethPot" -> "\uE703";
-            case "DiaPot" -> "\uE704";
-            case "SMP" -> "\uE705";
-            case "Sword" -> "\uE706";
-            case "UHC" -> "\uE707";
-            case "Crystal" -> "\uE708";
-            case "Spear" -> "\uE709";
-            default -> null;
-        };
+        return com.tiertagger.util.KitType.iconForKit(kit);
     }
 
     private static void appendIcon(MutableComponent target, String kit, Identifier font, boolean trailingSpace) {
