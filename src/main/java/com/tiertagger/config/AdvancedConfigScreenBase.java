@@ -27,6 +27,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Mth;
+import net.minecraft.client.input.MouseButtonEvent;
 
 public class AdvancedConfigScreenBase extends Screen {
     private static final int HEADER_HEIGHT = 44;
@@ -587,7 +588,7 @@ public class AdvancedConfigScreenBase extends Screen {
     }
 
     @Override
-    public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent click, boolean consumed) {
+    public boolean mouseClicked(MouseButtonEvent click, boolean consumed) {
         return handleMouseClicked(click.x(), click.y(), click.button()) || super.mouseClicked(click, consumed);
     }
 
@@ -616,7 +617,6 @@ public class AdvancedConfigScreenBase extends Screen {
 
     @Override
     public void extractBackground(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
-        // The custom shell fully replaces the vanilla menu background.
     }
 
     public boolean handleMouseClicked(double mouseX, double mouseY, int button) {

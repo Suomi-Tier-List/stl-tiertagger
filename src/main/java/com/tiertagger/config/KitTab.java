@@ -13,6 +13,7 @@ import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
 import net.minecraft.network.chat.TextColor;
 import net.minecraft.resources.Identifier;
+import com.tiertagger.TierTaggerClient;
 
 public class KitTab {
     private static final Identifier ICON_FONT = Identifier.fromNamespaceAndPath("minecraft", "tiertagger-icons-md");
@@ -47,7 +48,7 @@ public class KitTab {
             parent.addThemedButton(optionText(options.get(i)), ignored -> {
                 selectedIndex = index;
                 parent.markDirty();
-                com.tiertagger.TierTaggerClient.clearNametagCache();
+                TierTaggerClient.clearNametagCache();
             }, x, y, layout.buttonWidth, TILE_HEIGHT,
                     AdvancedConfigScreen.ButtonStyle.TILE, () -> selectedIndex == index);
         }
