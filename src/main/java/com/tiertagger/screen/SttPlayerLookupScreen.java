@@ -2,7 +2,6 @@ package com.tiertagger.screen;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -21,6 +20,9 @@ import com.tiertagger.net.RankService;
 import com.tiertagger.util.TierUtils;
 import com.tiertagger.ui.OverlayTheme;
 import com.tiertagger.util.GameProfileCompat;
+import java.util.Objects;
+import net.minecraft.network.chat.Style;
+import net.minecraft.network.chat.FontDescription;
 
 public class SttPlayerLookupScreen extends Screen {
     private static final int TIER_CHIP_SIZE = 22;
@@ -45,7 +47,7 @@ public class SttPlayerLookupScreen extends Screen {
 
     public SttPlayerLookupScreen(ResultData data) {
         super(Component.translatable("tt.lookup.title"));
-        this.data = java.util.Objects.requireNonNull(data, "data");
+        this.data = Objects.requireNonNull(data, "data");
     }
 
     @Override
@@ -129,7 +131,6 @@ public class SttPlayerLookupScreen extends Screen {
 
     @Override
     public void extractBackground(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
-        // This screen draws its own overlay and does not use the vanilla blur path.
     }
 
     @Override
@@ -236,8 +237,8 @@ public class SttPlayerLookupScreen extends Screen {
 
     private void drawKitGlyphCentered(GuiGraphicsExtractor context, int boxX, int boxY, int boxSize, char glyph, int color) {
         Component iconText = Component.literal(String.valueOf(glyph))
-                .setStyle(net.minecraft.network.chat.Style.EMPTY.withFont(
-                        new net.minecraft.network.chat.FontDescription.Resource(KIT_ICON_FONT)));
+                .setStyle(Style.EMPTY.withFont(
+                        new FontDescription.Resource(KIT_ICON_FONT)));
         int glyphWidth = this.font.width(iconText);
         float scaledWidth = glyphWidth * ICON_SCALE;
         float scaledHeight = ICON_FONT_HEIGHT * ICON_SCALE;

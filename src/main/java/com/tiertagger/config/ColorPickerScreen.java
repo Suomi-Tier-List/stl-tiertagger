@@ -12,14 +12,15 @@ import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.client.input.MouseButtonEvent;
 
 public class ColorPickerScreen extends Screen {
     private final Screen parent;
     private final Consumer<String> onPick;
 
-    private float hue;   // 0..360
-    private float sat;   // 0..1
-    private float val;   // 0..1
+    private float hue;
+    private float sat;
+    private float val;
 
     private int hueX;
     private int hueY;
@@ -68,8 +69,6 @@ public class ColorPickerScreen extends Screen {
         svX = centerX - svW / 2;
         svY = panelY + 50;
 
-        // Textures built lazily in render() to ensure GPU context is ready
-
         applyButton = Button.builder(Component.translatable("tt.action.apply"), b -> {
             String hex = toHex(hsvToRgb(hue, sat, val));
             onPick.accept(hex);
@@ -114,7 +113,6 @@ public class ColorPickerScreen extends Screen {
         lastSvHue = hue;
     }
 
-    // NativeImage pixel format is ABGR, not ARGB
     private static int toNativeImageArgb(int rgb) {
         return 0xFF000000 | (rgb & 0xFFFFFF);
     }
@@ -133,13 +131,11 @@ public class ColorPickerScreen extends Screen {
         ctx.fill(panelX, panelY + 33, panelX + panelWidth, panelY + 35, OverlayTheme.ACCENT_DARK);
         ctx.text(this.font, this.title, panelX + 12, panelY + 12, OverlayTheme.TEXT_PRIMARY);
 
-        // Build hue bar once; rebuild SV texture when hue changes
         if (hueBarTexture == null) buildHueBarTexture();
         if (Float.isNaN(lastSvHue) || lastSvHue != hue) {
             buildSvTexture();
         }
 
-        // Hue bar — one draw call
         ctx.text(this.font, Component.translatable("tt.color_picker.hue"), hueX, hueY - 13,
                 OverlayTheme.TEXT_MUTED, false);
         ctx.fill(hueX - 2, hueY - 2, hueX + hueW + 2, hueY + hueH + 2, OverlayTheme.CARD_EDGE);
@@ -147,7 +143,6 @@ public class ColorPickerScreen extends Screen {
         int selY = (int) (hueY + (hue / 360f) * (hueH - 1));
         ctx.fill(hueX - 2, selY - 1, hueX + hueW + 2, selY + 1, 0xFFFFFFFF);
 
-        // SV square — one draw call
         ctx.text(this.font, Component.translatable("tt.color_picker.saturation"), svX, svY - 13,
                 OverlayTheme.TEXT_MUTED, false);
         ctx.fill(svX - 2, svY - 2, svX + svW + 2, svY + svH + 2, OverlayTheme.CARD_EDGE);
@@ -157,7 +152,6 @@ public class ColorPickerScreen extends Screen {
         ctx.fill(sx - 4, sy - 1, sx + 5, sy + 1, 0xFFFFFFFF);
         ctx.fill(sx - 1, sy - 4, sx + 1, sy + 5, 0xFFFFFFFF);
 
-        // Preview swatch
         int rgb = hsvToRgb(hue, sat, val);
         int cx = svX + svW + 22;
         int cy = svY;
@@ -201,17 +195,17 @@ public class ColorPickerScreen extends Screen {
     }
 
     @Override
-    public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent click, boolean consumed) {
+    public boolean mouseClicked(MouseButtonEvent click, boolean consumed) {
         return handleMouseClicked(click.x(), click.y(), click.button()) || super.mouseClicked(click, consumed);
     }
 
     @Override
-    public boolean mouseDragged(net.minecraft.client.input.MouseButtonEvent click, double dx, double dy) {
+    public boolean mouseDragged(MouseButtonEvent click, double dx, double dy) {
         return handleMouseDragged(click.x(), click.y(), click.button(), dx, dy) || super.mouseDragged(click, dx, dy);
     }
 
     @Override
-    public boolean mouseReleased(net.minecraft.client.input.MouseButtonEvent click) {
+    public boolean mouseReleased(MouseButtonEvent click) {
         handleMouseReleased(click.x(), click.y(), click.button());
         return super.mouseReleased(click);
     }

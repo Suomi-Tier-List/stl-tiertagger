@@ -51,7 +51,6 @@ public final class TierUtils {
         };
     }
 
-    /** Strips leading emoji/symbols from a sheet tab name and maps it to a canonical kit name. */
     public static String canonicalKit(String displayTabName) {
         if (displayTabName == null) return null;
         String s = displayTabName;

@@ -7,7 +7,6 @@ import net.minecraft.network.chat.Component;
 
 import java.nio.file.Path;
 
-/** Dismissible next-launch summary for the external update helper. */
 public final class UpdateStatusScreen extends Screen {
     private final Screen parent;
     private final Path modsDirectory;

@@ -10,6 +10,7 @@ import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
 import net.minecraft.network.chat.TextColor;
 import net.minecraft.resources.Identifier;
+import com.tiertagger.TierTaggerClient;
 
 public class GeneralTab {
     private static final int VISIBILITY_CARD_HEIGHT = 184;
@@ -300,7 +301,7 @@ public class GeneralTab {
     }
 
     private void clearPreviewCache() {
-        com.tiertagger.TierTaggerClient.clearNametagCache();
+        TierTaggerClient.clearNametagCache();
     }
 
     private record Layout(
