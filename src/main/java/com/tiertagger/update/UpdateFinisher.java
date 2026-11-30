@@ -14,11 +14,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 import java.util.regex.Pattern;
+import java.nio.charset.StandardCharsets;
 
-/**
- * Completes a staged update in a separate JVM after Minecraft exits.
- * Windows keeps the running mod JAR locked until then.
- */
 public final class UpdateFinisher {
     static final String PENDING_FILE = ".suomitiertagger-update-pending.txt";
     static final String RESULT_FILE = ".suomitiertagger-update-result.txt";
@@ -85,7 +82,6 @@ public final class UpdateFinisher {
         }
     }
 
-    /** Reads helper state for a dismissible next-launch reminder. */
     public static PreviousUpdateStatus readPreviousStatus(Path modsDirectory) {
         if (modsDirectory == null) return null;
         Path normalizedMods = modsDirectory.toAbsolutePath().normalize();
@@ -141,8 +137,6 @@ public final class UpdateFinisher {
         boolean targetExists = Files.isRegularFile(normalizedTarget);
         Path previouslyDisabled = findPreviouslyDisabledJar(normalizedCurrent);
 
-        // Recover cleanly if an earlier attempt completed one or both moves but
-        // was interrupted before it could write the result marker.
         if (targetExists && !pendingExists && !currentExists && previouslyDisabled != null) {
             return verifyInstalledJar(normalizedMods, normalizedTarget, previouslyDisabled);
         }
@@ -246,10 +240,9 @@ public final class UpdateFinisher {
                         metadataBytes = input.readNBytes(1_048_577);
                     }
                     if (metadataBytes.length > 1_048_576) continue;
-                    String json = new String(metadataBytes, java.nio.charset.StandardCharsets.UTF_8);
+                    String json = new String(metadataBytes, StandardCharsets.UTF_8);
                     if (MOD_ID_PATTERN.matcher(json).find()) matches.add(file.toAbsolutePath().normalize());
                 } catch (IOException ignored) {
-                    // An unrelated broken JAR is Fabric's concern; it is not an active copy of this mod.
                 }
             }
         }

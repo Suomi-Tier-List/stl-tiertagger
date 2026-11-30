@@ -47,13 +47,10 @@ public final class ConfigManager {
                 cached = normalized;
                 return cached;
             } catch (IOException e) {
-                // I/O error -> fall through to write defaults
             } catch (RuntimeException e) {
-                // JsonSyntaxException or other parse problems: reset to defaults instead of breaking init
                 System.err.println("[SuomiTierTagger] Failed to read config, resetting to defaults: " + e);
             }
         }
-        // Write defaults if missing or failed to read/parse
         ConfigData def = defaults();
         try {
             Files.createDirectories(cfgDir);
@@ -89,7 +86,6 @@ public final class ConfigManager {
 
     public static synchronized boolean isAutoUpdateEnabled() {
         Boolean v = get().autoUpdate;
-        // Oletuksena automaattiset päivitykset ovat päällä, jos asetusta ei ole.
         return v == null || v;
     }
     
@@ -107,7 +103,6 @@ public final class ConfigManager {
             try { return SeparatorMode.valueOf(d.separatorMode.toUpperCase(Locale.ROOT)); }
             catch (IllegalArgumentException ignored) {}
         }
-        // Migrate from old boolean field
         if (Boolean.TRUE.equals(d.separatorAdaptiveColor)) return SeparatorMode.ADAPTIVE;
         return SeparatorMode.STATIC;
     }
@@ -243,7 +238,6 @@ public final class ConfigManager {
     public static synchronized void setTierColors(Map<String, String> colors) {
         if (colors == null) return;
         ConfigData d = get();
-        // Normalize keys to upper-case and values to #RRGGBB format
         Map<String, String> norm = new LinkedHashMap<>();
         for (Map.Entry<String, String> e : colors.entrySet()) {
             String key = e.getKey() == null ? null : e.getKey().toUpperCase(Locale.ROOT);
@@ -308,7 +302,6 @@ public final class ConfigManager {
         ConfigData d = new ConfigData();
         d.refreshMinutes = in.refreshMinutes <= 0 ? def.refreshMinutes : in.refreshMinutes;
         d.showSelf = in.showSelf == null ? def.showSelf : in.showSelf;
-        // Force color update for version 3 (new RGB color scheme)
         boolean forceColorUpdate = in.configVersion == null || in.configVersion < 3;
         Map<String, String> resolvedColors;
         if (in.tierColors == null || in.tierColors.isEmpty() || forceColorUpdate) {
@@ -352,16 +345,16 @@ public final class ConfigManager {
         d.showChatTiers = true;
         d.onboardingComplete = false;
         Map<String, String> colors = new LinkedHashMap<>();
-        colors.put("HT1", "#990000"); // T1: 153-0-0 (dark red)
-        colors.put("LT1", "#990000"); // T1: 153-0-0 (dark red)
-        colors.put("HT2", "#FF0000"); // T2: 255-0-0 (red)
-        colors.put("LT2", "#FF0000"); // T2: 255-0-0 (red)
-        colors.put("HT3", "#FF9900"); // T3: 255-153-0 (orange)
-        colors.put("LT3", "#FF9900"); // T3: 255-153-0 (orange)
-        colors.put("HT4", "#FFCC00"); // T4: 255-204-0 (gold)
-        colors.put("LT4", "#FFCC00"); // T4: 255-204-0 (gold)
-        colors.put("HT5", "#FFFF00"); // T5: 255-255-0 (yellow)
-        colors.put("LT5", "#FFFF00"); // T5: 255-255-0 (yellow)
+        colors.put("HT1", "#990000");
+        colors.put("LT1", "#990000");
+        colors.put("HT2", "#FF0000");
+        colors.put("LT2", "#FF0000");
+        colors.put("HT3", "#FF9900");
+        colors.put("LT3", "#FF9900");
+        colors.put("HT4", "#FFCC00");
+        colors.put("LT4", "#FFCC00");
+        colors.put("HT5", "#FFFF00");
+        colors.put("LT5", "#FFFF00");
         colors.put("SEPARATOR_STATIC", "#555555");
         colors.put("PEAK_INDICATOR",   "#AAAAAA");
         d.tierColors = colors;

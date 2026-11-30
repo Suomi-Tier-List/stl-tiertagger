@@ -13,6 +13,8 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FontDescription;
 import net.minecraft.network.chat.Style;
 import net.minecraft.resources.Identifier;
+import com.tiertagger.ui.OverlayTheme;
+import net.minecraft.network.chat.TextColor;
 
 public class ColorsTab {
     private static final String[] HT_CODES = {"HT1", "HT2", "HT3", "HT4", "HT5"};
@@ -130,11 +132,11 @@ public class ColorsTab {
         int sampleX = layout.cardX() + pad;
         int sampleY = renderY + 38;
         int sampleWidth = layout.cardWidth() - pad * 2;
-        com.tiertagger.ui.OverlayTheme.drawInset(context, sampleX, sampleY, sampleWidth, 30);
+        OverlayTheme.drawInset(context, sampleX, sampleY, sampleWidth, 30);
         context.text(parent.getFont(), tr("tt.colors.preview"), sampleX + 7, sampleY + 4,
                 parent.getMutedTextColor(), false);
-        Component sample = Component.literal("HT2 | Steve").setStyle(net.minecraft.network.chat.Style.EMPTY.withColor(
-                net.minecraft.network.chat.TextColor.fromRgb(currentColor("HT2"))));
+        Component sample = Component.literal("HT2 | Steve").setStyle(Style.EMPTY.withColor(
+                TextColor.fromRgb(currentColor("HT2"))));
         context.text(parent.getFont(), sample, sampleX + 7, sampleY + 16, parent.getPrimaryTextColor());
 
         for (EditBox field : fields.values()) {
@@ -167,7 +169,7 @@ public class ColorsTab {
             if (i < HT_CODES.length - 1) {
                 int dividerY = rowY + 17;
                 context.fill(layout.cardX() + pad, dividerY, layout.cardX() + layout.cardWidth() - pad, dividerY + 1,
-                        com.tiertagger.ui.OverlayTheme.SHELL_EDGE_SOFT);
+                        OverlayTheme.SHELL_EDGE_SOFT);
             }
         }
         int extraBaseY = parent.contentY(layout.cardY() + layout.firstRowY() + HT_CODES.length * layout.rowGap() + 8);
@@ -195,7 +197,7 @@ public class ColorsTab {
             if (i < HT_CODES.length - 1) {
                 int dividerY = ltField.getY() + PREVIEW_SIZE + 2;
                 context.fill(layout.cardX() + pad, dividerY, layout.cardX() + layout.cardWidth() - pad, dividerY + 1,
-                        com.tiertagger.ui.OverlayTheme.SHELL_EDGE_SOFT);
+                        OverlayTheme.SHELL_EDGE_SOFT);
             }
         }
         int extraBaseY = parent.contentY(layout.cardY() + layout.firstRowY() + HT_CODES.length * layout.rowGap() + 8);
@@ -217,7 +219,7 @@ public class ColorsTab {
         String normalized = normalizeHex(field.getValue());
         int rgb = normalized != null ? parseHex(normalized) : parseHex(tempColors.getOrDefault(code, "#FFFFFF"));
         context.fill(preview.x() - 2, preview.y() - 2, preview.x() + PREVIEW_SIZE + 2, preview.y() + PREVIEW_SIZE + 2,
-                com.tiertagger.ui.OverlayTheme.CARD_EDGE);
+                OverlayTheme.CARD_EDGE);
         context.fill(preview.x(), preview.y(), preview.x() + PREVIEW_SIZE, preview.y() + PREVIEW_SIZE, 0xFF000000 | (rgb & 0xFFFFFF));
     }
 
@@ -329,12 +331,12 @@ public class ColorsTab {
     private void drawPreset(GuiGraphicsExtractor context, TierColorPreset preset, int x, int y, int width, int height,
                             boolean stacked) {
         boolean selected = isPresetSelected(preset);
-        com.tiertagger.ui.OverlayTheme.drawPanel(context, x, y, width, height,
-                selected ? com.tiertagger.ui.OverlayTheme.ACCENT_SURFACE : com.tiertagger.ui.OverlayTheme.CARD_BG,
-                selected ? parent.getAccentColor() : com.tiertagger.ui.OverlayTheme.CARD_EDGE);
+        OverlayTheme.drawPanel(context, x, y, width, height,
+                selected ? OverlayTheme.ACCENT_SURFACE : OverlayTheme.CARD_BG,
+                selected ? parent.getAccentColor() : OverlayTheme.CARD_EDGE);
         context.text(parent.getFont(), preset.label(), x + 7, y + 6, parent.getPrimaryTextColor());
         if (selected) {
-            context.text(parent.getFont(), "\u2713", x + width - 13, y + 6, com.tiertagger.ui.OverlayTheme.TEXT_SUCCESS);
+            context.text(parent.getFont(), "\u2713", x + width - 13, y + 6, OverlayTheme.TEXT_SUCCESS);
         }
 
         if (stacked) {
@@ -370,8 +372,8 @@ public class ColorsTab {
                     x + (PREVIEW_ICON_SLOT_WIDTH - parent.getFont().width(iconComponent)) / 2, y,
                     parent.getPrimaryTextColor());
         }
-        Component label = Component.literal(code).setStyle(net.minecraft.network.chat.Style.EMPTY.withColor(
-                net.minecraft.network.chat.TextColor.fromRgb(rgb)));
+        Component label = Component.literal(code).setStyle(Style.EMPTY.withColor(
+                TextColor.fromRgb(rgb)));
         context.text(parent.getFont(), label, x + PREVIEW_ICON_SLOT_WIDTH, y, parent.getMutedTextColor());
     }
 

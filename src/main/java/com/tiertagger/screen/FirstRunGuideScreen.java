@@ -220,7 +220,6 @@ public final class FirstRunGuideScreen extends Screen {
         }
     }
 
-    /** Draws a stable, varied in-game example without color swatches. */
     private void drawTierPreview(GuiGraphicsExtractor graphics, String code, int color, int x, int y) {
         int tierIndex = code.charAt(2) - '1';
         int kitIndex = (code.charAt(0) == 'L' ? 5 : 0) + tierIndex;

@@ -20,10 +20,9 @@ import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.net.URLDecoder;
+import java.util.regex.Pattern;
 
-/**
- * Fetches rank data for players currently visible to the client from the public Suomi Tier List API.
- */
 public final class RankService {
     private static final long DEFAULT_REFRESH_MILLIS = Duration.ofMinutes(5).toMillis();
     private static final String API_BASE = "https://data.suomitierlist.com/leaderboard/";
@@ -32,8 +31,6 @@ public final class RankService {
     private static final int PLAYER_QUERY_BATCH_SIZE = 100;
     private static final long PROFILE_CACHE_MILLIS = Duration.ofHours(24).toMillis();
     private static final long MANIFEST_INTERVAL_MILLIS = Duration.ofMinutes(1).toMillis();
-    // Schema 6 adds the server-calculated Overall position/points and its
-    // leaderboard version to each cached rank profile.
     private static final int CACHE_SCHEMA_VERSION = 6;
     private static final long MAX_CACHE_BYTES = 16L * 1024L * 1024L;
     private static final Gson CACHE_GSON = new Gson();
@@ -74,9 +71,6 @@ public final class RankService {
     private volatile List<String> activePlayerNames = List.of();
     private final Map<String, CachedProfile> profileCache = new LinkedHashMap<>();
     private final Map<String, String> batchEtags = new HashMap<>();
-    // The cache is rebuilt for every refresh so the in-memory snapshot stays current,
-    // but the on-disk file only needs replacing when its persisted content changed.
-    // All access is confined to the single RankService executor.
     private boolean persistentCacheDirty = false;
     private volatile long manifestVersion = -1;
     private volatile long leaderboardVersion = -1;
@@ -99,9 +93,6 @@ public final class RankService {
                 scheduleLocked();
             }
         }
-        // Loading the on-disk cache must happen before the first world scan, but an
-        // empty refresh can otherwise occupy this single worker for the request
-        // timeout and make the first join look stalled.
         exec.execute(this::loadPersistentCache);
     }
 
@@ -109,11 +100,6 @@ public final class RankService {
         exec.execute(this::refresh);
     }
 
-    /**
-     * Ensures one player has current API data. Fresh positive cache entries are
-     * reused; missing, negative, expired, and version-stale entries are fetched.
-     * This lets {@code /stt <player>} look up players outside the current world.
-     */
     public CompletableFuture<Boolean> refreshPlayerNow(String playerName) {
         List<String> names = normalizeActivePlayerNames(List.of(playerName == null ? "" : playerName));
         if (names.isEmpty()) return CompletableFuture.completedFuture(false);
@@ -145,17 +131,11 @@ public final class RankService {
         return result;
     }
 
-    /**
-     * Replaces the set of players whose tiers this client needs. The public API is queried only
-     * for these names, rather than downloading the complete ranking database.
-     */
     public void setActivePlayerNames(Collection<String> playerNames) {
         List<String> normalized = normalizeActivePlayerNames(playerNames);
         if (normalized.equals(activePlayerNames)) return;
         activePlayerNames = normalized;
         if (normalized.isEmpty()) return;
-        // Player-info packets can arrive over several ticks. Coalesce that short burst, but do
-        // not apply the old multi-second jitter that left newly joined worlds without tags.
         if (!activePlayerRefreshScheduled.compareAndSet(false, true)) return;
         exec.schedule(() -> {
             activePlayerRefreshScheduled.set(false);
@@ -220,7 +200,6 @@ public final class RankService {
     }
 
     public String getBestLabelForName(String name) {
-        // Returns the tier+kit, e.g., "HT2 Sword" (kit name decoded for display)
         if (name == null) return null;
         Best b = snapshot.nameToBest.get(name.toLowerCase(Locale.ROOT));
         if (b == null) return null;
@@ -257,8 +236,6 @@ public final class RankService {
             } catch (IOException | InterruptedException | RuntimeException e) {
                 recordFailure(failures, MANIFEST_ENDPOINT, e);
             }
-            // A temporary manifest failure must not prevent uncached players from loading.
-            // Each batch is also isolated so one failure cannot omit every later player.
             fetchProfiles(players, failures, false);
             failedEndpoints = failures.stream().distinct().toList();
             rebuildSnapshotFromProfileCache();
@@ -290,9 +267,6 @@ public final class RankService {
     private void refreshManifestIfDue() throws IOException, InterruptedException {
         long now = System.currentTimeMillis();
         if (lastManifestCheckMillis > 0 && now - lastManifestCheckMillis < MANIFEST_INTERVAL_MILLIS) return;
-        // Limit player-list churn to one manifest request per minute. The manifest
-        // itself is cached for 60 seconds by the service, so checking more often
-        // cannot provide newer information.
         lastManifestCheckMillis = now;
         ManifestVersions refreshed = fetchManifestVersions();
         if (manifestVersion != refreshed.playerRanksVersion()
@@ -310,8 +284,6 @@ public final class RankService {
             return forceFresh || profileNeedsRefresh(cached, now, manifestVersion, leaderboardVersion);
         }).toList();
 
-        // Start every <=100 player request first.  A 200-player server therefore
-        // waits for the slowest of two requests, rather than their combined time.
         List<List<String>> batches = new ArrayList<>();
         List<CompletableFuture<HttpResponse<String>>> requests = new ArrayList<>();
         for (int start = 0; start < needed.size(); start += PLAYER_QUERY_BATCH_SIZE) {
@@ -372,8 +344,6 @@ public final class RankService {
         for (String name : names) {
             String key = name.toLowerCase(Locale.ROOT);
             ProfileTiers tiers = parsed.profiles().get(key);
-            // The endpoint is authoritative. An omitted name is an unranked
-            // player, so cache an empty profile instead of querying Directus.
             putCachedProfile(key, new CachedProfile(
                     tiers == null ? new ProfileTiers(Map.of(), Map.of(), Map.of(), null) : tiers,
                     now,
@@ -507,10 +477,6 @@ public final class RankService {
             String name = trimToNull(getString(profile.get("player_name")));
             if (name == null) name = trimToNull(getString(profile.get("name")));
             JsonElement modesElement = profile.get("modes");
-            // The public endpoint exposes the compact contract as
-            // { name, tiers: { sword: { active, peak, retired } } }. Keep
-            // accepting the original modes/placements form for compatibility
-            // with cached/test responses from the first endpoint revision.
             if (modesElement == null || !modesElement.isJsonObject()) modesElement = profile.get("tiers");
             if (name == null || modesElement == null || !modesElement.isJsonObject()) continue;
             Map<String, String> current = new LinkedHashMap<>(), retired = new LinkedHashMap<>(), peaks = new LinkedHashMap<>();
@@ -714,7 +680,7 @@ public final class RankService {
         String x = hOrL.trim();
         if (x.equalsIgnoreCase("H") || x.toLowerCase(Locale.ROOT).startsWith("h")) return "HT" + n;
         if (x.equalsIgnoreCase("L") || x.toLowerCase(Locale.ROOT).startsWith("l")) return "LT" + n;
-        return normalizeTier(x); // fallback if already HTn/LTn form
+        return normalizeTier(x);
     }
 
     private static void putBest(Map<String, Best> aggregate, String playerName, String tierCode, String kitNameEncoded) {
@@ -737,11 +703,10 @@ public final class RankService {
     private static String normalizeTier(String s) {
         if (s == null) return null;
         String x = s.trim();
-        // Common forms: HT1, LT2, "HT 1", "High Tier 1", "Low Tier 2"
         x = x.replaceAll("(?i)high\\s*tier", "HT");
         x = x.replaceAll("(?i)low\\s*tier", "LT");
         x = x.replaceAll("\\s+", "");
-        var m = java.util.regex.Pattern.compile("(?i)^(HT|LT)\s*([1-5])$").matcher(x);
+        var m = Pattern.compile("(?i)^(HT|LT)\s*([1-5])$").matcher(x);
         if (m.find()) {
             return m.group(1).toUpperCase(Locale.ROOT) + m.group(2);
         }
@@ -893,7 +858,7 @@ public final class RankService {
     private static String decodeTabName(String enc) {
         if (enc == null) return null;
         try {
-            return java.net.URLDecoder.decode(enc, java.nio.charset.StandardCharsets.UTF_8);
+            return URLDecoder.decode(enc, StandardCharsets.UTF_8);
         } catch (IllegalArgumentException e) {
             return enc;
         }
@@ -901,7 +866,6 @@ public final class RankService {
 
     private static String displayTabNameForUser(String decodedTabName) {
         if (decodedTabName == null) return null;
-        // In-game rename only: keep sheet tab names unchanged, but display Sword instead of Beast
         if (decodedTabName.contains("Beast")) return decodedTabName.replace("Beast", "Sword");
         if (decodedTabName.contains("beast")) return decodedTabName.replace("beast", "sword");
         return decodedTabName;
@@ -958,10 +922,10 @@ public final class RankService {
         RETIRED("R[HL]T[1-5]"),
         PEAK("[HL]T[1-5]");
 
-        private final java.util.regex.Pattern tierPattern;
+        private final Pattern tierPattern;
 
         MatrixKind(String pattern) {
-            this.tierPattern = java.util.regex.Pattern.compile(pattern);
+            this.tierPattern = Pattern.compile(pattern);
         }
 
         boolean accepts(String tier) {
@@ -1046,9 +1010,9 @@ public final class RankService {
     record RefreshDecision(boolean commitSnapshot, boolean invalidateDisplayCache) {}
 
     public static final class OverallBest {
-        public final String kit; // canonical kit name (Sword, Axe, ...)
-        public final String tierCode; // may include leading R (e.g., RHT2)
-        public final String baseTierCode; // without R (e.g., HT2)
+        public final String kit;
+        public final String tierCode;
+        public final String baseTierCode;
         public OverallBest(String kit, String tierCode, String baseTierCode) {
             this.kit = kit; this.tierCode = tierCode; this.baseTierCode = baseTierCode;
         }
