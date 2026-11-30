@@ -51,7 +51,6 @@ public final class TierUtils {
         };
     }
 
-    /** Maps a database slug or legacy sheet tab name to a canonical kit name. */
     public static String canonicalKit(String displayTabName) {
         if (displayTabName == null) return null;
         String s = displayTabName;

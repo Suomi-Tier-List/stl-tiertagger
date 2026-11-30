@@ -6,6 +6,7 @@ import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.client.gui.widget.TextFieldWidget;
 import net.minecraft.client.resource.language.I18n;
 import net.minecraft.text.Text;
+import com.tiertagger.TierTaggerClient;
 
 public class AdvancedTab {
     private static final int SETTINGS_CARD_HEIGHT = 148;
@@ -106,10 +107,10 @@ public class AdvancedTab {
                 layout.clearCacheOffset, layout.actionControlWidth
         );
         parent.addThemedButton(Text.translatable("tt.action.clear_cache"), ignored -> {
-            com.tiertagger.TierTaggerClient.clearNametagCache();
+            TierTaggerClient.clearNametagCache();
             if (parent.getClient() != null && parent.getClient().player != null)
                 parent.getClient().player.sendMessage(
-                        net.minecraft.text.Text.translatable("tt.message.cache_cleared"), false);
+                        Text.translatable("tt.message.cache_cleared"), false);
         },
                 clearCacheRow.controlX(), clearCacheRow.controlY(),
                 clearCacheRow.controlWidth(), clearCacheRow.controlHeight(),

@@ -14,8 +14,9 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
+import java.util.Locale;
+import java.util.regex.Pattern;
 
-/** Checks Modrinth for a newer compatible release. */
 public final class UpdateChecker {
     private static final UpdateChecker INSTANCE = new UpdateChecker();
     private static final String MOD_ID = "suomitiertagger";
@@ -53,7 +54,6 @@ public final class UpdateChecker {
         }
     }
 
-    /** Shared state that client thread reads without blocking. */
     public static final class State {
         public static volatile boolean checked = false;
         public static volatile UpdateInfo latest = null;
@@ -168,7 +168,7 @@ public final class UpdateChecker {
             if (!element.isJsonObject()) continue;
             JsonObject file = element.getAsJsonObject();
             String filename = getString(file, "filename");
-            if (filename == null || !filename.toLowerCase(java.util.Locale.ROOT).endsWith(".jar")) continue;
+            if (filename == null || !filename.toLowerCase(Locale.ROOT).endsWith(".jar")) continue;
             if (fallback == null) fallback = file;
             JsonElement primary = file.get("primary");
             if (primary != null && primary.isJsonPrimitive() && primary.getAsBoolean()) return file;
@@ -211,7 +211,7 @@ public final class UpdateChecker {
     private static String normalizeMcVersion(String version) {
         String value = trimToNull(version);
         if (value == null) return null;
-        var matcher = java.util.regex.Pattern.compile("(\\d+\\.\\d+(?:\\.\\d+)*)").matcher(value);
+        var matcher = Pattern.compile("(\\d+\\.\\d+(?:\\.\\d+)*)").matcher(value);
         return matcher.find() ? matcher.group(1) : value;
     }
 

@@ -14,6 +14,7 @@ import net.minecraft.util.Identifier;
 
 import java.util.ArrayList;
 import java.util.List;
+import com.tiertagger.TierTaggerClient;
 
 public class KitTab {
     private static final Identifier ICON_FONT = Identifier.of("minecraft", "tiertagger-icons-md");
@@ -48,7 +49,7 @@ public class KitTab {
             parent.addThemedButton(optionText(options.get(i)), ignored -> {
                 selectedIndex = index;
                 parent.markDirty();
-                com.tiertagger.TierTaggerClient.clearNametagCache();
+                TierTaggerClient.clearNametagCache();
             }, x, y, layout.buttonWidth, TILE_HEIGHT,
                     AdvancedConfigScreen.ButtonStyle.TILE, () -> selectedIndex == index);
         }

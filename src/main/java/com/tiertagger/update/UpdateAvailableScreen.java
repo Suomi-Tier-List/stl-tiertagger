@@ -1,7 +1,6 @@
 package com.tiertagger.update;
 
 import net.fabricmc.loader.api.FabricLoader;
-import net.minecraft.SharedConstants;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
@@ -15,10 +14,6 @@ import java.time.Duration;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 
-/**
- * Simple GUI popup that informs the player about a new version and
- * can download the updated JAR into the mods directory.
- */
 public class UpdateAvailableScreen extends Screen {
     private final Screen parent;
     private final UpdateChecker.UpdateInfo info;
@@ -133,49 +128,39 @@ public class UpdateAvailableScreen extends Screen {
 
     @Override
     public void render(DrawContext context, int mouseX, int mouseY, float delta) {
-        // Let the base Screen handle background + widgets (buttons) first.
         super.render(context, mouseX, mouseY, delta);
 
         int centerX = this.width / 2;
         int y = this.height / 2 - 40;
 
-        // While downloading, only show the progress text.
         if (downloading) {
             drawWrappedStatus(context, centerX, y);
             return;
         }
 
-        // After a successful download (exit/continue buttons visible),
-        // just show the completion text.
         if (exitButton != null && exitButton.visible) {
             drawWrappedStatus(context, centerX, y);
             return;
         }
 
-        // Normal pre-download / error state: show full info.
-        // Title in Finnish
         context.drawCenteredTextWithShadow(this.textRenderer,
                 Text.translatable("tt.update.available"),
-                centerX, y, 0xFF55FFFF); // light blue
+                centerX, y, 0xFF55FFFF);
         y += 14;
 
-        // Version info (strip +mc suffix for display)
         String currentDisplay = stripMinecraftSuffix(info.currentVersion);
         String latestDisplay = stripMinecraftSuffix(info.latestVersion);
 
-        // Old version in red
         context.drawCenteredTextWithShadow(this.textRenderer,
                 Text.translatable("tt.update.current", currentDisplay),
                 centerX, y, 0xFFFF5555);
         y += 12;
 
-        // New version in green
         context.drawCenteredTextWithShadow(this.textRenderer,
                 Text.translatable("tt.update.latest", latestDisplay),
                 centerX, y, 0xFF55FF55);
         y += 12;
 
-        // Status message (e.g. errors)
         if (!statusMessage.isEmpty()) {
             drawWrappedStatus(context, centerX, y);
         }

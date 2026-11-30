@@ -11,6 +11,7 @@ import net.minecraft.text.TextColor;
 import net.minecraft.util.Identifier;
 
 import java.util.function.BooleanSupplier;
+import com.tiertagger.TierTaggerClient;
 
 public class GeneralTab {
     private static final int VISIBILITY_CARD_HEIGHT = 184;
@@ -301,7 +302,7 @@ public class GeneralTab {
     }
 
     private void clearPreviewCache() {
-        com.tiertagger.TierTaggerClient.clearNametagCache();
+        TierTaggerClient.clearNametagCache();
     }
 
     private record Layout(

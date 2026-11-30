@@ -2,7 +2,6 @@ package com.tiertagger.screen;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 
 import org.jetbrains.annotations.Nullable;
@@ -23,6 +22,9 @@ import net.minecraft.client.network.PlayerListEntry;
 import net.minecraft.component.type.ProfileComponent;
 import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
+import java.util.Objects;
+import net.minecraft.text.Style;
+import net.minecraft.text.StyleSpriteSource;
 
 public class SttPlayerLookupScreen extends Screen {
     private static final int TIER_CHIP_SIZE = 22;
@@ -47,7 +49,7 @@ public class SttPlayerLookupScreen extends Screen {
 
     public SttPlayerLookupScreen(ResultData data) {
         super(Text.translatable("tt.lookup.title"));
-        this.data = java.util.Objects.requireNonNull(data, "data");
+        this.data = Objects.requireNonNull(data, "data");
     }
 
     @Override
@@ -131,7 +133,6 @@ public class SttPlayerLookupScreen extends Screen {
 
     @Override
     public void renderBackground(DrawContext context, int mouseX, int mouseY, float delta) {
-        // This screen draws its own overlay and does not use the vanilla blur path.
     }
 
     @Override
@@ -238,8 +239,8 @@ public class SttPlayerLookupScreen extends Screen {
 
     private void drawKitGlyphCentered(DrawContext context, int boxX, int boxY, int boxSize, char glyph, int color) {
         Text iconText = Text.literal(String.valueOf(glyph))
-                .setStyle(net.minecraft.text.Style.EMPTY.withFont(
-                        new net.minecraft.text.StyleSpriteSource.Font(KIT_ICON_FONT)));
+                .setStyle(Style.EMPTY.withFont(
+                        new StyleSpriteSource.Font(KIT_ICON_FONT)));
         int glyphWidth = this.textRenderer.getWidth(iconText);
         float scaledWidth = glyphWidth * ICON_SCALE;
         float scaledHeight = ICON_FONT_HEIGHT * ICON_SCALE;

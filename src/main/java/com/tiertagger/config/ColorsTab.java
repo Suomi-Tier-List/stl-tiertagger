@@ -8,6 +8,9 @@ import net.minecraft.text.Text;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
+import com.tiertagger.ui.OverlayTheme;
+import net.minecraft.text.Style;
+import net.minecraft.text.TextColor;
 
 public class ColorsTab {
     private static final String[] HT_CODES = {"HT1", "HT2", "HT3", "HT4", "HT5"};
@@ -113,11 +116,11 @@ public class ColorsTab {
         int sampleX = layout.cardX() + pad;
         int sampleY = renderY + 38;
         int sampleWidth = layout.cardWidth() - pad * 2;
-        com.tiertagger.ui.OverlayTheme.drawInset(context, sampleX, sampleY, sampleWidth, 30);
+        OverlayTheme.drawInset(context, sampleX, sampleY, sampleWidth, 30);
         context.drawText(parent.getTextRenderer(), tr("tt.colors.preview"), sampleX + 7, sampleY + 4,
                 parent.getMutedTextColor(), false);
-        Text sample = Text.literal("HT2 | Steve").setStyle(net.minecraft.text.Style.EMPTY.withColor(
-                net.minecraft.text.TextColor.fromRgb(currentColor("HT2"))));
+        Text sample = Text.literal("HT2 | Steve").setStyle(Style.EMPTY.withColor(
+                TextColor.fromRgb(currentColor("HT2"))));
         context.drawTextWithShadow(parent.getTextRenderer(), sample, sampleX + 7, sampleY + 16, parent.getPrimaryTextColor());
 
         for (TextFieldWidget field : fields.values()) {
@@ -150,7 +153,7 @@ public class ColorsTab {
             if (i < HT_CODES.length - 1) {
                 int dividerY = rowY + 17;
                 context.fill(layout.cardX() + pad, dividerY, layout.cardX() + layout.cardWidth() - pad, dividerY + 1,
-                        com.tiertagger.ui.OverlayTheme.SHELL_EDGE_SOFT);
+                        OverlayTheme.SHELL_EDGE_SOFT);
             }
         }
         int extraBaseY = parent.contentY(layout.firstRowY() + HT_CODES.length * layout.rowGap() + 8);
@@ -178,7 +181,7 @@ public class ColorsTab {
             if (i < HT_CODES.length - 1) {
                 int dividerY = ltField.getY() + PREVIEW_SIZE + 2;
                 context.fill(layout.cardX() + pad, dividerY, layout.cardX() + layout.cardWidth() - pad, dividerY + 1,
-                        com.tiertagger.ui.OverlayTheme.SHELL_EDGE_SOFT);
+                        OverlayTheme.SHELL_EDGE_SOFT);
             }
         }
         int extraBaseY = parent.contentY(layout.firstRowY() + HT_CODES.length * layout.rowGap() + 8);
@@ -200,7 +203,7 @@ public class ColorsTab {
         String normalized = normalizeHex(field.getText());
         int rgb = normalized != null ? parseHex(normalized) : parseHex(tempColors.getOrDefault(code, "#FFFFFF"));
         context.fill(preview.x() - 2, preview.y() - 2, preview.x() + PREVIEW_SIZE + 2, preview.y() + PREVIEW_SIZE + 2,
-                com.tiertagger.ui.OverlayTheme.CARD_EDGE);
+                OverlayTheme.CARD_EDGE);
         context.fill(preview.x(), preview.y(), preview.x() + PREVIEW_SIZE, preview.y() + PREVIEW_SIZE, 0xFF000000 | (rgb & 0xFFFFFF));
     }
 

@@ -8,8 +8,8 @@ import net.minecraft.text.TextColor;
 import net.minecraft.util.Identifier;
 
 import java.util.function.ToIntFunction;
+import net.minecraft.text.StyleSpriteSource;
 
-/** Builds tier text consistently for all display surfaces. */
 public final class TierTextFormatter {
     private static final Identifier MEDIUM_ICON_FONT = Identifier.of("minecraft", "tiertagger-icons-md");
     private static final Identifier SMALL_ICON_FONT = Identifier.of("minecraft", "tiertagger-icons-sm");
@@ -70,7 +70,7 @@ public final class TierTextFormatter {
         String icon = iconForKit(kit);
         if (icon == null) return;
         target.append(Text.literal(icon).setStyle(
-                Style.EMPTY.withFont(new net.minecraft.text.StyleSpriteSource.Font(font))));
+                Style.EMPTY.withFont(new StyleSpriteSource.Font(font))));
         if (trailingSpace) target.append(Text.literal(" "));
     }
 

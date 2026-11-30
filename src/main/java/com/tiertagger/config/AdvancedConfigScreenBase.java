@@ -612,7 +612,6 @@ public class AdvancedConfigScreenBase extends Screen {
 
     @Override
     public void renderBackground(DrawContext context, int mouseX, int mouseY, float delta) {
-        // The custom shell fully replaces the vanilla menu background.
     }
 
     public boolean handleMouseClicked(double mouseX, double mouseY, int button) {

@@ -6,17 +6,15 @@ import com.tiertagger.net.RankService;
 import com.tiertagger.render.TierDisplayResolver;
 import com.tiertagger.render.TierTextFormatter;
 import net.minecraft.client.gui.hud.ChatHud;
-import net.minecraft.client.gui.hud.MessageIndicator;
-import net.minecraft.network.message.MessageSignatureData;
 import net.minecraft.text.MutableText;
 import net.minecraft.text.Text;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.spongepowered.asm.mixin.injection.At;
 
 @Mixin(ChatHud.class)
 public abstract class ChatHudMixin {
