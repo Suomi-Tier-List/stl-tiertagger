@@ -1,7 +1,6 @@
 package com.tiertagger.config;
 
 import com.tiertagger.render.TierTextFormatter;
-import com.tiertagger.ui.OverlayTheme;
 import com.tiertagger.util.TierUtils;
 import java.util.ArrayList;
 import java.util.List;
@@ -9,15 +8,14 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.resources.language.I18n;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FontDescription;
-import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
-import net.minecraft.network.chat.TextColor;
 import net.minecraft.resources.Identifier;
 
 public class KitTab {
     private static final Identifier ICON_FONT = Identifier.fromNamespaceAndPath("minecraft", "tiertagger-icons-md");
-    private static final int TILE_HEIGHT = 30;
-    private static final int TILE_GAP = 7;
+    private static final int TILE_HEIGHT = 28;
+    private static final int TILE_GAP = 6;
+    private static final int GRID_TOP_OFFSET = 32;
 
     private final AdvancedConfigScreen parent;
     private final List<String> options = new ArrayList<>();
@@ -55,78 +53,60 @@ public class KitTab {
 
     public void render(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
         Layout layout = layout();
-        int cardY = parent.contentY(0);
-        int pad = parent.getCardPadding();
+        int x = parent.getContentX();
+        int y = parent.contentY(2);
+        int width = parent.getContentWidth();
 
-        parent.drawCard(context, parent.getContentX(), cardY, parent.getContentWidth(), layout.cardHeight, true);
-        parent.drawCardTitle(context, tr("tt.kit.title"), tr("tt.kit.help"),
-                parent.getContentX() + pad, cardY + 10);
+        parent.drawSectionHeader(context, tr("tt.kit.title"), tr("tt.kit.help"), x, y);
 
-        String selected = options.isEmpty() ? "All" : options.get(selectedIndex);
-        int previewX = parent.getContentX() + pad;
-        int previewY = cardY + 40;
-        int previewWidth = parent.getContentWidth() - pad * 2;
-        OverlayTheme.drawInset(context, previewX, previewY, previewWidth, 32);
-        context.text(parent.getFont(), tr("tt.kit.selected"), previewX + 8, previewY + 4,
-                OverlayTheme.TEXT_MUTED, false);
-        context.text(parent.getFont(), selectedPreview(selected),
-                previewX + 8, previewY + 17, OverlayTheme.TEXT_PRIMARY);
+        int divY = parent.contentY(layout.footerY - 8);
+        parent.drawSectionDivider(context, x, divY, width);
 
-        int helpWidth = parent.getContentWidth() - pad * 2;
-        var helpLines = parent.getFont().split(Component.literal(tr("tt.kit.selection_help")), helpWidth);
+        var helpLines = parent.getFont().split(Component.literal(tr("tt.kit.selection_help")), width);
         for (int i = 0; i < Math.min(2, helpLines.size()); i++) {
-            context.text(parent.getFont(), helpLines.get(i), parent.getContentX() + pad,
-                    cardY + layout.cardHeight - 25 + i * 9, OverlayTheme.TEXT_MUTED, false);
+            context.text(parent.getFont(), helpLines.get(i), x,
+                    parent.contentY(layout.footerY + i * 10), parent.getMutedTextColor(), false);
         }
     }
 
-    private Component selectedPreview(String kit) {
-        MutableComponent result = Component.empty();
-        String icon = TierTextFormatter.iconForKit("All".equals(kit) ? "Sword" : kit);
-        if (icon != null) {
-            result.append(Component.literal(icon).setStyle(Style.EMPTY.withFont(new FontDescription.Resource(ICON_FONT))));
-            result.append(Component.literal("  "));
+    public String getSelectedKit() {
+        if (options.isEmpty() || selectedIndex < 0 || selectedIndex >= options.size()) {
+            return "All";
         }
-        result.append(Component.literal(displayOption(kit)).setStyle(Style.EMPTY.withColor(TextColor.fromRgb(0xF4F6F8))));
-        result.append(Component.literal("   HT2").setStyle(Style.EMPTY.withColor(TextColor.fromRgb(ConfigManager.colorFor("HT2")))));
-        return result;
+        return options.get(selectedIndex);
     }
 
     private Component optionText(String kit) {
         String icon = TierTextFormatter.iconForKit(kit);
-        if (icon == null) return Component.literal(displayOption(kit));
+        if (icon == null) {
+            return Component.literal(displayOption(kit));
+        }
         return Component.empty()
                 .append(Component.literal(icon).setStyle(Style.EMPTY.withFont(new FontDescription.Resource(ICON_FONT))))
                 .append(Component.literal("  " + displayOption(kit)));
     }
 
     public void save() {
-        if (!options.isEmpty()) ConfigManager.setSelectedKit(options.get(selectedIndex));
+        if (!options.isEmpty()) {
+            ConfigManager.setSelectedKit(options.get(selectedIndex));
+        }
     }
 
     public int getContentHeight() {
-        return layout().cardHeight;
+        return layout().totalHeight;
     }
 
     private Layout layout() {
         int width = parent.getContentWidth();
-        int columns;
-        if (parent.getLayoutTier() == AdvancedConfigScreen.LayoutTier.WIDE) {
-            columns = 3;
-        } else if (parent.getLayoutTier() == AdvancedConfigScreen.LayoutTier.MEDIUM) {
-            columns = 3;
-        } else {
-            columns = width >= 300 ? 2 : 1;
-        }
-
-        int innerWidth = width - parent.getCardPadding() * 2;
-        int buttonWidth = (innerWidth - (columns - 1) * TILE_GAP) / columns;
+        int columns = width >= 360 ? 3 : (width >= 210 ? 2 : 1);
+        int buttonWidth = (width - (columns - 1) * TILE_GAP) / columns;
         int rows = (int) Math.ceil(options.size() / (double) columns);
-        int gridWidth = columns * buttonWidth + (columns - 1) * TILE_GAP;
-        int gridX = parent.getContentX() + Math.max(parent.getCardPadding(), (width - gridWidth) / 2);
-        int gridY = 82;
-        int cardHeight = gridY + rows * TILE_HEIGHT + Math.max(0, rows - 1) * TILE_GAP + 30;
-        return new Layout(columns, buttonWidth, gridX, gridY, cardHeight);
+        int gridX = parent.getContentX();
+        int gridY = 2 + GRID_TOP_OFFSET;
+        int gridBottom = gridY + rows * TILE_HEIGHT + Math.max(0, rows - 1) * TILE_GAP;
+        int footerY = gridBottom + 16;
+        int totalHeight = footerY + 22;
+        return new Layout(columns, buttonWidth, gridX, gridY, footerY, totalHeight);
     }
 
     private void rebuildOptions() {
@@ -145,6 +125,5 @@ public class KitTab {
         return I18n.get(key);
     }
 
-    private record Layout(int columns, int buttonWidth, int gridX, int gridY, int cardHeight) {
-    }
+    private record Layout(int columns, int buttonWidth, int gridX, int gridY, int footerY, int totalHeight) {}
 }
