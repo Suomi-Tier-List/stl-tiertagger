@@ -1,6 +1,5 @@
 package com.tiertagger.config;
 
-import com.mojang.blaze3d.platform.NativeImage;
 import com.tiertagger.ui.OverlayTheme;
 import java.util.Locale;
 import java.util.function.Consumer;
@@ -8,10 +7,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
 import net.minecraft.client.input.MouseButtonEvent;
 
 public class ColorPickerScreen extends Screen {
@@ -36,12 +32,6 @@ public class ColorPickerScreen extends Screen {
     private Button applyButton;
     private Button cancelButton;
 
-    private DynamicTexture hueBarTexture;
-    private DynamicTexture svTexture;
-    private float lastSvHue = Float.NaN;
-
-    private static final Identifier HUE_BAR_ID = Identifier.fromNamespaceAndPath("tiertagger", "color_picker_hue");
-    private static final Identifier SV_ID = Identifier.fromNamespaceAndPath("tiertagger", "color_picker_sv");
 
     public ColorPickerScreen(Screen parent, String initialHex, Consumer<String> onPick) {
         super(Component.translatable("tt.color_picker.title"));
@@ -84,41 +74,22 @@ public class ColorPickerScreen extends Screen {
         this.addRenderableWidget(cancelButton);
     }
 
-    private void buildHueBarTexture() {
-        NativeImage img = new NativeImage(NativeImage.Format.RGBA, hueW, hueH, false);
+    private void drawHueBar(GuiGraphicsExtractor ctx) {
         for (int i = 0; i < hueH; i++) {
             float h = 360f * i / (hueH - 1);
-            int abgr = toNativeImageArgb(hsvToRgb(h, 1f, 1f));
-            for (int x = 0; x < hueW; x++) {
-                img.setPixel(x, i, abgr);
-            }
+            ctx.fill(hueX, hueY + i, hueX + hueW, hueY + i + 1, 0xFF000000 | hsvToRgb(h, 1f, 1f));
         }
-        if (hueBarTexture != null) hueBarTexture.close();
-        hueBarTexture = new DynamicTexture(() -> "tiertagger_color_picker_hue", img);
-        Minecraft.getInstance().getTextureManager().register(HUE_BAR_ID, hueBarTexture);
     }
 
-    private void buildSvTexture() {
-        NativeImage img = new NativeImage(NativeImage.Format.RGBA, svW, svH, false);
-        for (int y = 0; y < svH; y++) {
-            float v = 1f - (float) y / (svH - 1);
-            for (int x = 0; x < svW; x++) {
-                float s = (float) x / (svW - 1);
-                img.setPixel(x, y, toNativeImageArgb(hsvToRgb(hue, s, v)));
-            }
+    private void drawSvSquare(GuiGraphicsExtractor ctx) {
+        for (int x = 0; x < svW; x++) {
+            float s = (float) x / (svW - 1);
+            ctx.fillGradient(svX + x, svY, svX + x + 1, svY + svH, 0xFF000000 | hsvToRgb(hue, s, 1f), 0xFF000000);
         }
-        if (svTexture != null) svTexture.close();
-        svTexture = new DynamicTexture(() -> "tiertagger_color_picker_sv", img);
-        Minecraft.getInstance().getTextureManager().register(SV_ID, svTexture);
-        lastSvHue = hue;
-    }
-
-    private static int toNativeImageArgb(int rgb) {
-        return 0xFF000000 | (rgb & 0xFFFFFF);
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta) {
+    public void extractRenderState(GuiGraphicsExtractor ctx) {
         OverlayTheme.drawScrim(ctx, this.width, this.height);
         int panelWidth = Math.min(304, this.width - 8);
         int panelX = (this.width - panelWidth) / 2;
@@ -131,22 +102,17 @@ public class ColorPickerScreen extends Screen {
         ctx.fill(panelX, panelY + 33, panelX + panelWidth, panelY + 35, OverlayTheme.ACCENT_DARK);
         ctx.text(this.font, this.title, panelX + 12, panelY + 12, OverlayTheme.TEXT_PRIMARY);
 
-        if (hueBarTexture == null) buildHueBarTexture();
-        if (Float.isNaN(lastSvHue) || lastSvHue != hue) {
-            buildSvTexture();
-        }
-
         ctx.text(this.font, Component.translatable("tt.color_picker.hue"), hueX, hueY - 13,
                 OverlayTheme.TEXT_MUTED, false);
         ctx.fill(hueX - 2, hueY - 2, hueX + hueW + 2, hueY + hueH + 2, OverlayTheme.CARD_EDGE);
-        ctx.blit(RenderPipelines.GUI_TEXTURED, HUE_BAR_ID, hueX, hueY, 0f, 0f, hueW, hueH, hueW, hueH);
+        drawHueBar(ctx);
         int selY = (int) (hueY + (hue / 360f) * (hueH - 1));
         ctx.fill(hueX - 2, selY - 1, hueX + hueW + 2, selY + 1, 0xFFFFFFFF);
 
         ctx.text(this.font, Component.translatable("tt.color_picker.saturation"), svX, svY - 13,
                 OverlayTheme.TEXT_MUTED, false);
         ctx.fill(svX - 2, svY - 2, svX + svW + 2, svY + svH + 2, OverlayTheme.CARD_EDGE);
-        ctx.blit(RenderPipelines.GUI_TEXTURED, SV_ID, svX, svY, 0f, 0f, svW, svH, svW, svH);
+        drawSvSquare(ctx);
         int sx = (int) (svX + sat * (svW - 1));
         int sy = (int) (svY + (1f - val) * (svH - 1));
         ctx.fill(sx - 4, sy - 1, sx + 5, sy + 1, 0xFFFFFFFF);
@@ -161,13 +127,13 @@ public class ColorPickerScreen extends Screen {
         ctx.fill(cx, cy, cx + 36, cy + 36, 0xFF000000 | (rgb & 0xFFFFFF));
         ctx.text(this.font, toHex(rgb), cx, cy + 43, OverlayTheme.TEXT_PRIMARY);
 
-        super.extractRenderState(ctx, mouseX, mouseY, delta);
+        super.extractRenderState(ctx);
         drawThemedButton(ctx, cancelButton, false);
         drawThemedButton(ctx, applyButton, true);
     }
 
     private void drawThemedButton(GuiGraphicsExtractor context, Button button, boolean primary) {
-        if (button == null || !button.visible) return;
+        if (button == null || !button.isVisible()) return;
         int fill = primary
                 ? (button.isHovered() ? OverlayTheme.ACCENT_HOVER : OverlayTheme.ACCENT)
                 : (button.isHovered() ? OverlayTheme.CONTROL_HOVER : OverlayTheme.CONTROL_BG);
@@ -177,21 +143,6 @@ public class ColorPickerScreen extends Screen {
                 button.getX() + button.getWidth() / 2,
                 button.getY() + (button.getHeight() - this.font.lineHeight) / 2,
                 primary ? 0xFFFFFFFF : OverlayTheme.TEXT_SECONDARY);
-    }
-
-    @Override
-    public void removed() {
-        super.removed();
-        if (hueBarTexture != null) {
-            Minecraft.getInstance().getTextureManager().release(HUE_BAR_ID);
-            hueBarTexture.close();
-            hueBarTexture = null;
-        }
-        if (svTexture != null) {
-            Minecraft.getInstance().getTextureManager().release(SV_ID);
-            svTexture.close();
-            svTexture = null;
-        }
     }
 
     @Override

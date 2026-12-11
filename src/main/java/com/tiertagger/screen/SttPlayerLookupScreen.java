@@ -130,16 +130,16 @@ public class SttPlayerLookupScreen extends Screen {
     }
 
     @Override
-    public void extractBackground(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+    public void extractBackground(GuiGraphicsExtractor context) {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+    public void extractRenderState(GuiGraphicsExtractor context) {
         Layout layout = layout();
         OverlayTheme.drawScrim(context, this.width, this.height);
         drawPlayerName(context, layout);
         drawTierRows(context, layout);
-        super.extractRenderState(context, mouseX, mouseY, delta);
+        super.extractRenderState(context);
     }
 
     private Layout layout() {

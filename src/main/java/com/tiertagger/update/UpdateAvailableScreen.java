@@ -106,11 +106,11 @@ public class UpdateAvailableScreen extends Screen {
 
     private void setInitialButtonsVisible(boolean visible) {
         if (ignoreButton != null) {
-            ignoreButton.visible = visible;
+            ignoreButton.setVisible(visible);
             ignoreButton.active = visible;
         }
         if (updateButton != null) {
-            updateButton.visible = visible;
+            updateButton.setVisible(visible);
             updateButton.active = visible;
         }
     }
@@ -126,8 +126,8 @@ public class UpdateAvailableScreen extends Screen {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
-        super.extractRenderState(context, mouseX, mouseY, delta);
+    public void extractRenderState(GuiGraphicsExtractor context) {
+        super.extractRenderState(context);
 
         int centerX = this.width / 2;
         int y = this.height / 2 - 40;
@@ -137,7 +137,7 @@ public class UpdateAvailableScreen extends Screen {
             return;
         }
 
-        if (exitButton != null && exitButton.visible) {
+        if (exitButton != null && exitButton.isVisible()) {
             drawWrappedStatus(context, centerX, y);
             return;
         }

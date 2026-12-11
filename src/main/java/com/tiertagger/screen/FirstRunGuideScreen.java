@@ -10,7 +10,7 @@ import com.tiertagger.ui.OverlayTheme;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FontDescription;
@@ -86,7 +86,7 @@ public final class FirstRunGuideScreen extends Screen {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
+    public void extractRenderState(GuiGraphicsExtractor graphics) {
         OverlayTheme.drawScrim(graphics, width, height);
         int x = panelX();
         int y = panelY();
@@ -108,13 +108,13 @@ public final class FirstRunGuideScreen extends Screen {
             graphics.centeredText(font, Component.translatable("tt.first_run.save_failed"), width / 2,
                     cardsBottom() + 2, OverlayTheme.TEXT_DANGER);
         }
-        super.extractRenderState(graphics, mouseX, mouseY, delta);
+        super.extractRenderState(graphics);
     }
 
     private void drawIntroduction(GuiGraphicsExtractor graphics, int x, int y, int w) {
         int logoSize = 44;
         int logoX = x + (w - logoSize) / 2;
-        graphics.blit(RenderPipelines.GUI_TEXTURED,
+        graphics.blit(GuiPipeline.TEXTURED,
                 Identifier.fromNamespaceAndPath("suomitiertagger", "icon.png"),
                 logoX, y + 7, 0f, 0f, logoSize, logoSize, 256, 256, 256, 256);
         graphics.centeredText(font, Component.translatable("tt.first_run.title"), width / 2, y + 57,

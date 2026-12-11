@@ -15,9 +15,9 @@ repositories {
     // Loom adds the Fabric maven automatically, but it doesn't hurt to have it:
     maven { url = 'https://maven.fabricmc.net/' }
     maven {
-        name = 'CurseMaven'
-        url = 'https://www.cursemaven.com'
-        content { includeGroup 'curse.maven' }
+        name = 'Modrinth'
+        url = 'https://api.modrinth.com/maven'
+        content { includeGroup 'maven.modrinth' }
     }
 }
 
@@ -63,8 +63,7 @@ dependencies {
     testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.11.4'
 
-    // Carpet v26.3 for Minecraft 26.3 (CurseForge file 8894313).
-    testClientMods 'curse.maven:carpet-349239:8894313'
+    testClientMods 'maven.modrinth:carpet:26.4'
 }
 
 tasks.register('installTestClientMods', Copy) {

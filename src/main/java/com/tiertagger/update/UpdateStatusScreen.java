@@ -33,8 +33,8 @@ public final class UpdateStatusScreen extends Screen {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
-        super.extractRenderState(context, mouseX, mouseY, delta);
+    public void extractRenderState(GuiGraphicsExtractor context) {
+        super.extractRenderState(context);
         int centerX = this.width / 2;
         int y = this.height / 2 - 38;
         int color = status.state() == UpdateFinisher.PreviousUpdateState.SUCCESS

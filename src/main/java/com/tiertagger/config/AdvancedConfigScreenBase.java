@@ -23,12 +23,11 @@ import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.narration.NarratableEntry;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.resources.language.I18n;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.FormattedCharSequence;
-import net.minecraft.util.Mth;
 import net.minecraft.client.input.MouseButtonEvent;
 
 public class AdvancedConfigScreenBase extends Screen {
@@ -289,15 +288,15 @@ public class AdvancedConfigScreenBase extends Screen {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+    public void extractRenderState(GuiGraphicsExtractor context) {
         renderScrim(context);
         renderShell(context);
 
         context.enableScissor(getContentViewportLeft(), getContentViewportTop(), getContentViewportRight(), getContentViewportBottom());
-        renderCurrentTabBackground(context, mouseX, mouseY, delta);
+        renderCurrentTabBackground(context, context.mouseX(), context.mouseY(), context.partialTicks());
         context.disableScissor();
 
-        super.extractRenderState(context, mouseX, mouseY, delta);
+        super.extractRenderState(context);
         renderThemedButtons(context);
         renderScrollbar(context);
     }
@@ -329,7 +328,7 @@ public class AdvancedConfigScreenBase extends Screen {
 
         int logoX = barLeft + getBarPadding();
         int logoY = barTop + 4;
-        context.blit(RenderPipelines.GUI_TEXTURED, LOGO_TEXTURE,
+        context.blit(GuiPipeline.TEXTURED, LOGO_TEXTURE,
                 logoX, logoY, 0f, 0f,
                 36, 36, 256, 256, 256, 256);
         int titleX = logoX + 44;
@@ -446,7 +445,7 @@ public class AdvancedConfigScreenBase extends Screen {
     }
 
     private void renderThemedButton(GuiGraphicsExtractor context, Button button, ButtonVisual visual) {
-        if (!button.visible) return;
+        if (!button.isVisible()) return;
 
         int x = button.getX();
         int y = button.getY();
@@ -618,7 +617,7 @@ public class AdvancedConfigScreenBase extends Screen {
     }
 
     @Override
-    public void extractBackground(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+    public void extractBackground(GuiGraphicsExtractor context) {
     }
 
     public boolean handleMouseClicked(double mouseX, double mouseY, int button) {
@@ -642,18 +641,22 @@ public class AdvancedConfigScreenBase extends Screen {
         }
 
         double thumbTop = mouseY - getScrollbarThumbHeight() / 2.0;
-        double clampedThumbTop = Mth.clamp((int) thumbTop, getContentViewportTop(), getContentViewportBottom() - getScrollbarThumbHeight());
+        double clampedThumbTop = clamp((int) thumbTop, getContentViewportTop(), getContentViewportBottom() - getScrollbarThumbHeight());
         double progress = (clampedThumbTop - getContentViewportTop()) / (double) trackHeight;
         setContentScroll(progress * getMaxContentScroll());
     }
 
     private void setContentScroll(double scroll) {
-        contentScroll = Mth.clamp((int) Math.round(scroll), 0, getMaxContentScroll());
+        contentScroll = clamp((int) Math.round(scroll), 0, getMaxContentScroll());
         rebuildScreenWidgets();
     }
 
+    private static int clamp(int value, int min, int max) {
+        return value < min ? min : Math.min(value, max);
+    }
+
     private void clampScroll() {
-        contentScroll = Mth.clamp((int) Math.round(contentScroll), 0, getMaxContentScroll());
+        contentScroll = clamp((int) Math.round(contentScroll), 0, getMaxContentScroll());
     }
 
     private void refreshContentWidgetVisibility() {
@@ -661,7 +664,7 @@ public class AdvancedConfigScreenBase extends Screen {
         int bottom = getContentViewportBottom();
         for (AbstractWidget widget : contentWidgets) {
             boolean visible = widget.getY() + widget.getHeight() > top && widget.getY() < bottom;
-            widget.visible = visible;
+            widget.setVisible(visible);
             widget.active = visible;
         }
     }
