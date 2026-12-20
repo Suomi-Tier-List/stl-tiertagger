@@ -147,7 +147,8 @@ public final class UpdateChecker {
         boolean shouldOffer = isNewer(bestNumber, currentVersion);
         String wantedMc = normalizeMcVersion(mcVersion);
         String builtMc = normalizeMcVersion(builtForMcVersion);
-        if (!shouldOffer && wantedMc != null && builtMc != null && !wantedMc.equals(builtMc)
+        if (!shouldOffer && !bestNumber.equals(currentVersion)
+                && wantedMc != null && builtMc != null && !wantedMc.equals(builtMc)
                 && baseVersion(bestNumber).equals(baseVersion(currentVersion))) {
             shouldOffer = true;
         }

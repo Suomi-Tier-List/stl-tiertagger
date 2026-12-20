@@ -39,7 +39,7 @@ You need JDK 21.
 
 The JAR ends up in `build/libs/`. On Windows, use `gradlew.bat`.
 
-`main` builds for Minecraft 1.21.11. The `26.1`, `26.2`, `26.3` and `26.4` branches build for those Minecraft versions.
+`main` builds for Minecraft 1.21.11. The `26.1`, `26.2`, `26.3` and `26.4` branches build for those Minecraft versions. The `26.4` build also runs on 26.4.1.
 
 ## License
 
