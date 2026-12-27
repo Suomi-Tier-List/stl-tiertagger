@@ -49,6 +49,19 @@ class PaletteCodeTest {
     }
 
     @Test
+    void decodeToleratesWrappedDelimitersAndHashesPerPostelsLaw() {
+        Map<String, String> expected = TierColorPreset.PVPTIERS.colors();
+        String encoded = PaletteCode.encode(expected);
+        String hashed = encoded.replace("STT1:", "STT1:#").replace("-", " #");
+
+        Optional<Map<String, String>> decoded = PaletteCode.decode("  `\"" + hashed + "\"`  ");
+        assertTrue(decoded.isPresent());
+        for (Map.Entry<String, String> entry : expected.entrySet()) {
+            assertEquals(entry.getValue(), decoded.get().get(entry.getKey()));
+        }
+    }
+
+    @Test
     void decodeRejectsMalformedInputsGracefully() {
         assertTrue(PaletteCode.decode(null).isEmpty());
         assertTrue(PaletteCode.decode("").isEmpty());

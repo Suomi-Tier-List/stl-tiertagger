@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.platform.cursor.CursorTypes;
 import com.tiertagger.ui.StudioTheme;
+import com.tiertagger.ui.UiMotion;
 import java.util.Locale;
 import java.util.function.Consumer;
 import net.minecraft.client.Minecraft;
@@ -16,17 +17,17 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 
 public final class InlineColorPicker {
-    public static final int POPOVER_WIDTH = 196;
-    public static final int POPOVER_HEIGHT = 148;
+    public static final int POPOVER_WIDTH = 198;
+    public static final int POPOVER_HEIGHT = 152;
 
-    private static final int HEADER_HEIGHT = 26;
+    private static final int HEADER_HEIGHT = 28;
     private static final int SV_SIZE = 104;
     private static final int HUE_WIDTH = 14;
     private static final int HUE_HEIGHT = 104;
     private static final int SWATCH_WIDTH = 38;
     private static final int SWATCH_HALF_HEIGHT = 48;
-    private static final int DONE_WIDTH = 44;
-    private static final int DONE_HEIGHT = 16;
+    private static final int DONE_WIDTH = 46;
+    private static final int DONE_HEIGHT = 20;
 
     private static final Identifier HUE_BAR_ID = Identifier.fromNamespaceAndPath("tiertagger", "inline_picker_hue");
     private static final Identifier SV_BOX_ID = Identifier.fromNamespaceAndPath("tiertagger", "inline_picker_sv");
@@ -41,6 +42,7 @@ public final class InlineColorPicker {
     private float hue;
     private float sat;
     private float val;
+    private float openProgress;
     private boolean draggingHue;
     private boolean draggingSv;
     private Consumer<String> onLiveChange;
@@ -62,6 +64,7 @@ public final class InlineColorPicker {
         this.onLiveChange = onLiveChange;
         this.draggingHue = false;
         this.draggingSv = false;
+        this.openProgress = 0.0f;
 
         int maxX = Math.max(clampLeft, clampRight - POPOVER_WIDTH);
         int maxY = Math.max(clampTop, clampBottom - POPOVER_HEIGHT);
@@ -72,6 +75,7 @@ public final class InlineColorPicker {
 
     public void close() {
         this.open = false;
+        this.openProgress = 0.0f;
         this.draggingHue = false;
         this.draggingSv = false;
         this.targetCode = null;
@@ -105,26 +109,40 @@ public final class InlineColorPicker {
         lastSvHue = Float.NaN;
     }
 
-    public void render(GuiGraphicsExtractor ctx, Font font, int mouseX, int mouseY) {
+    public void renderBackdropScrim(GuiGraphicsExtractor ctx, int leftX, int leftY, int leftW, int leftH) {
+        if (!open) {
+            return;
+        }
+        float eased = UiMotion.easeOutCubic(openProgress);
+        StudioTheme.drawRoundedRect(ctx, leftX, leftY, leftW, leftH, 3,
+                UiMotion.scaleAlpha(0x7006080C, eased));
+    }
+
+    public void render(GuiGraphicsExtractor ctx, Font font, int mouseX, int mouseY, float dt) {
         if (!open) {
             return;
         }
         ensureTextures();
+        openProgress = Math.min(1.0f, openProgress + dt * 7.0f);
+        float eased = UiMotion.easeOutCubic(openProgress);
+        int yOffset = Math.round((1.0f - eased) * 5.0f);
+        int drawY = popY + yOffset;
 
-        // Subtle elevation shadow behind popover
-        StudioTheme.drawRoundedRect(ctx, popX + 3, popY + 4, POPOVER_WIDTH, POPOVER_HEIGHT, 4, 0x66000000);
-        StudioTheme.drawRoundedPanel(ctx, popX, popY, POPOVER_WIDTH, POPOVER_HEIGHT, 4,
+        // Multi-layer 3D shadow + elevated surface + top specular highlight
+        StudioTheme.drawElevatedShadow(ctx, popX, drawY, POPOVER_WIDTH, POPOVER_HEIGHT, 4, 3);
+        StudioTheme.drawRoundedPanel(ctx, popX, drawY, POPOVER_WIDTH, POPOVER_HEIGHT, 4,
                 StudioTheme.SHELL_BG, StudioTheme.HAIRLINE_STRONG);
+        StudioTheme.drawSurfaceSheen(ctx, popX, drawY, POPOVER_WIDTH, POPOVER_HEIGHT, 16);
 
         // Header bar
         int rgb = hsvToRgb(hue, sat, val);
         String liveHex = toHex(rgb);
         String label = shortCodeLabel(targetCode);
-        ctx.text(font, label, popX + 10, popY + 9, StudioTheme.TEXT_PRIMARY, false);
-        ctx.text(font, liveHex, popX + 14 + font.width(label), popY + 9, StudioTheme.TEXT_MUTED, false);
+        ctx.text(font, label, popX + 10, drawY + 10, StudioTheme.TEXT_PRIMARY, false);
+        ctx.text(font, liveHex, popX + 14 + font.width(label), drawY + 10, StudioTheme.TEXT_MUTED, false);
 
         int doneX = doneX();
-        int doneY = doneY();
+        int doneY = drawY + 4;
         boolean doneHover = inside(mouseX, mouseY, doneX, doneY, DONE_WIDTH, DONE_HEIGHT);
         if (doneHover) {
             ctx.requestCursor(CursorTypes.POINTING_HAND);
@@ -132,30 +150,29 @@ public final class InlineColorPicker {
         StudioTheme.drawPill(ctx, doneX, doneY, DONE_WIDTH, DONE_HEIGHT,
                 doneHover ? StudioTheme.ACCENT_HOVER : StudioTheme.ACCENT,
                 doneHover ? StudioTheme.ACCENT_HOVER : StudioTheme.ACCENT_BORDER);
+        StudioTheme.drawSurfaceSheen(ctx, doneX, doneY, DONE_WIDTH, DONE_HEIGHT, 24);
         ctx.centeredText(font, I18n.get("tt.color_picker.done"),
                 doneX + DONE_WIDTH / 2, doneY + (DONE_HEIGHT - font.lineHeight) / 2 + 1, 0xFFFFFFFF);
 
-        StudioTheme.drawHairlineH(ctx, popX + 8, popY + HEADER_HEIGHT, POPOVER_WIDTH - 16, StudioTheme.HAIRLINE);
+        StudioTheme.drawHairlineH(ctx, popX + 8, drawY + HEADER_HEIGHT, POPOVER_WIDTH - 16, StudioTheme.HAIRLINE);
 
         // SV square
         int sx = svX();
-        int sy = svY();
+        int sy = drawY + 36;
         StudioTheme.drawRoundedPanel(ctx, sx - 1, sy - 1, SV_SIZE + 2, SV_SIZE + 2, 2,
                 StudioTheme.STAGE_BG, StudioTheme.HAIRLINE_STRONG);
         ctx.blit(RenderPipelines.GUI_TEXTURED, SV_BOX_ID, sx, sy, 0f, 0f, SV_SIZE, SV_SIZE, SV_SIZE, SV_SIZE);
         int cursorX = sx + Math.round(sat * (SV_SIZE - 1));
         int cursorY = sy + Math.round((1f - val) * (SV_SIZE - 1));
-        ctx.fill(cursorX - 4, cursorY - 1, cursorX + 5, cursorY + 2, 0xCC000000);
-        ctx.fill(cursorX - 1, cursorY - 4, cursorX + 2, cursorY + 5, 0xCC000000);
-        ctx.fill(cursorX - 3, cursorY, cursorX + 4, cursorY + 1, 0xFFFFFFFF);
-        ctx.fill(cursorX, cursorY - 3, cursorX + 1, cursorY + 4, 0xFFFFFFFF);
+        StudioTheme.drawRoundedOutline(ctx, cursorX - 3, cursorY - 3, 7, 7, 2, 0xCC000000);
+        StudioTheme.drawRoundedOutline(ctx, cursorX - 2, cursorY - 2, 5, 5, 1, 0xFFFFFFFF);
         if (inside(mouseX, mouseY, sx, sy, SV_SIZE, SV_SIZE)) {
             ctx.requestCursor(CursorTypes.POINTING_HAND);
         }
 
         // Hue bar
         int hx = hueX();
-        int hy = hueY();
+        int hy = drawY + 36;
         StudioTheme.drawRoundedPanel(ctx, hx - 1, hy - 1, HUE_WIDTH + 2, HUE_HEIGHT + 2, 2,
                 StudioTheme.STAGE_BG, StudioTheme.HAIRLINE_STRONG);
         ctx.blit(RenderPipelines.GUI_TEXTURED, HUE_BAR_ID, hx, hy, 0f, 0f, HUE_WIDTH, HUE_HEIGHT, HUE_WIDTH, HUE_HEIGHT);
@@ -168,8 +185,8 @@ public final class InlineColorPicker {
 
         // New / Old split swatches (clicking Old restores initialHex)
         int swX = swatchX();
-        int newY = swatchNewY();
-        int oldY = swatchOldY();
+        int newY = drawY + 36;
+        int oldY = newY + SWATCH_HALF_HEIGHT + 6;
         StudioTheme.drawRoundedPanel(ctx, swX - 1, newY - 1, SWATCH_WIDTH + 2, SWATCH_HALF_HEIGHT + 2, 3,
                 0xFF000000 | (rgb & 0xFFFFFF), StudioTheme.HAIRLINE_STRONG);
 
@@ -180,7 +197,7 @@ public final class InlineColorPicker {
         StudioTheme.drawRoundedPanel(ctx, swX - 1, oldY - 1, SWATCH_WIDTH + 2, SWATCH_HALF_HEIGHT + 2, 3,
                 0xFF000000 | (initialRgb & 0xFFFFFF), oldHover ? StudioTheme.TEXT_PRIMARY : StudioTheme.HAIRLINE);
         int labelColor = luminance(initialRgb) > 0.55f ? 0xFF101216 : 0xFFF3F5F8;
-        ctx.centeredText(font, "↺", swX + SWATCH_WIDTH / 2, oldY + (SWATCH_HALF_HEIGHT - font.lineHeight) / 2, labelColor);
+        StudioTheme.drawResetIcon(ctx, swX + SWATCH_WIDTH / 2, oldY + SWATCH_HALF_HEIGHT / 2, labelColor);
     }
 
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
@@ -194,7 +211,7 @@ public final class InlineColorPicker {
             close();
             return true;
         }
-        if (inside(mouseX, mouseY, doneX(), doneY(), DONE_WIDTH, DONE_HEIGHT)) {
+        if (inside(mouseX, mouseY, doneX(), popY + 4, DONE_WIDTH, DONE_HEIGHT)) {
             close();
             return true;
         }
@@ -315,14 +332,12 @@ public final class InlineColorPicker {
     }
 
     private int doneX() { return popX + POPOVER_WIDTH - DONE_WIDTH - 8; }
-    private int doneY() { return popY + 5; }
     private int svX() { return popX + 10; }
-    private int svY() { return popY + 34; }
+    private int svY() { return popY + 36; }
     private int hueX() { return popX + 122; }
-    private int hueY() { return popY + 34; }
+    private int hueY() { return popY + 36; }
     private int swatchX() { return popX + 146; }
-    private int swatchNewY() { return popY + 34; }
-    private int swatchOldY() { return popY + 34 + SWATCH_HALF_HEIGHT + 6; }
+    private int swatchOldY() { return popY + 36 + SWATCH_HALF_HEIGHT + 6; }
 
     private static String shortCodeLabel(String code) {
         if ("SEPARATOR_STATIC".equals(code)) {

@@ -36,6 +36,27 @@ public final class UiMotion {
         return 1.0f - inv * inv * inv;
     }
 
+    public static float easeInCubic(float t) {
+        float clamped = Mth.clamp(t, 0.0f, 1.0f);
+        return clamped * clamped * clamped;
+    }
+
+    public static float easeInOutCubic(float t) {
+        float clamped = Mth.clamp(t, 0.0f, 1.0f);
+        return clamped < 0.5f
+                ? 4.0f * clamped * clamped * clamped
+                : 1.0f - (float) Math.pow(-2.0f * clamped + 2.0f, 3) / 2.0f;
+    }
+
+    public static int shakeOffset(float remainingSeconds, float durationSeconds, float amplitude) {
+        if (remainingSeconds <= 0.0f || durationSeconds <= 0.0f) {
+            return 0;
+        }
+        float progress = 1.0f - Mth.clamp(remainingSeconds / durationSeconds, 0.0f, 1.0f);
+        float decay = 1.0f - progress;
+        return Math.round((float) Math.sin(progress * Math.PI * 5.0) * amplitude * decay);
+    }
+
     public static int lerpColor(int fromArgb, int toArgb, float t) {
         float clamped = Mth.clamp(t, 0.0f, 1.0f);
         int a1 = (fromArgb >>> 24) & 0xFF;
@@ -63,5 +84,56 @@ public final class UiMotion {
     public static int scaleAlpha(int argb, float factor) {
         int a = (argb >>> 24) & 0xFF;
         return withAlpha(argb, Math.round(a * Mth.clamp(factor, 0.0f, 1.0f)));
+    }
+
+    public static final class Spring {
+        private float value;
+        private float velocity;
+        private boolean initialized;
+
+        public Spring() {
+        }
+
+        public Spring(float initialValue) {
+            this.value = initialValue;
+            this.initialized = true;
+        }
+
+        public void snap(float value) {
+            this.value = value;
+            this.velocity = 0.0f;
+            this.initialized = true;
+        }
+
+        public float step(float target, float stiffness, float damping, float dt) {
+            if (!initialized) {
+                snap(target);
+                return value;
+            }
+            if (dt <= 0.0f) {
+                return value;
+            }
+            float remaining = Math.min(dt, 0.05f);
+            while (remaining > 0.0f) {
+                float sub = Math.min(remaining, 1.0f / 120.0f);
+                float force = (target - value) * stiffness;
+                velocity += (force - velocity * damping) * sub;
+                value += velocity * sub;
+                remaining -= sub;
+            }
+            if (Math.abs(target - value) < 0.001f && Math.abs(velocity) < 0.01f) {
+                value = target;
+                velocity = 0.0f;
+            }
+            return value;
+        }
+
+        public float value() {
+            return value;
+        }
+
+        public boolean isInitialized() {
+            return initialized;
+        }
     }
 }

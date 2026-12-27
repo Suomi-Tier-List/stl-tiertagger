@@ -27,7 +27,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
 import net.minecraft.network.chat.TextColor;
-import net.minecraft.world.entity.player.PlayerSkin;
 import net.minecraft.world.item.component.ResolvableProfile;
 import org.jetbrains.annotations.Nullable;
 
@@ -63,7 +62,7 @@ public final class PlayerPreviewStage {
             @Nullable String focusedColorCode
     ) {}
 
-    private record HitPill(int x, int y, int w, int h, Runnable onClick, boolean active, String label, int accentColor) {}
+    private record HitPill(int x, int y, int w, int h, Runnable onClick, boolean active, String label) {}
 
     private BackdropMode backdrop = BackdropMode.DARK;
     private PreviewTierMode tierMode = PreviewTierMode.REAL;
@@ -90,9 +89,20 @@ public final class PlayerPreviewStage {
     private boolean hasDraggedSkin;
     private float hintAlpha = 1.0f;
 
+    // Motion state
+    private final UiMotion.Spring backdropSlideX = new UiMotion.Spring();
+    private final UiMotion.Spring backdropSlideW = new UiMotion.Spring();
+    private final UiMotion.Spring testerNumSlideX = new UiMotion.Spring();
+    private final UiMotion.Spring testerNumSlideW = new UiMotion.Spring();
+    private float skyBlend = 0.0f;
+    private float worldBlend = 0.0f;
+    private int animatedTierAccent = StudioTheme.ACCENT;
+
     private final List<HitPill> interactivePills = new ArrayList<>();
     private int mePillX, mePillY, mePillW, mePillH;
     private boolean mePillVisible;
+    private int applyPillX, applyPillY, applyPillW, applyPillH;
+    private boolean applyPillVisible;
 
     public void initDefaults(Minecraft client) {
         String resolved = resolveLocalPlayerName(client);
@@ -122,7 +132,7 @@ public final class PlayerPreviewStage {
         if (playerNameField == null) {
             playerNameField = new EditBox(font, layout.inputX, layout.inputY, layout.inputW, layout.inputH,
                     Component.translatable("tt.preview.player_placeholder"));
-            playerNameField.setMaxLength(16);
+            playerNameField.setMaxLength(24);
             playerNameField.setBordered(false);
             playerNameField.setHint(Component.translatable("tt.preview.player_placeholder")
                     .setStyle(Style.EMPTY.withColor(TextColor.fromRgb(StudioTheme.TEXT_MUTED))));
@@ -161,8 +171,13 @@ public final class PlayerPreviewStage {
             return;
         }
         Layout layout = computeLayout(font);
+        if (playerNameField != null) {
+            playerNameField.setPosition(layout.inputX, layout.inputY);
+            playerNameField.setWidth(layout.inputW);
+        }
 
-        // Stage outer frame
+        // Stage outer frame with subtle 3D elevation shadow
+        StudioTheme.drawElevatedShadow(ctx, stageX, stageY, stageW, stageH, 4, 1);
         StudioTheme.drawRoundedPanel(ctx, stageX, stageY, stageW, stageH, 4,
                 StudioTheme.STAGE_BG, StudioTheme.HAIRLINE);
 
@@ -170,36 +185,52 @@ public final class PlayerPreviewStage {
         boolean inputFocused = playerNameField != null && playerNameField.isFocused();
         StudioTheme.drawRoundedPanel(ctx, layout.inputBoxX, layout.inputBoxY, layout.inputBoxW, layout.inputBoxH, 3,
                 StudioTheme.SURFACE_SUBTLE, inputFocused ? StudioTheme.ACCENT_BORDER : StudioTheme.HAIRLINE);
+        StudioTheme.drawSearchIcon(ctx, layout.inputBoxX + 9, layout.inputBoxY + layout.inputBoxH / 2,
+                inputFocused ? StudioTheme.TEXT_SECONDARY : StudioTheme.TEXT_MUTED);
+        if (inputFocused) {
+            StudioTheme.drawFocusRing(ctx, layout.inputBoxX, layout.inputBoxY, layout.inputBoxW, layout.inputBoxH, 3);
+        }
         if (playerNameField != null && playerNameField.isHovered()) {
             ctx.requestCursor(CursorTypes.IBEAM);
         }
 
-        // Viewport backdrop
+        // Smooth backdrop crossfade weights
+        skyBlend = UiMotion.damp(skyBlend, backdrop == BackdropMode.SKY ? 1.0f : 0.0f, 14.0f, dt);
+        worldBlend = UiMotion.damp(worldBlend, backdrop == BackdropMode.WORLD ? 1.0f : 0.0f, 14.0f, dt);
+
         int vx = layout.viewportX;
         int vy = layout.viewportY;
         int vw = layout.viewportW;
         int vh = layout.viewportH;
-        switch (backdrop) {
-            case DARK -> {
-                StudioTheme.drawRoundedPanel(ctx, vx, vy, vw, vh, 4, 0xFF12151D, StudioTheme.HAIRLINE);
-                ctx.fillGradient(vx + 1, vy + 1, vx + vw - 1, vy + vh - 1, 0xFF171B26, 0xFF0C0E13);
-                int floorY = vy + vh - Math.max(18, vh / 6);
-                StudioTheme.drawHairlineH(ctx, vx + 12, floorY, vw - 24, 0x26FFFFFF);
-                int shadowCx = vx + vw / 2;
-                int shadowCy = vy + vh - Math.max(13, vh / 10);
-                ctx.fill(shadowCx - 26, shadowCy - 2, shadowCx + 26, shadowCy + 3, 0x44000000);
-                ctx.fill(shadowCx - 18, shadowCy - 3, shadowCx + 18, shadowCy + 4, 0x55000000);
-            }
-            case SKY -> {
-                StudioTheme.drawRoundedPanel(ctx, vx, vy, vw, vh, 4, 0xFF84B5F7, StudioTheme.HAIRLINE);
-                int horizonY = vy + vh - Math.max(22, vh / 5);
-                ctx.fillGradient(vx + 1, vy + 1, vx + vw - 1, horizonY, 0xFF6B9FF2, 0xFFBFDDFC);
-                ctx.fillGradient(vx + 1, horizonY, vx + vw - 1, vy + vh - 1, 0xFF56854B, 0xFF3E6336);
-                StudioTheme.drawHairlineH(ctx, vx + 1, horizonY, vw - 2, 0x44FFFFFF);
-            }
-            case WORLD -> {
-                StudioTheme.drawRoundedPanel(ctx, vx, vy, vw, vh, 4, 0x26080A0F, StudioTheme.HAIRLINE_STRONG);
-            }
+
+        int topColor = UiMotion.lerpColor(0xFF171B26, 0xFF6B9FF2, skyBlend);
+        int botColor = UiMotion.lerpColor(0xFF0C0E13, 0xFFBFDDFC, skyBlend);
+        topColor = UiMotion.lerpColor(topColor, 0x26080A0F, worldBlend);
+        botColor = UiMotion.lerpColor(botColor, 0x26080A0F, worldBlend);
+        int vpBorder = UiMotion.lerpColor(StudioTheme.HAIRLINE, StudioTheme.HAIRLINE_STRONG, worldBlend);
+
+        StudioTheme.drawRoundedPanel(ctx, vx, vy, vw, vh, 3, topColor, vpBorder);
+        ctx.fillGradient(vx + 1, vy + 1, vx + vw - 1, vy + vh - 1, topColor, botColor);
+
+        // Subtle tier-tinted ambient spotlight & grounded soft shadow (Dark mode)
+        float darkFactor = Math.max(0.0f, 1.0f - skyBlend - worldBlend);
+        if (darkFactor > 0.03f) {
+            int glowTop = UiMotion.withAlpha(animatedTierAccent, Math.round(20 * darkFactor));
+            ctx.fillGradient(vx + 1, vy + 1, vx + vw - 1, vy + Math.min(vh - 1, vh * 3 / 5), glowTop, 0x00000000);
+            int floorY = vy + vh - Math.max(28, vh / 5);
+            StudioTheme.drawHairlineH(ctx, vx + 12, floorY, vw - 24, UiMotion.scaleAlpha(0x22FFFFFF, darkFactor));
+            int shadowCx = vx + vw / 2;
+            int shadowCy = vy + vh - Math.max(25, vh / 7);
+            StudioTheme.drawSoftEllipseShadow(ctx, shadowCx, shadowCy, 28, 5, darkFactor);
+        }
+
+        // Sky grass horizon band
+        if (skyBlend > 0.03f) {
+            int horizonY = vy + vh - Math.max(22, vh / 5);
+            ctx.fillGradient(vx + 1, horizonY, vx + vw - 1, vy + vh - 1,
+                    UiMotion.scaleAlpha(0xFF56854B, skyBlend),
+                    UiMotion.scaleAlpha(0xFF3E6336, skyBlend));
+            StudioTheme.drawHairlineH(ctx, vx + 1, horizonY, vw - 2, UiMotion.scaleAlpha(0x44FFFFFF, skyBlend));
         }
     }
 
@@ -215,37 +246,26 @@ public final class PlayerPreviewStage {
             hintAlpha = UiMotion.damp(hintAlpha, 0.0f, 8.0f, dt);
         }
 
-        // Top bar: optional "Minä" reset chip + 3-way Backdrop pills
-        mePillVisible = !usingSelfProfile;
-        if (mePillVisible) {
-            String meLabel = I18n.get("tt.preview.me");
-            mePillW = Math.max(28, font.width(meLabel) + 10);
-            mePillH = 16;
-            mePillX = layout.inputBoxX + layout.inputBoxW + 4;
-            mePillY = layout.inputBoxY + 1;
-            boolean meHover = inside(mouseX, mouseY, mePillX, mePillY, mePillW, mePillH);
-            if (meHover) {
-                ctx.requestCursor(CursorTypes.POINTING_HAND);
-            }
-            StudioTheme.drawPill(ctx, mePillX, mePillY, mePillW, mePillH,
-                    meHover ? StudioTheme.SURFACE_HOVER : StudioTheme.SURFACE_SUBTLE,
-                    meHover ? StudioTheme.HAIRLINE_STRONG : StudioTheme.HAIRLINE);
-            ctx.centeredText(font, meLabel, mePillX + mePillW / 2, mePillY + (mePillH - font.lineHeight) / 2 + 1,
-                    StudioTheme.TEXT_SECONDARY);
-        }
+        // Row 1 action chips: "Hae" (when input has unapplied text) & "Minä" (when viewing another player)
+        renderPlayerActionChips(ctx, font, layout, mouseX, mouseY);
 
-        renderBackdropPills(ctx, font, layout, mouseX, mouseY);
-
-        // Resolve live tier display
+        // Resolve live tier display and animate tier specular rim
         ResolvedPreview resolved = resolveDisplay(state);
-        Component nametagComponent = buildNametagComponent(state, resolved.display(), resolved.showPeakBadge());
+        int targetAccent = resolved.display() != null
+                ? state.colorResolver().applyAsInt(stripRetiredPrefix(resolved.display().tier()))
+                : StudioTheme.ACCENT;
+        animatedTierAccent = UiMotion.lerpColor(animatedTierAccent, 0xFF000000 | (targetAccent & 0xFFFFFF),
+                Math.min(1.0f, dt * 12.0f));
+        StudioTheme.drawHairlineH(ctx, layout.viewportX + 3, layout.viewportY + 1, layout.viewportW - 6,
+                UiMotion.withAlpha(animatedTierAccent, 0x77));
 
         // Floating nametag plate over player's head
+        Component nametagComponent = buildNametagComponent(state, resolved.display(), resolved.showPeakBadge());
         int nametagCenterX = layout.viewportX + layout.viewportW / 2;
-        int nametagY = layout.viewportY + 7;
+        int nametagY = layout.viewportY + 8;
         StudioTheme.drawNametagPlate(ctx, font, nametagComponent, nametagCenterX, nametagY);
 
-        // Subtle status badge in bottom-left of viewport (sample / hidden / focusing)
+        // Subtle status badge above floating backdrop switcher (bottom-left of viewport)
         String badge = null;
         int badgeColor = StudioTheme.TEXT_MUTED;
         if (!state.enabled() || !state.world() || state.slotPosition() == ConfigManager.SlotPosition.OFF) {
@@ -263,8 +283,8 @@ public final class PlayerPreviewStage {
             int bw = font.width(badge) + 10;
             int bh = 14;
             int bx = layout.viewportX + 6;
-            int by = layout.viewportY + layout.viewportH - bh - 5;
-            StudioTheme.drawPill(ctx, bx, by, bw, bh, 0xB80E1015, StudioTheme.HAIRLINE);
+            int by = layout.backdropY - bh - 4;
+            StudioTheme.drawPill(ctx, bx, by, bw, bh, 0xC40E1015, StudioTheme.HAIRLINE);
             ctx.text(font, badge, bx + 5, by + 3, badgeColor, false);
         }
 
@@ -272,26 +292,35 @@ public final class PlayerPreviewStage {
             String hint = I18n.get("tt.preview.drag_hint");
             int color = UiMotion.scaleAlpha(StudioTheme.TEXT_MUTED, hintAlpha);
             int hx = layout.viewportX + layout.viewportW - font.width(hint) - 7;
-            int hy = layout.viewportY + layout.viewportH - font.lineHeight - 6;
+            int hy = layout.backdropY - font.lineHeight - 4;
             ctx.text(font, hint, hx, hy, color, false);
         }
 
-        // Tier tester strip
-        renderTierTesterStrip(ctx, font, layout, mouseX, mouseY);
+        // Overlaid translucent 3-way Backdrop switcher inside bottom of viewport
+        renderBackdropPills(ctx, font, layout, mouseX, mouseY, dt);
+
+        // Unified Tier tester strip
+        renderTierTesterStrip(ctx, font, layout, mouseX, mouseY, dt);
 
         // Unified Tab & Chat mini previews
         StudioTheme.drawHairlineH(ctx, stageX + 8, layout.contextTop - 4, stageW - 16, StudioTheme.HAIRLINE);
+        boolean tabActive = state.enabled() && state.tab() && state.slotPosition() != ConfigManager.SlotPosition.OFF;
+        boolean chatActive = state.enabled() && state.chat();
         renderContextBar(ctx, font, layout.contextX, layout.tabBarY, layout.contextW, layout.contextBarH,
                 I18n.get("tt.preview.tab_short"), buildTabComponent(state, resolved.display()),
-                0xA812151C);
+                0xA812151C, tabActive, true);
         renderContextBar(ctx, font, layout.contextX, layout.chatBarY, layout.contextW, layout.contextBarH,
                 I18n.get("tt.preview.chat_short"), buildChatComponent(state, resolved.display()),
-                0xA80B0D12);
+                0xA80B0D12, chatActive, false);
     }
 
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         if (!visible || button != InputConstants.MOUSE_BUTTON_LEFT) {
             return false;
+        }
+        if (applyPillVisible && inside(mouseX, mouseY, applyPillX, applyPillY, applyPillW, applyPillH)) {
+            applyTypedPlayerName();
+            return true;
         }
         if (mePillVisible && inside(mouseX, mouseY, mePillX, mePillY, mePillW, mePillH)) {
             resetToSelf();
@@ -329,8 +358,62 @@ public final class PlayerPreviewStage {
         return visible && inside(mouseX, mouseY, stageX, stageY, stageW, stageH);
     }
 
+    private void renderPlayerActionChips(GuiGraphicsExtractor ctx, Font font, Layout layout, int mouseX, int mouseY) {
+        int curRight = stageX + stageW - 8;
+        mePillVisible = !usingSelfProfile;
+        if (mePillVisible) {
+            String meLabel = I18n.get("tt.preview.me");
+            mePillW = layout.meChipW;
+            mePillH = 18;
+            mePillX = curRight - mePillW;
+            mePillY = layout.inputBoxY;
+            curRight = mePillX - 4;
+            boolean hover = inside(mouseX, mouseY, mePillX, mePillY, mePillW, mePillH);
+            if (hover) {
+                ctx.requestCursor(CursorTypes.POINTING_HAND);
+            }
+            StudioTheme.drawPill(ctx, mePillX, mePillY, mePillW, mePillH,
+                    hover ? StudioTheme.SURFACE_HOVER : StudioTheme.SURFACE_SUBTLE,
+                    hover ? StudioTheme.HAIRLINE_STRONG : StudioTheme.HAIRLINE);
+            ctx.centeredText(font, meLabel, mePillX + mePillW / 2,
+                    mePillY + (mePillH - font.lineHeight) / 2 + 1, StudioTheme.TEXT_SECONDARY);
+        }
+
+        applyPillVisible = hasPendingPlayerInput();
+        if (applyPillVisible) {
+            String applyLabel = I18n.get("tt.preview.apply_player");
+            applyPillW = layout.applyChipW;
+            applyPillH = 18;
+            applyPillX = curRight - applyPillW;
+            applyPillY = layout.inputBoxY;
+            boolean hover = inside(mouseX, mouseY, applyPillX, applyPillY, applyPillW, applyPillH);
+            if (hover) {
+                ctx.requestCursor(CursorTypes.POINTING_HAND);
+            }
+            StudioTheme.drawPill(ctx, applyPillX, applyPillY, applyPillW, applyPillH,
+                    hover ? StudioTheme.ACCENT_HOVER : StudioTheme.ACCENT_SURFACE,
+                    hover ? StudioTheme.ACCENT_HOVER : StudioTheme.ACCENT_BORDER);
+            ctx.centeredText(font, applyLabel, applyPillX + applyPillW / 2,
+                    applyPillY + (applyPillH - font.lineHeight) / 2 + 1, StudioTheme.TEXT_PRIMARY);
+        }
+    }
+
+    private boolean hasPendingPlayerInput() {
+        if (playerNameField == null) {
+            return false;
+        }
+        String sanitized = sanitizePlayerQuery(playerNameField.getValue());
+        if (sanitized.isEmpty()) {
+            return false;
+        }
+        if (usingSelfProfile) {
+            return localPlayerName == null || !sanitized.equalsIgnoreCase(localPlayerName);
+        }
+        return !sanitized.equalsIgnoreCase(previewPlayerName);
+    }
+
     private void applyTypedPlayerName() {
-        String typed = playerNameField.getValue().trim();
+        String typed = sanitizePlayerQuery(playerNameField != null ? playerNameField.getValue() : "");
         if (typed.isEmpty() || (localPlayerName != null && typed.equalsIgnoreCase(localPlayerName))) {
             resetToSelf();
             return;
@@ -339,7 +422,10 @@ public final class PlayerPreviewStage {
         previewPlayerName = typed;
         tierMode = PreviewTierMode.REAL;
         loadedProfileKey = "";
-        playerNameField.setFocused(false);
+        if (playerNameField != null) {
+            playerNameField.setValue(typed);
+            playerNameField.setFocused(false);
+        }
         RankService.getInstance().refreshPlayerNow(typed);
     }
 
@@ -355,7 +441,30 @@ public final class PlayerPreviewStage {
         }
     }
 
-    private void renderBackdropPills(GuiGraphicsExtractor ctx, Font font, Layout layout, int mouseX, int mouseY) {
+    static String sanitizePlayerQuery(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        String s = raw.trim();
+        if (s.regionMatches(true, 0, "/stt ", 0, 5)) {
+            s = s.substring(5).trim();
+        } else if (s.regionMatches(true, 0, "stt ", 0, 4)) {
+            s = s.substring(4).trim();
+        }
+        while (s.startsWith("@") || s.startsWith("/")) {
+            s = s.substring(1).trim();
+        }
+        int spaceIdx = s.indexOf(' ');
+        if (spaceIdx > 0) {
+            s = s.substring(0, spaceIdx);
+        }
+        if (s.length() > 16) {
+            s = s.substring(0, 16);
+        }
+        return s;
+    }
+
+    private void renderBackdropPills(GuiGraphicsExtractor ctx, Font font, Layout layout, int mouseX, int mouseY, float dt) {
         BackdropMode[] modes = BackdropMode.values();
         int totalW = layout.backdropW;
         int pillW = totalW / modes.length;
@@ -363,7 +472,16 @@ public final class PlayerPreviewStage {
         int y = layout.backdropY;
         int h = layout.backdropH;
 
-        StudioTheme.drawRoundedPanel(ctx, x, y, totalW, h, 3, StudioTheme.SURFACE_SUBTLE, StudioTheme.HAIRLINE);
+        StudioTheme.drawPill(ctx, x, y, totalW, h, 0xCC101319, StudioTheme.HAIRLINE);
+
+        int activeIdx = backdrop.ordinal();
+        int targetX = x + activeIdx * pillW + 1;
+        int targetW = ((activeIdx == modes.length - 1) ? (x + totalW - (x + activeIdx * pillW)) : pillW) - 2;
+        float curX = backdropSlideX.step(targetX, 260.0f, 28.0f, dt);
+        float curW = backdropSlideW.step(targetW, 260.0f, 28.0f, dt);
+        StudioTheme.drawRoundedPanel(ctx, Math.round(curX), y + 1, Math.max(8, Math.round(curW)), h - 2, 3,
+                StudioTheme.SURFACE_ACTIVE, StudioTheme.HAIRLINE_STRONG);
+
         for (int i = 0; i < modes.length; i++) {
             BackdropMode mode = modes[i];
             int px = x + i * pillW;
@@ -373,101 +491,147 @@ public final class PlayerPreviewStage {
             if (hover) {
                 ctx.requestCursor(CursorTypes.POINTING_HAND);
             }
-            if (active) {
-                StudioTheme.drawRoundedPanel(ctx, px + 1, y + 1, pw - 2, h - 2, 2,
-                        StudioTheme.SURFACE_ACTIVE, StudioTheme.HAIRLINE_STRONG);
-            } else if (hover) {
-                StudioTheme.drawRoundedRect(ctx, px + 1, y + 1, pw - 2, h - 2, 2, StudioTheme.SURFACE_HOVER);
+            if (!active && hover) {
+                StudioTheme.drawRoundedRect(ctx, px + 1, y + 1, pw - 2, h - 2, 2, 0x18FFFFFF);
             }
             String label = I18n.get(mode.key);
             int color = active ? StudioTheme.TEXT_PRIMARY : (hover ? StudioTheme.TEXT_SECONDARY : StudioTheme.TEXT_MUTED);
             ctx.centeredText(font, label, px + pw / 2, y + (h - font.lineHeight) / 2 + 1, color);
 
-            interactivePills.add(new HitPill(px, y, pw, h, () -> backdrop = mode, active, label, StudioTheme.ACCENT));
+            interactivePills.add(new HitPill(px, y, pw, h, () -> backdrop = mode, active, label));
         }
     }
 
-    private void renderTierTesterStrip(GuiGraphicsExtractor ctx, Font font, Layout layout, int mouseX, int mouseY) {
+    private void renderTierTesterStrip(GuiGraphicsExtractor ctx, Font font, Layout layout, int mouseX, int mouseY, float dt) {
         int y = layout.testerY;
-        int h = 18;
+        int h = 20;
         int x = layout.testerX;
         int availW = layout.testerW;
 
-        List<HitPill> planned = new ArrayList<>();
         String realLabel = I18n.get("tt.preview.tier_real");
         int realW = Math.max(30, font.width(realLabel) + 10);
-        planned.add(new HitPill(0, y, realW, h, () -> tierMode = PreviewTierMode.REAL,
-                tierMode == PreviewTierMode.REAL, realLabel, StudioTheme.ACCENT));
-
         String htLtLabel = customLowTier ? "LT" : "HT";
         int htLtW = 24;
-        planned.add(new HitPill(0, y, htLtW, h, () -> {
-            if (tierMode == PreviewTierMode.REAL) {
-                tierMode = PreviewTierMode.CUSTOM;
-            } else {
-                customLowTier = !customLowTier;
-            }
-        }, tierMode == PreviewTierMode.CUSTOM, htLtLabel, StudioTheme.ACCENT));
+        int retW = 18;
+        int leftTrackW = realW + htLtW + retW;
 
-        int retW = 16;
-        planned.add(new HitPill(0, y, retW, h, () -> {
-            tierMode = PreviewTierMode.CUSTOM;
-            customRetired = !customRetired;
-        }, tierMode == PreviewTierMode.CUSTOM && customRetired, "R", StudioTheme.ACCENT));
+        int trackGap = 6;
+        int remaining = Math.max(75, availW - leftTrackW - trackGap);
+        int numW = Math.min(20, Math.max(15, remaining / 5));
+        int rightTrackW = numW * 5;
 
-        int fixedUsed = realW + htLtW + retW + 3 * 3 + 4;
-        int remaining = Math.max(70, availW - fixedUsed);
-        int numW = Math.min(20, Math.max(14, (remaining - 8) / 5));
+        int totalStripW = leftTrackW + trackGap + rightTrackW;
+        int leftTrackX = x + Math.max(0, (availW - totalStripW) / 2);
+        int rightTrackX = leftTrackX + leftTrackW + trackGap;
 
-        for (int n = 1; n <= 5; n++) {
-            final int num = n;
-            planned.add(new HitPill(0, y, numW, h, () -> {
-                tierMode = PreviewTierMode.CUSTOM;
-                customNumber = num;
-            }, tierMode == PreviewTierMode.CUSTOM && customNumber == num, Integer.toString(num), StudioTheme.ACCENT));
-        }
-
-        int totalStripW = fixedUsed + 5 * numW + 8;
-        int curX = x + Math.max(0, (availW - totalStripW) / 2);
-
-        for (int i = 0; i < planned.size(); i++) {
-            HitPill p = planned.get(i);
-            int gap = (i == 0 || i == 2) ? 5 : 2;
-            boolean hover = inside(mouseX, mouseY, curX, y, p.w, h);
+        // Left mode track: Oma | HT/LT | R
+        StudioTheme.drawPill(ctx, leftTrackX, y, leftTrackW, h, StudioTheme.SURFACE_SUBTLE, StudioTheme.HAIRLINE);
+        List<HitPill> leftPills = List.of(
+                new HitPill(leftTrackX, y, realW, h, () -> tierMode = PreviewTierMode.REAL,
+                        tierMode == PreviewTierMode.REAL, realLabel),
+                new HitPill(leftTrackX + realW, y, htLtW, h, () -> {
+                    if (tierMode == PreviewTierMode.REAL) {
+                        tierMode = PreviewTierMode.CUSTOM;
+                    } else {
+                        customLowTier = !customLowTier;
+                    }
+                }, tierMode == PreviewTierMode.CUSTOM, htLtLabel),
+                new HitPill(leftTrackX + realW + htLtW, y, retW, h, () -> {
+                    tierMode = PreviewTierMode.CUSTOM;
+                    customRetired = !customRetired;
+                }, tierMode == PreviewTierMode.CUSTOM && customRetired, "R")
+        );
+        for (int i = 0; i < leftPills.size(); i++) {
+            HitPill p = leftPills.get(i);
+            boolean hover = inside(mouseX, mouseY, p.x, y, p.w, h);
             if (hover) {
                 ctx.requestCursor(CursorTypes.POINTING_HAND);
             }
-            int fill = p.active
-                    ? StudioTheme.ACCENT_SURFACE
-                    : (hover ? StudioTheme.SURFACE_HOVER : StudioTheme.SURFACE_SUBTLE);
-            int border = p.active
-                    ? StudioTheme.ACCENT_BORDER
-                    : (hover ? StudioTheme.HAIRLINE_STRONG : StudioTheme.HAIRLINE);
+            if (p.active) {
+                StudioTheme.drawRoundedPanel(ctx, p.x + 1, y + 1, p.w - 2, h - 2, 3,
+                        StudioTheme.ACCENT_SURFACE, StudioTheme.ACCENT_BORDER);
+            } else if (hover) {
+                StudioTheme.drawRoundedRect(ctx, p.x + 1, y + 1, p.w - 2, h - 2, 3, StudioTheme.SURFACE_HOVER);
+            }
             int textColor = p.active
                     ? StudioTheme.TEXT_PRIMARY
                     : (hover ? StudioTheme.TEXT_SECONDARY : StudioTheme.TEXT_MUTED);
-            StudioTheme.drawPill(ctx, curX, y, p.w, h, fill, border);
-            ctx.centeredText(font, p.label, curX + p.w / 2, y + (h - font.lineHeight) / 2 + 1, textColor);
+            ctx.centeredText(font, p.label, p.x + p.w / 2, y + (h - font.lineHeight) / 2 + 1, textColor);
+            interactivePills.add(p);
+        }
 
-            interactivePills.add(new HitPill(curX, y, p.w, h, p.onClick, p.active, p.label, p.accentColor));
-            curX += p.w + gap;
+        // Right connected 1..5 segmented track
+        StudioTheme.drawPill(ctx, rightTrackX, y, rightTrackW, h, StudioTheme.SURFACE_SUBTLE, StudioTheme.HAIRLINE);
+        if (tierMode == PreviewTierMode.CUSTOM) {
+            int activeIdx = Math.max(0, Math.min(4, customNumber - 1));
+            int targetX = rightTrackX + activeIdx * numW + 1;
+            int targetW = numW - 2;
+            float curX = testerNumSlideX.step(targetX, 320.0f, 26.0f, dt);
+            float curW = testerNumSlideW.step(targetW, 320.0f, 26.0f, dt);
+            StudioTheme.drawRoundedPanel(ctx, Math.round(curX), y + 1, Math.max(8, Math.round(curW)), h - 2, 3,
+                    StudioTheme.ACCENT_SURFACE, StudioTheme.ACCENT_BORDER);
+        }
+        for (int n = 1; n <= 5; n++) {
+            final int num = n;
+            int px = rightTrackX + (n - 1) * numW;
+            boolean active = tierMode == PreviewTierMode.CUSTOM && customNumber == num;
+            boolean hover = inside(mouseX, mouseY, px, y, numW, h);
+            if (hover) {
+                ctx.requestCursor(CursorTypes.POINTING_HAND);
+            }
+            if (!active && hover) {
+                StudioTheme.drawRoundedRect(ctx, px + 1, y + 1, numW - 2, h - 2, 3, StudioTheme.SURFACE_HOVER);
+            }
+            int textColor = active
+                    ? StudioTheme.TEXT_PRIMARY
+                    : (hover ? StudioTheme.TEXT_SECONDARY : StudioTheme.TEXT_MUTED);
+            String label = Integer.toString(num);
+            ctx.centeredText(font, label, px + numW / 2, y + (h - font.lineHeight) / 2 + 1, textColor);
+            interactivePills.add(new HitPill(px, y, numW, h, () -> {
+                tierMode = PreviewTierMode.CUSTOM;
+                customNumber = num;
+            }, active, label));
         }
     }
 
     private void renderContextBar(GuiGraphicsExtractor ctx, Font font, int x, int y, int w, int h,
-                                  String tag, Component preview, int bgColor) {
-        StudioTheme.drawRoundedPanel(ctx, x, y, w, h, 3, bgColor, StudioTheme.HAIRLINE);
-        int tagW = Math.max(28, font.width(tag) + 8);
-        StudioTheme.drawRoundedRect(ctx, x + 3, y + 3, tagW, h - 6, 2, StudioTheme.SURFACE_ACTIVE);
-        ctx.centeredText(font, tag, x + 3 + tagW / 2, y + (h - font.lineHeight) / 2 + 1, StudioTheme.TEXT_MUTED);
+                                  String tag, Component preview, int bgColor, boolean active, boolean isTabBar) {
+        int barFill = active ? bgColor : 0x800B0D12;
+        int barBorder = active ? StudioTheme.HAIRLINE : 0xFF1A1D24;
+        StudioTheme.drawRoundedPanel(ctx, x, y, w, h, 3, barFill, barBorder);
+
+        int tagW = Math.max(34, font.width(tag) + 14);
+        int tagX = x + 3;
+        int tagY = y + 3;
+        int tagH = h - 6;
+        StudioTheme.drawRoundedRect(ctx, tagX, tagY, tagW, tagH, 2,
+                active ? StudioTheme.SURFACE_ACTIVE : StudioTheme.SURFACE_SUBTLE);
+        int dotColor = active ? StudioTheme.TEXT_SUCCESS : StudioTheme.TEXT_MUTED;
+        int dotY = y + h / 2 - 1;
+        ctx.fill(tagX + 4, dotY, tagX + 7, dotY + 3, dotColor);
+        ctx.text(font, tag, tagX + 10, y + (h - font.lineHeight) / 2 + 1,
+                active ? StudioTheme.TEXT_SECONDARY : StudioTheme.TEXT_MUTED, false);
 
         int textX = x + tagW + 8;
+        if (isTabBar) {
+            int headSize = 10;
+            int headX = textX;
+            int headY = y + (h - headSize) / 2;
+            int headBg = active ? 0xFF282D38 : 0xFF191C22;
+            int headBorder = active ? 0xFF3E4554 : 0xFF252932;
+            StudioTheme.drawRoundedPanel(ctx, headX, headY, headSize, headSize, 2, headBg, headBorder);
+            int eyeColor = active ? UiMotion.withAlpha(animatedTierAccent, 0xCC) : StudioTheme.TEXT_MUTED;
+            ctx.fill(headX + 2, headY + 4, headX + 4, headY + 6, eyeColor);
+            ctx.fill(headX + 6, headY + 4, headX + 8, headY + 6, eyeColor);
+            textX += headSize + 5;
+        }
+
         int maxTextW = Math.max(20, x + w - 6 - textX);
         ctx.enableScissor(textX, y, x + w - 4, y + h);
         ctx.text(font, preview, textX, y + (h - font.lineHeight) / 2 + 1, StudioTheme.TEXT_PRIMARY, false);
         ctx.disableScissor();
         if (font.width(preview) > maxTextW) {
-            ctx.fillGradient(x + w - 16, y + 1, x + w - 2, y + h - 1, 0x00101216, bgColor | 0xFF000000);
+            ctx.fillGradient(x + w - 16, y + 1, x + w - 2, y + h - 1, 0x00101216, barFill | 0xFF000000);
         }
     }
 
@@ -603,48 +767,50 @@ public final class PlayerPreviewStage {
 
     private Layout computeLayout(Font font) {
         int pad = 8;
-        int topY = stageY + pad;
-        int backdropH = 18;
-        int backdropW = Math.min(124, Math.max(96, stageW - 110));
-        if (stageW < 235) {
-            backdropW = 92;
-        }
-        int backdropX = stageX + stageW - pad - backdropW;
-        int backdropY = topY;
+        int row1Y = stageY + pad;
 
-        int meReserve = usingSelfProfile ? 0 : (Math.max(28, font.width(I18n.get("tt.preview.me")) + 10) + 4);
+        int meChipW = Math.max(30, font.width(I18n.get("tt.preview.me")) + 10);
+        int applyChipW = Math.max(28, font.width(I18n.get("tt.preview.apply_player")) + 10);
+        int reservedW = (!usingSelfProfile ? (meChipW + 4) : 0) + (hasPendingPlayerInput() ? (applyChipW + 4) : 0);
+
         int inputBoxX = stageX + pad;
-        int inputBoxY = topY;
-        int inputBoxW = Math.max(52, backdropX - inputBoxX - 6 - meReserve);
+        int inputBoxY = row1Y;
+        int inputBoxW = Math.max(54, stageW - pad * 2 - reservedW);
         int inputBoxH = 18;
-        int inputX = inputBoxX + 5;
+        int inputX = inputBoxX + 18;
         int inputY = inputBoxY + 5;
-        int inputW = Math.max(36, inputBoxW - 10);
+        int inputW = Math.max(32, inputBoxW - 24);
         int inputH = 10;
 
         int contextBarH = 20;
         int contextGap = 4;
         int contextTotalH = contextBarH * 2 + contextGap + 6;
-        int testerH = 20;
+        int testerH = 22;
 
         int viewportX = stageX + pad;
-        int viewportY = topY + 24;
+        int viewportY = row1Y + 22;
         int viewportW = stageW - pad * 2;
         int bottomAreaH = testerH + contextTotalH + 10;
-        int viewportH = Math.max(104, stageH - (viewportY - stageY) - bottomAreaH);
+        int viewportH = Math.max(106, stageH - (viewportY - stageY) - bottomAreaH);
 
-        int skinTopOffset = 23;
-        int skinBottomPad = 8;
-        int skinH = Math.max(72, viewportH - skinTopOffset - skinBottomPad);
-        int skinW = Math.min(viewportW - 16, Math.max(56, Math.round(skinH * 0.66f)));
+        // Overlaid translucent 3-way Backdrop switcher inside bottom of viewport
+        int backdropW = Math.min(viewportW - 12, 152);
+        int backdropH = 16;
+        int backdropX = viewportX + (viewportW - backdropW) / 2;
+        int backdropY = viewportY + viewportH - backdropH - 5;
+
+        int skinTopOffset = 22;
+        int skinBottomPad = 26;
+        int skinH = Math.max(60, viewportH - skinTopOffset - skinBottomPad);
+        int skinW = Math.min(viewportW - 16, Math.max(52, Math.round(skinH * 0.66f)));
         int skinX = viewportX + (viewportW - skinW) / 2;
         int skinY = viewportY + skinTopOffset;
 
         int testerX = viewportX;
-        int testerY = viewportY + viewportH + 6;
+        int testerY = viewportY + viewportH + 5;
         int testerW = viewportW;
 
-        int contextTop = testerY + testerH + 6;
+        int contextTop = testerY + testerH + 5;
         int contextX = viewportX;
         int contextW = viewportW;
         int tabBarY = contextTop;
@@ -653,6 +819,7 @@ public final class PlayerPreviewStage {
         return new Layout(
                 inputBoxX, inputBoxY, inputBoxW, inputBoxH,
                 inputX, inputY, inputW, inputH,
+                meChipW, applyChipW,
                 backdropX, backdropY, backdropW, backdropH,
                 viewportX, viewportY, viewportW, viewportH,
                 skinX, skinY, skinW, skinH,
@@ -674,6 +841,13 @@ public final class PlayerPreviewStage {
             }
         }
         return "Steve";
+    }
+
+    private static String stripRetiredPrefix(@Nullable String tier) {
+        if (tier == null) {
+            return "";
+        }
+        return tier.startsWith("R") ? tier.substring(1) : tier;
     }
 
     private static boolean isTierCode(@Nullable String code) {
@@ -704,6 +878,7 @@ public final class PlayerPreviewStage {
     private record Layout(
             int inputBoxX, int inputBoxY, int inputBoxW, int inputBoxH,
             int inputX, int inputY, int inputW, int inputH,
+            int meChipW, int applyChipW,
             int backdropX, int backdropY, int backdropW, int backdropH,
             int viewportX, int viewportY, int viewportW, int viewportH,
             int skinX, int skinY, int skinW, int skinH,
