@@ -46,14 +46,14 @@ public final class TierDisplayResolver {
         return best;
     }
 
-    static String canonicalSelectedKit(String selectedKit) {
+    public static String canonicalSelectedKit(String selectedKit) {
         if (selectedKit == null || selectedKit.isBlank() || "all".equalsIgnoreCase(selectedKit.trim())) {
             return "All";
         }
         return TierUtils.canonicalKit(selectedKit);
     }
 
-    static String baseTier(String tier) {
+    public static String baseTier(String tier) {
         if (tier == null) return null;
         return tier.startsWith("R") ? tier.substring(1) : tier;
     }

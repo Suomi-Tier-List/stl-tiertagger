@@ -1,8 +1,8 @@
 package com.tiertagger;
 
 import com.mojang.brigadier.arguments.StringArgumentType;
-import com.tiertagger.config.AdvancedConfigScreen;
 import com.tiertagger.config.ConfigManager;
+import com.tiertagger.drawer.SettingsDrawerScreen;
 import com.tiertagger.net.RankService;
 import com.tiertagger.screen.SttPlayerLookupScreen;
 import com.tiertagger.screen.FirstRunGuideScreen;
@@ -11,6 +11,8 @@ import com.tiertagger.update.UpdateChecker;
 import com.tiertagger.update.UpdateFinisher;
 import com.tiertagger.update.UpdateStatusScreen;
 import com.tiertagger.util.GameProfileCompat;
+import com.tiertagger.wheel.HoldKeyTracker;
+import com.tiertagger.wheel.KitWheelOverlay;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
@@ -18,11 +20,13 @@ import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Player;
@@ -62,8 +66,11 @@ public class TierTaggerClient implements ClientModInitializer {
         nametagCache.put(key, value);
     }
 
-    private KeyMapping openMenuKey;
-    private Screen queuedScreen;
+    /** Presses shorter than this open the settings drawer, longer ones open the kit wheel. */
+    private static final long WHEEL_HOLD_MILLIS = 180L;
+    private static final HoldKeyTracker MENU_KEY_TRACKER = new HoldKeyTracker(WHEEL_HOLD_MILLIS);
+    private static KeyMapping openMenuKey;
+    private static Screen queuedScreen;
     private UpdateFinisher.PreviousUpdateStatus previousUpdateStatus;
     private long updaterStatusScreenshotAfterNanos = Long.MAX_VALUE;
     private int playerListSyncTicks;
@@ -97,6 +104,10 @@ public class TierTaggerClient implements ClientModInitializer {
                 GLFW.GLFW_KEY_K,
                 KeyMapping.Category.register(Identifier.fromNamespaceAndPath("suomitiertagger", "suomitiertagger"))
         ));
+
+        HudElementRegistry.addLast(
+                Identifier.fromNamespaceAndPath("suomitiertagger", "kit_wheel"),
+                (context, tickCounter) -> KitWheelOverlay.getInstance().render(context));
 
         ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
             if (screen instanceof net.minecraft.client.gui.screens.TitleScreen
@@ -132,19 +143,19 @@ public class TierTaggerClient implements ClientModInitializer {
                             })
                             .executes(ctx -> {
                                 String playerName = StringArgumentType.getString(ctx, "player");
-                                displayPlayerTiers(playerName);
+                                displayPlayerTiers(playerName, null);
                                 return 1;
                             })
                     )
                     .then(ClientCommands.literal("config")
                         .executes(ctx -> {
-                            queuedScreen = new AdvancedConfigScreen(null);
+                            queuedScreen = new SettingsDrawerScreen();
                             return 1;
                         })
                     )
                     .then(ClientCommands.literal("settings")
                         .executes(ctx -> {
-                            queuedScreen = new AdvancedConfigScreen(null);
+                            queuedScreen = new SettingsDrawerScreen();
                             return 1;
                         })
                     )
@@ -190,16 +201,11 @@ public class TierTaggerClient implements ClientModInitializer {
                 playerListSyncTicks = 0;
                 syncOnlinePlayers();
             }
-            while (openMenuKey != null && openMenuKey.consumeClick()) {
-                if (MC.gui.screen() == null) {
-                    MC.gui.setScreen(new AdvancedConfigScreen(null));
-                }
-            }
-
             if (queuedScreen != null) {
                 client.gui.setScreen(queuedScreen);
                 queuedScreen = null;
             }
+            dropAbandonedDraft(client.gui.screen());
 
             if (System.nanoTime() >= updaterStatusScreenshotAfterNanos
                     && client.gui.screen() instanceof UpdateStatusScreen
@@ -238,6 +244,36 @@ public class TierTaggerClient implements ClientModInitializer {
                 }
             }
         });
+    }
+
+    /** Called once per frame from the mouse handler. */
+    public static void pollMenuKey() {
+        if (openMenuKey == null) return;
+        boolean clicked = false;
+        while (openMenuKey.consumeClick()) clicked = true;
+        boolean blocked = MC.gui.screen() != null || MC.player == null;
+        KitWheelOverlay wheel = KitWheelOverlay.getInstance();
+        switch (MENU_KEY_TRACKER.update(openMenuKey.isDown(), clicked, blocked, System.nanoTime() / 1_000_000L)) {
+            case TAP -> queuedScreen = new SettingsDrawerScreen();
+            case HOLD_START -> {
+                if (!MC.gui.hud.isHidden()) wheel.open();
+            }
+            case HOLD_END -> wheel.release();
+            case HOLD_CANCEL -> wheel.cancel();
+            case NONE -> { }
+        }
+    }
+
+    /** Unsaved settings must not outlive the screens that can still save them. */
+    private static void dropAbandonedDraft(@Nullable Screen screen) {
+        if (!ConfigManager.isDrafting() || KitWheelOverlay.getInstance().isOpen()
+                || screen instanceof SettingsDrawerScreen || screen instanceof SttPlayerLookupScreen) return;
+        ConfigManager.discardDraft();
+        clearNametagCache();
+    }
+
+    public static boolean isMenuKey(KeyEvent event) {
+        return openMenuKey != null && openMenuKey.matches(event);
     }
 
     private static void syncOnlinePlayers() {
@@ -289,7 +325,7 @@ public class TierTaggerClient implements ClientModInitializer {
         MC.player.sendSystemMessage(text);
     }
 
-    private static String formatDuration(long millis) {
+    public static String formatDuration(long millis) {
         long seconds = Math.max(0, millis / 1_000);
         long days = seconds / 86_400;
         long hours = (seconds % 86_400) / 3_600;
@@ -301,7 +337,8 @@ public class TierTaggerClient implements ClientModInitializer {
         return net.minecraft.client.resources.language.I18n.get("tt.duration.seconds", remainingSeconds);
     }
 
-    private void displayPlayerTiers(String playerName) {
+    /** @param parent screen to return to afterwards, or null to go back to the game */
+    public static void displayPlayerTiers(String playerName, @Nullable Screen parent) {
         if (MC == null) return;
         String resolvedName = resolveSttPlayerName(playerName);
         // The service reuses a current cached profile and fetches only a missing
@@ -309,8 +346,10 @@ public class TierTaggerClient implements ClientModInitializer {
         RankService.getInstance().refreshPlayerNow(resolvedName).whenComplete((success, error) -> {
             if (MC != null) {
                 MC.execute(() -> {
+                    // The player closed the drawer while the lookup was loading.
+                    if (parent != null && MC.gui.screen() != parent) return;
                     SttPlayerLookupScreen.ResultData result = SttPlayerLookupScreen.buildResult(MC, resolvedName);
-                    SttPlayerLookupScreen lookupScreen = new SttPlayerLookupScreen(result);
+                    SttPlayerLookupScreen lookupScreen = new SttPlayerLookupScreen(result, parent);
                     queuedScreen = lookupScreen;
                 });
             }
