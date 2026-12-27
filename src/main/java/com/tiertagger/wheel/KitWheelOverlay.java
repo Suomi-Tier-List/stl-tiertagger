@@ -30,8 +30,6 @@ public final class KitWheelOverlay {
     private static final double DEAD_ZONE = 28.0;
     private static final double MAX_REACH = 90.0;
     private static final float OPEN_SECONDS = 0.12f;
-    /** Slices let a little of the world through, so the player still notices what moves behind them. */
-    private static final float SLICE_OPACITY = 0.94f;
     private static final int CHIP_HEIGHT = 11;
 
     private final KitWheelTextures textures = new KitWheelTextures();
@@ -129,8 +127,8 @@ public final class KitWheelOverlay {
         for (int i = 0; i < glow.length; i++) {
             glow[i] = UiMotion.damp(glow[i], i == aimedSlice ? 1f : 0f, 30f, dt);
             String kit = KitWheelModel.KITS.get(i);
-            int tile = UiMotion.lerpColor(KitPalette.tile(kit, ownTiers[i]), KitPalette.aimedTile(kit), glow[i]);
-            textures.drawSlice(ctx, i, cx, cy, UiMotion.scaleAlpha(tile, SLICE_OPACITY * eased));
+            int tile = UiMotion.lerpColor(KitPalette.tile(kit), KitPalette.aimedTile(kit), glow[i]);
+            textures.drawSlice(ctx, i, cx, cy, UiMotion.scaleAlpha(tile, eased));
             if (glow[i] > 0.02f) {
                 textures.drawRim(ctx, i, cx, cy, UiMotion.scaleAlpha(KitPalette.TEXT, glow[i] * eased));
             }
@@ -143,14 +141,13 @@ public final class KitWheelOverlay {
 
     private void renderSlices(GuiGraphicsExtractor ctx, Font font, int cx, int cy, int radius, boolean roomy, float alpha) {
         int icon = roomy ? 24 : 18;
+        int ink = UiMotion.scaleAlpha(KitPalette.TEXT, alpha);
         for (int i = 0; i < KitWheelModel.KITS.size(); i++) {
             boolean chip = roomy && ownTiers[i] != null;
             int blockHeight = icon + 11 + (chip ? 4 + CHIP_HEIGHT : 0);
             double angle = KitWheelModel.centreAngle(i);
             int x = cx + (int) Math.round(Math.sin(angle) * radius);
             int y = cy - (int) Math.round(Math.cos(angle) * radius) - blockHeight / 2;
-            int rest = ownTiers[i] == null ? KitPalette.TEXT_IDLE : KitPalette.TEXT;
-            int ink = UiMotion.scaleAlpha(UiMotion.lerpColor(rest, KitPalette.TEXT, glow[i]), alpha);
             String kit = KitWheelModel.KITS.get(i);
             int iconY = y - Math.round(2 * glow[i]);
             KitIcons.drawShadow(ctx, kit, x - icon / 2, iconY + 1, icon, UiMotion.scaleAlpha(KitPalette.ICON_SHADOW, alpha));
