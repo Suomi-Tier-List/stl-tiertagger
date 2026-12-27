@@ -27,6 +27,8 @@ public final class ConfigManager {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final int CURRENT_CONFIG_VERSION = 10;
     private static ConfigData cached;
+    /** Last saved state while unsaved changes are being previewed, otherwise null. */
+    private static ConfigData draftBase;
 
     private ConfigManager() {}
 
@@ -65,6 +67,43 @@ public final class ConfigManager {
         return cached;
     }
 
+    /**
+     * Starts a draft: every setter applies at once, so the world, tab list and chat show the change,
+     * but nothing is written to disk until {@link #commitDraft()}.
+     */
+    public static synchronized void beginDraft() {
+        if (draftBase == null) draftBase = copyOf(get());
+    }
+
+    public static synchronized boolean isDrafting() {
+        return draftBase != null;
+    }
+
+    public static synchronized boolean isDraftChanged() {
+        return draftBase != null && !GSON.toJsonTree(draftBase).equals(GSON.toJsonTree(get()));
+    }
+
+    public static synchronized void commitDraft() {
+        if (draftBase == null) return;
+        draftBase = null;
+        persist(get());
+    }
+
+    public static synchronized void discardDraft() {
+        if (draftBase == null) return;
+        cached = draftBase;
+        draftBase = null;
+    }
+
+    static synchronized void useInMemory(ConfigData data) {
+        cached = data;
+        draftBase = null;
+    }
+
+    private static ConfigData copyOf(ConfigData data) {
+        return GSON.fromJson(GSON.toJson(data), ConfigData.class);
+    }
+
     public static synchronized void setSelectedKit(String kit) {
         ConfigData d = get();
         d.selectedKit = kit;
@@ -95,6 +134,18 @@ public final class ConfigManager {
     
     public static synchronized SlotPosition getSlotAPosition() {
         return parseSlotPosition(get().slotAPosition, SlotPosition.LEFT);
+    }
+
+    public static synchronized void setShowSelf(boolean show) {
+        ConfigData d = get(); d.showSelf = show; persist(d);
+    }
+
+    public static synchronized boolean isShowSelf() {
+        return !Boolean.FALSE.equals(get().showSelf);
+    }
+
+    public static synchronized void setRefreshMinutes(int minutes) {
+        ConfigData d = get(); d.refreshMinutes = minutes; persist(d);
     }
 
     public static synchronized void setSlotAPosition(SlotPosition pos) {
@@ -197,7 +248,7 @@ public final class ConfigManager {
     }
 
     static ConfigData withPreset(ConfigData current, TierColorPreset preset) {
-        ConfigData next = GSON.fromJson(GSON.toJson(current), ConfigData.class);
+        ConfigData next = copyOf(current);
         next.tierColors = new LinkedHashMap<>(next.tierColors);
         next.tierColors.putAll(preset.colors());
         next.onboardingComplete = true;
@@ -227,9 +278,11 @@ public final class ConfigManager {
 
     public static synchronized void clearCache() {
         cached = null;
+        draftBase = null;
     }
 
     private static void persist(ConfigData d) {
+        if (draftBase != null) return;
         try {
             Path cfgDir = FabricLoader.getInstance().getConfigDir();
             Path cfgFile = cfgDir.resolve(FILE_NAME);

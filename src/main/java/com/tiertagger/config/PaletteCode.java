@@ -32,6 +32,10 @@ public final class PaletteCode {
     private PaletteCode() {
     }
 
+    public static String defaultFor(String key) {
+        return FALLBACK_DEFAULTS.get(key);
+    }
+
     public static String encode(Map<String, String> colors) {
         StringBuilder sb = new StringBuilder(PREFIX);
         for (int i = 0; i < CANONICAL_KEYS.size(); i++) {
