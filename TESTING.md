@@ -15,10 +15,14 @@ test-client-only and is not bundled into the TierTagger release JAR.
 
 1. Confirm `SuomiTierTagger` appears in the loaded mod list.
 2. Join a world or server.
-3. Press `K` and check every settings tab.
-4. Run `/stt status`, `/stt refresh`, and `/stt <player>`.
-5. Check nametags, player list, and chat tier rendering.
-6. Inspect `run-test/logs/latest.log` if anything fails.
+3. Hold `K`: the kit wheel opens. Keep walking, aim at a kit and release; the kit
+   changes. Release in the middle and nothing changes.
+4. Tap `K`: the settings drawer opens on the right. Open every section, check that
+   changes show in the world at once, and that Undo and closing without saving
+   bring the old settings back.
+5. Run `/stt status`, `/stt refresh`, and `/stt <player>`.
+6. Check nametags, player list, and chat tier rendering.
+7. Inspect `run-test/logs/latest.log` if anything fails.
 
 Run unit tests without launching Minecraft:
 

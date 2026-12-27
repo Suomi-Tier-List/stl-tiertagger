@@ -45,14 +45,6 @@ loom {
     }
 }
 
-sourceSets {
-    main {
-        java {
-            srcDir 'src/versioned/modern_latest/java'
-        }
-    }
-}
-
 dependencies {
     minecraft "com.mojang:minecraft:${project.minecraft_version}"
 
