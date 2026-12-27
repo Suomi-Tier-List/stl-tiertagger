@@ -5,7 +5,6 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.network.chat.Component;
-import net.minecraft.util.Mth;
 
 public final class StudioTheme {
     public static final int SCRIM             = 0x8C080A0F;
@@ -61,7 +60,7 @@ public final class StudioTheme {
     }
 
     public static void drawElevatedShadow(GuiGraphicsExtractor ctx, int x, int y, int w, int h, int radius, int level) {
-        int clamped = Mth.clamp(level, 1, 3);
+        int clamped = Math.clamp(level, 1, 3);
         if (clamped >= 3) {
             drawRoundedRect(ctx, x - 3, y + 3, w + 6, h + 6, Math.min(4, radius + 1), 0x1A000000);
         }
@@ -360,7 +359,7 @@ public final class StudioTheme {
 
     public static void drawStudioButton(GuiGraphicsExtractor ctx, Font font, Button button,
                                         boolean primary, boolean danger, float hoverAmt, boolean showFocusRing) {
-        if (button == null || !button.visible) {
+        if (button == null || !button.isVisible()) {
             return;
         }
         boolean hovered = button.isHovered() && button.active;

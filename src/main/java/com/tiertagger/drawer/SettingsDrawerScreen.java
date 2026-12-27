@@ -138,7 +138,7 @@ public final class SettingsDrawerScreen extends Screen {
     private void buildHeader() {
         addWidget(new DrawerButton(width - PAD - 16, 5, 20, 18, tr("tt.action.close"), null,
                 (ctx, b, on) -> drawCross(ctx, b.getX() + 6, b.getY() + 5,
-                        b.isHoveredOrFocused() ? HudTheme.ICE : HudTheme.MUTED), this::onClose));
+                        b.isHighlighted() ? HudTheme.ICE : HudTheme.MUTED), this::onClose));
 
         searchBox = field(innerLeft() + 5, 30, innerWidth() - 10, tr("tt.drawer.search"));
         searchBox.setHint(tr("tt.drawer.search").copy().withColor(HudTheme.OFF & 0xFFFFFF));
@@ -445,12 +445,12 @@ public final class SettingsDrawerScreen extends Screen {
     // ---- painting ----
 
     @Override
-    public void extractBackground(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta) {
+    public void extractBackground(GuiGraphicsExtractor ctx) {
         // No dimming or blur: the world behind the drawer is the live preview.
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta) {
+    public void extractRenderState(GuiGraphicsExtractor ctx) {
         if (rebuildQueued) {
             rebuildQueued = false;
             rebuildKeepingFocus();
@@ -477,7 +477,7 @@ public final class SettingsDrawerScreen extends Screen {
             AbstractWidget widget = placed.widget();
             if (widget.getBottom() + 5 < viewTop() || widget.getY() - 5 > viewBottom()) continue;
             if (widget instanceof EditBox box) paintField(ctx, box);
-            widget.extractRenderState(ctx, mouseX, mouseY, delta);
+            widget.extractRenderState(ctx);
         }
         ctx.disableScissor();
         paintScrollbar(ctx);
@@ -488,7 +488,7 @@ public final class SettingsDrawerScreen extends Screen {
         paintFooter(ctx);
         for (GuiEventListener child : children()) {
             if (child instanceof AbstractWidget widget && !isContent(widget)) {
-                widget.extractRenderState(ctx, mouseX, mouseY, delta);
+                widget.extractRenderState(ctx);
             }
         }
         pose.popMatrix();

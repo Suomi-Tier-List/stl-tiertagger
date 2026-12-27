@@ -13,11 +13,11 @@ import java.util.concurrent.CompletableFuture;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.resources.language.I18n;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -155,11 +155,11 @@ public class UpdateAvailableScreen extends Screen {
 
     private void setInitialButtonsVisible(boolean visible) {
         if (ignoreButton != null) {
-            ignoreButton.visible = visible;
+            ignoreButton.setVisible(visible);
             ignoreButton.active = visible;
         }
         if (updateButton != null) {
-            updateButton.visible = visible;
+            updateButton.setVisible(visible);
             updateButton.active = visible;
         }
     }
@@ -194,12 +194,12 @@ public class UpdateAvailableScreen extends Screen {
     }
 
     @Override
-    public void extractBackground(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+    public void extractBackground(GuiGraphicsExtractor context) {
         // StudioTheme scrim replaces vanilla background.
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+    public void extractRenderState(GuiGraphicsExtractor context) {
         long now = System.nanoTime();
         float dt = UiMotion.deltaSeconds(lastFrameNanos, now);
         lastFrameNanos = now;
@@ -231,7 +231,7 @@ public class UpdateAvailableScreen extends Screen {
         // Header logo + title
         int logoX = x + 12;
         int logoY = y + (HEADER_HEIGHT - 18) / 2;
-        context.blit(RenderPipelines.GUI_TEXTURED, LOGO_TEXTURE,
+        context.blit(GuiPipeline.TEXTURED, LOGO_TEXTURE,
                 logoX, logoY, 0f, 0f, 18, 18, 256, 256, 256, 256);
         context.text(this.font, Component.translatable("tt.update.title"),
                 logoX + 26, y + (HEADER_HEIGHT - this.font.lineHeight) / 2 + 1,
@@ -253,7 +253,7 @@ public class UpdateAvailableScreen extends Screen {
             StudioTheme.drawPill(context, segX, barY + 1, segW, barH - 2, StudioTheme.ACCENT, StudioTheme.ACCENT_HOVER);
 
             drawWrappedStatus(context, bodyX, barY + 20, bodyW, StudioTheme.TEXT_SECONDARY, true);
-        } else if (exitButton != null && exitButton.visible) {
+        } else if (exitButton != null && exitButton.isVisible()) {
             renderStatusBanner(context, bodyX, bodyTop, bodyW, footerTop - bodyTop - 10, false);
         } else {
             // Available update info + version pills
@@ -290,7 +290,7 @@ public class UpdateAvailableScreen extends Screen {
             }
         }
 
-        super.extractRenderState(context, mouseX, mouseY, delta);
+        super.extractRenderState(context);
         drawStudioButton(context, ignoreButton, false, dt);
         drawStudioButton(context, updateButton, true, dt);
         drawStudioButton(context, exitButton, true, dt);
@@ -298,7 +298,7 @@ public class UpdateAvailableScreen extends Screen {
     }
 
     private void drawStudioButton(GuiGraphicsExtractor context, Button btn, boolean primary, float dt) {
-        if (btn == null || !btn.visible) {
+        if (btn == null || !btn.isVisible()) {
             return;
         }
         boolean hovered = btn.isHovered() && btn.active;

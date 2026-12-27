@@ -52,7 +52,7 @@ final class DrawerButton extends AbstractButton {
     }
 
     @Override
-    protected void extractContents(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta) {
+    protected void extractContents(GuiGraphicsExtractor ctx) {
         long now = System.nanoTime();
         on = UiMotion.damp(on, isOn() ? 1f : 0f, 24f, UiMotion.deltaSeconds(lastFrameNanos, now));
         lastFrameNanos = now;

@@ -1,10 +1,10 @@
 package com.tiertagger.wheel;
 
 import com.mojang.blaze3d.platform.NativeImage;
+import com.tiertagger.ui.PaintedTexture;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.resources.Identifier;
 
 /**
@@ -54,7 +54,7 @@ final class KitWheelTextures {
         Shape shape = shapes[index];
         int texelWidth = shape.width() * TEXELS_PER_PIXEL;
         int texelHeight = shape.height() * TEXELS_PER_PIXEL;
-        ctx.blit(RenderPipelines.GUI_TEXTURED, shape.id(), cx + shape.x(), cy + shape.y(), 0f, 0f,
+        ctx.blit(GuiPipeline.TEXTURED, shape.id(), cx + shape.x(), cy + shape.y(), 0f, 0f,
                 shape.width(), shape.height(), texelWidth, texelHeight, texelWidth, texelHeight, argb);
     }
 
@@ -63,6 +63,11 @@ final class KitWheelTextures {
         Shape shape = index == HUB
                 ? new Shape(id, -inner, -inner, inner * 2, inner * 2)
                 : sliceBox(id, index % SLICES);
+        PaintedTexture.register(id, () -> paint(index, shape));
+        return shape;
+    }
+
+    private NativeImage paint(int index, Shape shape) {
         NativeImage image = new NativeImage(NativeImage.Format.RGBA,
                 shape.width() * TEXELS_PER_PIXEL, shape.height() * TEXELS_PER_PIXEL, true);
         for (int py = 0; py < image.getHeight(); py++) {
@@ -72,9 +77,7 @@ final class KitWheelTextures {
                 put(image, px, py, inside(index, x, y));
             }
         }
-        DynamicTexture texture = new DynamicTexture(() -> "tiertagger_kit_wheel_" + index, image);
-        Minecraft.getInstance().getTextureManager().register(id, texture);
-        return shape;
+        return image;
     }
 
     /** Distance from a point to the edge of a shape, negative outside it. */

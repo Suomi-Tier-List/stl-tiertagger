@@ -2,16 +2,16 @@ package com.tiertagger.drawer;
 
 import com.mojang.blaze3d.platform.NativeImage;
 import com.tiertagger.ui.HudTheme;
+import com.tiertagger.ui.PaintedTexture;
 import com.tiertagger.util.HexColor;
 import java.util.function.IntConsumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.narration.NarratedElementType;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.client.sounds.SoundManager;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -31,8 +31,8 @@ final class ColorField extends AbstractWidget {
     private float saturation;
     private float brightness;
     private Drag drag = Drag.NONE;
-    private DynamicTexture shadeTexture;
-    private DynamicTexture hueTexture;
+    private boolean hueRegistered;
+    /** Hue the registered shade texture was painted for, negative while there is none. */
     private float paintedHue = -1f;
 
     ColorField(int x, int y, int width, int height, Component message, int rgb, IntConsumer onChange) {
@@ -55,13 +55,13 @@ final class ColorField extends AbstractWidget {
     }
 
     @Override
-    protected void extractWidgetRenderState(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta) {
+    protected void extractWidgetRenderState(GuiGraphicsExtractor ctx) {
         paint();
         int x = getX();
         int y = getY();
         int hueX = x + shadeWidth + GAP;
-        ctx.blit(RenderPipelines.GUI_TEXTURED, SHADE_ID, x, y, 0f, 0f, shadeWidth, height, shadeWidth, height);
-        ctx.blit(RenderPipelines.GUI_TEXTURED, HUE_ID, hueX, y, 0f, 0f, HUE_WIDTH, height, HUE_WIDTH, height);
+        ctx.blit(GuiPipeline.TEXTURED, SHADE_ID, x, y, 0f, 0f, shadeWidth, height, shadeWidth, height);
+        ctx.blit(GuiPipeline.TEXTURED, HUE_ID, hueX, y, 0f, 0f, HUE_WIDTH, height, HUE_WIDTH, height);
 
         int markX = x + Math.round(saturation * (shadeWidth - 1));
         int markY = y + Math.round((1f - brightness) * (height - 1));
@@ -106,44 +106,42 @@ final class ColorField extends AbstractWidget {
     }
 
     private void paint() {
-        var textures = Minecraft.getInstance().getTextureManager();
-        if (hueTexture == null) {
-            NativeImage image = new NativeImage(NativeImage.Format.RGBA, HUE_WIDTH, height, false);
-            for (int py = 0; py < height; py++) {
-                int argb = java.awt.Color.HSBtoRGB(py / (float) (height - 1), 1f, 1f);
-                for (int px = 0; px < HUE_WIDTH; px++) image.setPixel(px, py, argb);
-            }
-            hueTexture = new DynamicTexture(() -> "tiertagger_hue", image);
-            textures.register(HUE_ID, hueTexture);
+        if (!hueRegistered) {
+            PaintedTexture.register(HUE_ID, this::paintHues);
+            hueRegistered = true;
         }
-        if (shadeTexture != null && paintedHue == hue) return;
-        if (shadeTexture == null) {
-            NativeImage image = new NativeImage(NativeImage.Format.RGBA, shadeWidth, height, false);
-            paintShades(image);
-            shadeTexture = new DynamicTexture(() -> "tiertagger_shade", image);
-            textures.register(SHADE_ID, shadeTexture);
-        } else {
-            paintShades(shadeTexture.getPixels());
-            shadeTexture.upload();
-        }
+        if (paintedHue == hue) return;
+        float shadeHue = hue;
+        PaintedTexture.register(SHADE_ID, () -> paintShades(shadeHue));
         paintedHue = hue;
     }
 
-    private void paintShades(NativeImage image) {
+    private NativeImage paintHues() {
+        NativeImage image = new NativeImage(NativeImage.Format.RGBA, HUE_WIDTH, height, false);
+        for (int py = 0; py < height; py++) {
+            int argb = java.awt.Color.HSBtoRGB(py / (float) (height - 1), 1f, 1f);
+            for (int px = 0; px < HUE_WIDTH; px++) image.setPixel(px, py, argb);
+        }
+        return image;
+    }
+
+    private NativeImage paintShades(float shadeHue) {
+        NativeImage image = new NativeImage(NativeImage.Format.RGBA, shadeWidth, height, false);
         for (int py = 0; py < height; py++) {
             float b = 1f - py / (float) (height - 1);
             for (int px = 0; px < shadeWidth; px++) {
-                image.setPixel(px, py, java.awt.Color.HSBtoRGB(hue, px / (float) (shadeWidth - 1), b));
+                image.setPixel(px, py, java.awt.Color.HSBtoRGB(shadeHue, px / (float) (shadeWidth - 1), b));
             }
         }
+        return image;
     }
 
     void release() {
         var textures = Minecraft.getInstance().getTextureManager();
-        if (hueTexture != null) textures.release(HUE_ID);
-        if (shadeTexture != null) textures.release(SHADE_ID);
-        hueTexture = null;
-        shadeTexture = null;
+        if (hueRegistered) textures.release(HUE_ID);
+        if (paintedHue >= 0f) textures.release(SHADE_ID);
+        hueRegistered = false;
+        paintedHue = -1f;
     }
 
     @Override

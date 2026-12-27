@@ -5,11 +5,11 @@ import com.tiertagger.ui.StudioTheme;
 import com.tiertagger.ui.UiMotion;
 import java.nio.file.Path;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 
@@ -83,12 +83,12 @@ public final class UpdateStatusScreen extends Screen {
     }
 
     @Override
-    public void extractBackground(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+    public void extractBackground(GuiGraphicsExtractor context) {
         // StudioTheme scrim replaces vanilla background.
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+    public void extractRenderState(GuiGraphicsExtractor context) {
         long now = System.nanoTime();
         float dt = UiMotion.deltaSeconds(lastFrameNanos, now);
         lastFrameNanos = now;
@@ -119,7 +119,7 @@ public final class UpdateStatusScreen extends Screen {
 
         int logoX = x + 12;
         int logoY = y + (HEADER_HEIGHT - 18) / 2;
-        context.blit(RenderPipelines.GUI_TEXTURED, LOGO_TEXTURE,
+        context.blit(GuiPipeline.TEXTURED, LOGO_TEXTURE,
                 logoX, logoY, 0f, 0f, 18, 18, 256, 256, 256, 256);
         context.text(this.font, Component.translatable("tt.update.status.title"),
                 logoX + 26, y + (HEADER_HEIGHT - this.font.lineHeight) / 2 + 1,
@@ -194,7 +194,7 @@ public final class UpdateStatusScreen extends Screen {
             }
         }
 
-        super.extractRenderState(context, mouseX, mouseY, delta);
+        super.extractRenderState(context);
         if (dismissButton != null) {
             boolean hovered = dismissButton.isHovered() && dismissButton.active;
             dismissHover = UiMotion.damp(dismissHover, hovered ? 1.0f : 0.0f, 18.0f, dt);

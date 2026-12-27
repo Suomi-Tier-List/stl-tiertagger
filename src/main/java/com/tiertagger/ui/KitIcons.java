@@ -3,7 +3,7 @@ package com.tiertagger.ui;
 import com.tiertagger.wheel.KitWheelModel;
 import java.util.Map;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.resources.Identifier;
 
 public final class KitIcons {
@@ -25,7 +25,7 @@ public final class KitIcons {
     public static void draw(GuiGraphicsExtractor ctx, String kit, int x, int y, int size, int argb) {
         Identifier texture = TEXTURES.get(kit);
         if (texture != null) {
-            ctx.blit(RenderPipelines.GUI_TEXTURED, texture, x, y, 0f, 0f, size, size,
+            ctx.blit(GuiPipeline.TEXTURED, texture, x, y, 0f, 0f, size, size,
                     TEXTURE_SIZE, TEXTURE_SIZE, TEXTURE_SIZE, TEXTURE_SIZE, (argb & 0xFF000000) | 0xFFFFFF);
             return;
         }
@@ -46,7 +46,7 @@ public final class KitIcons {
     public static void drawShadow(GuiGraphicsExtractor ctx, String kit, int x, int y, int size, int argb) {
         Identifier texture = TEXTURES.get(kit);
         if (texture == null) return;
-        ctx.blit(RenderPipelines.GUI_TEXTURED, texture, x, y, 0f, 0f, size, size,
+        ctx.blit(GuiPipeline.TEXTURED, texture, x, y, 0f, 0f, size, size,
                 TEXTURE_SIZE, TEXTURE_SIZE, TEXTURE_SIZE, TEXTURE_SIZE, argb);
     }
 

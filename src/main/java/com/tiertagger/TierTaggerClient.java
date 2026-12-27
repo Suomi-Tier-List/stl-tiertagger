@@ -108,7 +108,7 @@ public class TierTaggerClient implements ClientModInitializer {
 
         HudElementRegistry.addLast(
                 Identifier.fromNamespaceAndPath("suomitiertagger", "kit_wheel"),
-                (context, tickCounter) -> KitWheelOverlay.getInstance().render(context));
+                context -> KitWheelOverlay.getInstance().render(context));
 
         ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
             if (screen instanceof net.minecraft.client.gui.screens.TitleScreen

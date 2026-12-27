@@ -11,11 +11,11 @@ import com.tiertagger.ui.UiMotion;
 import java.util.IdentityHashMap;
 import java.util.Map;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.resources.language.I18n;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FontDescription;
@@ -113,12 +113,12 @@ public final class FirstRunGuideScreen extends Screen {
     }
 
     @Override
-    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
+    public void extractBackground(GuiGraphicsExtractor graphics) {
         // StudioTheme scrim replaces vanilla background.
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
+    public void extractRenderState(GuiGraphicsExtractor graphics) {
         long now = System.nanoTime();
         float dt = UiMotion.deltaSeconds(lastFrameNanos, now);
         lastFrameNanos = now;
@@ -150,7 +150,7 @@ public final class FirstRunGuideScreen extends Screen {
         // Header brand + step indicator
         int logoX = x + 12;
         int logoY = y + (HEADER_HEIGHT - 22) / 2;
-        graphics.blit(RenderPipelines.GUI_TEXTURED, LOGO_TEXTURE,
+        graphics.blit(GuiPipeline.TEXTURED, LOGO_TEXTURE,
                 logoX, logoY, 0f, 0f, 22, 22, 256, 256, 256, 256);
         int titleX = logoX + 30;
         graphics.text(font, Component.translatable("tt.first_run.title"), titleX, y + 10,
@@ -179,14 +179,14 @@ public final class FirstRunGuideScreen extends Screen {
             graphics.centeredText(font, Component.translatable("tt.first_run.community"), width / 2,
                     footerTop - 15, StudioTheme.TEXT_MUTED);
         } else {
-            drawColorPicker(graphics, x, y, w, mouseX, mouseY, dt);
+            drawColorPicker(graphics, x, y, w, graphics.mouseX(), graphics.mouseY(), dt);
             if (saveFailed) {
                 graphics.centeredText(font, Component.translatable("tt.first_run.save_failed"), width / 2,
                         footerTop - 15, StudioTheme.TEXT_DANGER);
             }
         }
 
-        super.extractRenderState(graphics, mouseX, mouseY, delta);
+        super.extractRenderState(graphics);
         drawThemedFooterButton(graphics, secondaryButton, false, dt);
         drawThemedFooterButton(graphics, primaryButton, true, dt);
     }

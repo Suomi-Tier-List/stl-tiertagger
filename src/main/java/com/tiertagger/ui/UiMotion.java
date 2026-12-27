@@ -1,7 +1,5 @@
 package com.tiertagger.ui;
 
-import net.minecraft.util.Mth;
-
 public final class UiMotion {
     private UiMotion() {
     }
@@ -11,7 +9,7 @@ public final class UiMotion {
             return 0.016f;
         }
         float dt = (nowNanos - prevNanos) / 1_000_000_000.0f;
-        return Mth.clamp(dt, 0.0f, 0.05f);
+        return Math.clamp(dt, 0.0f, 0.05f);
     }
 
     public static float damp(float current, float target, float speed, float dt) {
@@ -31,18 +29,18 @@ public final class UiMotion {
     }
 
     public static float easeOutCubic(float t) {
-        float clamped = Mth.clamp(t, 0.0f, 1.0f);
+        float clamped = Math.clamp(t, 0.0f, 1.0f);
         float inv = 1.0f - clamped;
         return 1.0f - inv * inv * inv;
     }
 
     public static float easeInCubic(float t) {
-        float clamped = Mth.clamp(t, 0.0f, 1.0f);
+        float clamped = Math.clamp(t, 0.0f, 1.0f);
         return clamped * clamped * clamped;
     }
 
     public static float easeInOutCubic(float t) {
-        float clamped = Mth.clamp(t, 0.0f, 1.0f);
+        float clamped = Math.clamp(t, 0.0f, 1.0f);
         return clamped < 0.5f
                 ? 4.0f * clamped * clamped * clamped
                 : 1.0f - (float) Math.pow(-2.0f * clamped + 2.0f, 3) / 2.0f;
@@ -52,13 +50,13 @@ public final class UiMotion {
         if (remainingSeconds <= 0.0f || durationSeconds <= 0.0f) {
             return 0;
         }
-        float progress = 1.0f - Mth.clamp(remainingSeconds / durationSeconds, 0.0f, 1.0f);
+        float progress = 1.0f - Math.clamp(remainingSeconds / durationSeconds, 0.0f, 1.0f);
         float decay = 1.0f - progress;
         return Math.round((float) Math.sin(progress * Math.PI * 5.0) * amplitude * decay);
     }
 
     public static int lerpColor(int fromArgb, int toArgb, float t) {
-        float clamped = Mth.clamp(t, 0.0f, 1.0f);
+        float clamped = Math.clamp(t, 0.0f, 1.0f);
         int a1 = (fromArgb >>> 24) & 0xFF;
         int r1 = (fromArgb >>> 16) & 0xFF;
         int g1 = (fromArgb >>> 8) & 0xFF;
@@ -77,13 +75,13 @@ public final class UiMotion {
     }
 
     public static int withAlpha(int argb, int alpha) {
-        int clamped = Mth.clamp(alpha, 0, 255);
+        int clamped = Math.clamp(alpha, 0, 255);
         return (clamped << 24) | (argb & 0x00FFFFFF);
     }
 
     public static int scaleAlpha(int argb, float factor) {
         int a = (argb >>> 24) & 0xFF;
-        return withAlpha(argb, Math.round(a * Mth.clamp(factor, 0.0f, 1.0f)));
+        return withAlpha(argb, Math.round(a * Math.clamp(factor, 0.0f, 1.0f)));
     }
 
     public static final class Spring {
