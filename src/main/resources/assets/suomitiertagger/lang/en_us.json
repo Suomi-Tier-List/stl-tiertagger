@@ -180,5 +180,17 @@
   "tt.toast.refreshing": "Päivitetään tietoja...",
   "tt.toast.cache_cleared": "Välimuisti tyhjennetty",
   "tt.advanced.sync_summary": "Ladattu: %s pelaajaa",
-  "tt.advanced.sync_active": "Synkronoidaan..."
+  "tt.advanced.sync_active": "Synkronoidaan...",
+  "tt.action.confirm_reset": "Vahvista?",
+  "tt.preview.apply_player": "Hae",
+  "tt.general.disabled_banner": "Modi on pois päältä — tierit eivät näy pelissä.",
+  "tt.kit.all_subtitle": "Näyttää automaattisesti parhaan tierin kaikista kiteistä",
+  "tt.colors.reset_all": "Palauta värit",
+  "tt.confirm_close.prompt": "Tallennetaanko muutokset ennen sulkemista?",
+  "tt.action.discard": "Hylkää",
+  "tt.action.cancel": "Peruuta",
+  "tt.action.save_close": "Tallenna & sulje",
+  "tt.advanced.danger_zone": "Vaaravyöhyke",
+  "tt.advanced.sync_summary_age": "Ladattu: %s pelaajaa (%s sitten)",
+  "tt.first_run.step": "Vaihe %s / %s"
 }

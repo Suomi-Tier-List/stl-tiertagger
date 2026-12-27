@@ -53,7 +53,7 @@ public final class PaletteCode {
         if (raw == null) {
             return Optional.empty();
         }
-        String trimmed = raw.trim();
+        String trimmed = stripWrappingDelimiters(raw.trim());
         if (trimmed.length() < PREFIX.length()
                 || !trimmed.substring(0, PREFIX.length()).equalsIgnoreCase(PREFIX)) {
             return Optional.empty();
@@ -62,7 +62,7 @@ public final class PaletteCode {
         StringBuilder hexDigits = new StringBuilder(72);
         for (int i = 0; i < body.length(); i++) {
             char c = body.charAt(i);
-            if (c == '-' || Character.isWhitespace(c)) {
+            if (c == '-' || c == '#' || c == '_' || Character.isWhitespace(c)) {
                 continue;
             }
             if (!isHexDigit(c)) {
@@ -80,6 +80,22 @@ public final class PaletteCode {
             decoded.put(CANONICAL_KEYS.get(i), "#" + hexDigits.substring(start, start + 6));
         }
         return Optional.of(decoded);
+    }
+
+    private static String stripWrappingDelimiters(String text) {
+        String cur = text;
+        while (cur.length() >= 2) {
+            char first = cur.charAt(0);
+            char last = cur.charAt(cur.length() - 1);
+            if ((first == '`' && last == '`')
+                    || (first == '"' && last == '"')
+                    || (first == '\'' && last == '\'')) {
+                cur = cur.substring(1, cur.length() - 1).trim();
+            } else {
+                break;
+            }
+        }
+        return cur;
     }
 
     private static String normalizeHex(String raw) {

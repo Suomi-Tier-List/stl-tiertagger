@@ -1,14 +1,18 @@
 package com.tiertagger.config;
 
+import com.tiertagger.ui.StudioTheme;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.resources.language.I18n;
+import net.minecraft.network.chat.Component;
 
 public class GeneralTab {
+    private static final int CARD_PAD_X = 10;
+    private static final int CARD_PAD_Y = 9;
     private static final int SECTION_HEADER_OFFSET = 28;
-    private static final int ROW_SPACING = 34;
-    private static final int STACKED_ROW_SPACING = 46;
+    private static final int SECTION_GAP = 10;
+    private static final int BANNER_HEIGHT = 24;
     private static final int TOGGLE_WIDTH = 36;
 
     private final AdvancedConfigScreen parent;
@@ -40,19 +44,20 @@ public class GeneralTab {
 
     public void init() {
         Layout layout = layout();
-        int x = parent.getContentX();
-        int width = parent.getContentWidth();
+        int innerX = layout.innerX;
+        int innerW = layout.innerW;
 
-        addToggleRow("general.world", x, width, layout.visibilityY, 0, () -> tempWorld, () -> tempWorld = !tempWorld);
-        addToggleRow("general.tab", x, width, layout.visibilityY, 1, () -> tempTab, () -> tempTab = !tempTab);
-        addToggleRow("general.chat", x, width, layout.visibilityY, 2, () -> tempChat, () -> tempChat = !tempChat);
-        addToggleRow("general.self", x, width, layout.visibilityY, 3, () -> tempSelf, () -> tempSelf = !tempSelf);
+        addToggleRow("general.world", innerX, innerW, layout.visRows[0], () -> tempWorld, () -> tempWorld = !tempWorld);
+        addToggleRow("general.tab", innerX, innerW, layout.visRows[1], () -> tempTab, () -> tempTab = !tempTab);
+        addToggleRow("general.chat", innerX, innerW, layout.visRows[2], () -> tempChat, () -> tempChat = !tempChat);
+        addToggleRow("general.self", innerX, innerW, layout.visRows[3], () -> tempSelf, () -> tempSelf = !tempSelf);
 
-        addToggleRow("general.peak", x, width, layout.presentationY, 0, () -> tempPeak, () -> tempPeak = !tempPeak);
+        addToggleRow("general.peak", innerX, innerW, layout.presRows[0], () -> tempPeak, () -> tempPeak = !tempPeak);
 
-        int sepWidth = separatorControlWidth(width);
-        AdvancedConfigScreen.SettingRowLayout separatorRow = row(x, width, layout.presentationY, 1, sepWidth);
+        RowPlacement sepPlacement = layout.presRows[1];
+        AdvancedConfigScreen.SettingRowLayout separatorRow = rowLayout(innerX, innerW, sepPlacement);
         parent.addSegmentedControl(
+                "general.separator",
                 List.of(
                         new AdvancedConfigScreenBase.SegmentOption("tt.separator.adaptive", ConfigManager.SeparatorMode.ADAPTIVE.ordinal()),
                         new AdvancedConfigScreenBase.SegmentOption("tt.separator.static", ConfigManager.SeparatorMode.STATIC.ordinal()),
@@ -70,9 +75,10 @@ public class GeneralTab {
                 separatorRow.controlWidth(), separatorRow.controlHeight()
         );
 
-        int posWidth = positionControlWidth(width);
-        AdvancedConfigScreen.SettingRowLayout slotRow = row(x, width, layout.presentationY, 2, posWidth);
+        RowPlacement posPlacement = layout.presRows[2];
+        AdvancedConfigScreen.SettingRowLayout slotRow = rowLayout(innerX, innerW, posPlacement);
         parent.addSegmentedControl(
+                "general.position",
                 List.of(
                         new AdvancedConfigScreenBase.SegmentOption("tt.position.left", ConfigManager.SlotPosition.LEFT.ordinal()),
                         new AdvancedConfigScreenBase.SegmentOption("tt.position.right", ConfigManager.SlotPosition.RIGHT.ordinal())
@@ -92,68 +98,85 @@ public class GeneralTab {
         );
     }
 
-    private void addToggleRow(String animKey, int x, int width, int sectionY, int rowIndex,
+    private void addToggleRow(String animKey, int innerX, int innerW, RowPlacement placement,
                               BooleanSupplier state, Runnable toggle) {
-        AdvancedConfigScreen.SettingRowLayout row = row(x, width, sectionY, rowIndex, TOGGLE_WIDTH);
-        parent.addAnimatedToggle(animKey, state, () -> {
+        AdvancedConfigScreen.SettingRowLayout row = rowLayout(innerX, innerW, placement);
+        Runnable action = () -> {
             toggle.run();
             settingChanged();
-        }, row.controlX(), row.controlY(), row.controlWidth(), row.controlHeight());
+        };
+        parent.addAnimatedToggle(animKey, state, action,
+                row.controlX(), row.controlY(), row.controlWidth(), row.controlHeight());
+        parent.registerToggleRowHitArea(innerX, placement.logicalY, innerW, placement.height - 4,
+                row.controlX(), row.controlWidth(), action);
     }
 
     public void render(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
         Layout layout = layout();
         int x = parent.getContentX();
         int width = parent.getContentWidth();
+        int innerX = layout.innerX;
+        int innerW = layout.innerW;
 
-        int visY = parent.contentY(layout.visibilityY);
-        parent.drawSectionHeader(context, tr("tt.general.visibility"), tr("tt.general.visibility.help"), x, visY);
-        drawSetting(context, x, width, layout.visibilityY, 0, TOGGLE_WIDTH, "tt.general.world", "tt.general.world.help");
-        drawSetting(context, x, width, layout.visibilityY, 1, TOGGLE_WIDTH, "tt.general.tab", "tt.general.tab.help");
-        drawSetting(context, x, width, layout.visibilityY, 2, TOGGLE_WIDTH, "tt.general.chat", "tt.general.chat.help");
-        drawSetting(context, x, width, layout.visibilityY, 3, TOGGLE_WIDTH, "tt.general.self", "tt.general.self.help");
+        if (!tempEnabled) {
+            int bannerY = parent.contentY(2);
+            StudioTheme.drawRoundedPanel(context, x, bannerY, width, BANNER_HEIGHT, 4,
+                    StudioTheme.WARNING_SURFACE, StudioTheme.WARNING_BORDER);
+            StudioTheme.drawAlertIcon(context, x + 11, bannerY + BANNER_HEIGHT / 2, StudioTheme.WARNING);
+            int maxBannerW = Math.max(40, width - 28);
+            var lines = parent.getFont().split(Component.translatable("tt.general.disabled_banner"), maxBannerW);
+            if (!lines.isEmpty()) {
+                context.text(parent.getFont(), lines.get(0), x + 20,
+                        bannerY + (BANNER_HEIGHT - parent.getFont().lineHeight) / 2 + 1,
+                        StudioTheme.TEXT_PRIMARY, false);
+            }
+        }
 
-        int divY = parent.contentY(layout.dividerY);
-        parent.drawSectionDivider(context, x, divY, width);
+        // Visibility section card
+        int visCardY = parent.contentY(layout.visibilityCardY);
+        StudioTheme.drawSectionCard(context, x, visCardY, width, layout.visibilityCardH);
+        parent.drawSectionHeader(context, tr("tt.general.visibility"), tr("tt.general.visibility.help"),
+                innerX, parent.contentY(layout.visibilityHeaderY));
+        drawSetting(context, innerX, innerW, layout.visRows[0], "tt.general.world", "tt.general.world.help", true);
+        drawSetting(context, innerX, innerW, layout.visRows[1], "tt.general.tab", "tt.general.tab.help", true);
+        drawSetting(context, innerX, innerW, layout.visRows[2], "tt.general.chat", "tt.general.chat.help", true);
+        drawSetting(context, innerX, innerW, layout.visRows[3], "tt.general.self", "tt.general.self.help", false);
 
-        int presY = parent.contentY(layout.presentationY);
-        parent.drawSectionHeader(context, tr("tt.general.presentation"), tr("tt.general.presentation.help"), x, presY);
-        drawSetting(context, x, width, layout.presentationY, 0, TOGGLE_WIDTH,
-                "tt.general.peak", "tt.general.peak.help");
-        drawSetting(context, x, width, layout.presentationY, 1, separatorControlWidth(width),
-                "tt.general.separator", "tt.general.separator.help");
-        drawSetting(context, x, width, layout.presentationY, 2, positionControlWidth(width),
-                "tt.general.position", "tt.general.position.help");
+        // Presentation section card
+        int presCardY = parent.contentY(layout.presentationCardY);
+        StudioTheme.drawSectionCard(context, x, presCardY, width, layout.presentationCardH);
+        parent.drawSectionHeader(context, tr("tt.general.presentation"), tr("tt.general.presentation.help"),
+                innerX, parent.contentY(layout.presentationHeaderY));
+        drawSetting(context, innerX, innerW, layout.presRows[0],
+                "tt.general.peak", "tt.general.peak.help", true);
+        drawSetting(context, innerX, innerW, layout.presRows[1],
+                "tt.general.separator", "tt.general.separator.help", true);
+        drawSetting(context, innerX, innerW, layout.presRows[2],
+                "tt.general.position", "tt.general.position.help", false);
     }
 
-    private void drawSetting(GuiGraphicsExtractor context, int x, int width, int sectionY,
-                             int rowIndex, int controlWidth, String labelKey, String helpKey) {
-        AdvancedConfigScreen.SettingRowLayout row = row(x, width, sectionY, rowIndex, controlWidth);
-        context.text(parent.getFont(), tr(labelKey), row.labelX(), row.labelY(), parent.getPrimaryTextColor(), false);
-        parent.drawSettingHelp(context, tr(helpKey), row, x, width);
+    private void drawSetting(GuiGraphicsExtractor context, int innerX, int innerW, RowPlacement placement,
+                             String labelKey, String helpKey, boolean rowDivider) {
+        AdvancedConfigScreen.SettingRowLayout row = rowLayout(innerX, innerW, placement);
+        int titleColor = tempEnabled ? parent.getPrimaryTextColor() : StudioTheme.TEXT_SECONDARY;
+        context.text(parent.getFont(), tr(labelKey), row.labelX(), row.labelY(), titleColor, false);
+        parent.drawSettingHelp(context, tr(helpKey), row, innerX, innerW);
+        if (rowDivider) {
+            int sepY = parent.contentY(placement.logicalY + placement.height - 5);
+            StudioTheme.drawHairlineH(context, innerX, sepY, innerW, 0x16FFFFFF);
+        }
     }
 
-    private AdvancedConfigScreen.SettingRowLayout row(int x, int width, int sectionY, int rowIndex, int controlWidth) {
-        int offset = SECTION_HEADER_OFFSET;
-        if (sectionY == layout().visibilityY) {
-            offset += rowIndex * ROW_SPACING;
-            return parent.layoutAdaptiveSettingRow(x, width, sectionY, offset, controlWidth);
-        }
-        // Presentation rows can vary in whether each row stacks
-        int curOffset = SECTION_HEADER_OFFSET;
-        int[] widths = {TOGGLE_WIDTH, separatorControlWidth(width), positionControlWidth(width)};
-        for (int i = 0; i < rowIndex; i++) {
-            curOffset += parent.useStackedSettingRowLayout(width, widths[i]) ? STACKED_ROW_SPACING : ROW_SPACING;
-        }
-        return parent.layoutAdaptiveSettingRow(x, width, sectionY, curOffset, controlWidth);
+    private AdvancedConfigScreen.SettingRowLayout rowLayout(int innerX, int innerW, RowPlacement placement) {
+        return parent.layoutAdaptiveSettingRow(innerX, innerW, placement.logicalY, 0, placement.controlWidth);
     }
 
     private int separatorControlWidth(int sectionWidth) {
-        return Math.min(sectionWidth, Math.max(156, parent.getControlWidth() + 26));
+        return Math.min(sectionWidth, Math.max(162, parent.getControlWidth() + 28));
     }
 
     private int positionControlWidth(int sectionWidth) {
-        return Math.min(sectionWidth, 118);
+        return Math.min(sectionWidth, 120);
     }
 
     public boolean isEnabled() { return tempEnabled; }
@@ -187,19 +210,52 @@ public class GeneralTab {
     }
 
     private Layout layout() {
+        int x = parent.getContentX();
         int width = parent.getContentWidth();
-        int visibilityY = 2;
-        int visibilityHeight = SECTION_HEADER_OFFSET + 4 * ROW_SPACING;
-        int dividerY = visibilityY + visibilityHeight + 6;
-        int presentationY = dividerY + 12;
+        int innerX = x + CARD_PAD_X;
+        int innerW = Math.max(100, width - CARD_PAD_X * 2);
 
-        int presOffset = SECTION_HEADER_OFFSET;
-        int[] widths = {TOGGLE_WIDTH, separatorControlWidth(width), positionControlWidth(width)};
-        for (int w : widths) {
-            presOffset += parent.useStackedSettingRowLayout(width, w) ? STACKED_ROW_SPACING : ROW_SPACING;
+        int visibilityCardY = tempEnabled ? 2 : (2 + BANNER_HEIGHT + 8);
+        int visibilityHeaderY = visibilityCardY + CARD_PAD_Y;
+
+        String[] visHelpKeys = {"tt.general.world.help", "tt.general.tab.help", "tt.general.chat.help", "tt.general.self.help"};
+        RowPlacement[] visRows = new RowPlacement[4];
+        int curY = visibilityHeaderY + SECTION_HEADER_OFFSET;
+        for (int i = 0; i < 4; i++) {
+            int h = measureRowHeight(innerW, TOGGLE_WIDTH, visHelpKeys[i]);
+            visRows[i] = new RowPlacement(curY, h, TOGGLE_WIDTH);
+            curY += h;
         }
-        int totalHeight = presentationY + presOffset;
-        return new Layout(visibilityY, dividerY, presentationY, totalHeight);
+        int visibilityCardH = (curY - 4 + CARD_PAD_Y) - visibilityCardY;
+
+        int presentationCardY = visibilityCardY + visibilityCardH + SECTION_GAP;
+        int presentationHeaderY = presentationCardY + CARD_PAD_Y;
+        int[] presWidths = {TOGGLE_WIDTH, separatorControlWidth(innerW), positionControlWidth(innerW)};
+        String[] presHelpKeys = {"tt.general.peak.help", "tt.general.separator.help", "tt.general.position.help"};
+        RowPlacement[] presRows = new RowPlacement[3];
+        curY = presentationHeaderY + SECTION_HEADER_OFFSET;
+        for (int i = 0; i < 3; i++) {
+            int h = measureRowHeight(innerW, presWidths[i], presHelpKeys[i]);
+            presRows[i] = new RowPlacement(curY, h, presWidths[i]);
+            curY += h;
+        }
+        int presentationCardH = (curY - 4 + CARD_PAD_Y) - presentationCardY;
+        int totalHeight = presentationCardY + presentationCardH + 2;
+
+        return new Layout(
+                innerX, innerW,
+                visibilityCardY, visibilityHeaderY, visibilityCardH, visRows,
+                presentationCardY, presentationHeaderY, presentationCardH, presRows,
+                totalHeight
+        );
+    }
+
+    private int measureRowHeight(int innerW, int controlWidth, String helpKey) {
+        if (parent.useStackedSettingRowLayout(innerW, controlWidth)) {
+            return 50;
+        }
+        int lines = parent.measureSettingHelpLines(tr(helpKey), innerW, controlWidth);
+        return lines > 1 ? 42 : 34;
     }
 
     private void settingChanged() {
@@ -215,5 +271,19 @@ public class GeneralTab {
         com.tiertagger.TierTaggerClient.clearNametagCache();
     }
 
-    private record Layout(int visibilityY, int dividerY, int presentationY, int totalHeight) {}
+    private record RowPlacement(int logicalY, int height, int controlWidth) {}
+
+    private record Layout(
+            int innerX,
+            int innerW,
+            int visibilityCardY,
+            int visibilityHeaderY,
+            int visibilityCardH,
+            RowPlacement[] visRows,
+            int presentationCardY,
+            int presentationHeaderY,
+            int presentationCardH,
+            RowPlacement[] presRows,
+            int totalHeight
+    ) {}
 }

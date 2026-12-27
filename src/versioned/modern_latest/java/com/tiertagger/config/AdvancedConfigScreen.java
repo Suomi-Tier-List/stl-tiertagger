@@ -25,7 +25,7 @@ public class AdvancedConfigScreen extends AdvancedConfigScreenBase {
 
     @Override
     public boolean keyPressed(KeyEvent event) {
-        if (handleKeyPressed(event.key())) {
+        if (handleKeyPressed(event.key(), event.hasControlDownWithQuirk())) {
             return true;
         }
         return super.keyPressed(event);
