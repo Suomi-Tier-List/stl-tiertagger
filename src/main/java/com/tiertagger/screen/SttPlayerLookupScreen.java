@@ -41,11 +41,13 @@ public class SttPlayerLookupScreen extends Screen {
     private static final int POSITION_BRONZE = 0xFFCD7F32;
 
     private ResultData data;
+    private final @Nullable Screen parent;
     private PlayerSkinWidget skinWidget;
 
-    public SttPlayerLookupScreen(ResultData data) {
+    public SttPlayerLookupScreen(ResultData data, @Nullable Screen parent) {
         super(Component.translatable("tt.lookup.title"));
         this.data = java.util.Objects.requireNonNull(data, "data");
+        this.parent = parent;
     }
 
     @Override
@@ -118,7 +120,7 @@ public class SttPlayerLookupScreen extends Screen {
     @Override
     public void onClose() {
         if (minecraft != null) {
-            minecraft.gui.setScreen(null);
+            minecraft.gui.setScreen(parent);
         }
     }
 

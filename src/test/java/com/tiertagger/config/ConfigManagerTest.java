@@ -37,6 +37,31 @@ class ConfigManagerTest {
     }
 
     @Test
+    void draftAppliesAtOnceAndCanBeDiscarded() {
+        ConfigManager.useInMemory(ConfigManager.withDefaults(null));
+        try {
+            ConfigManager.beginDraft();
+            assertFalse(ConfigManager.isDraftChanged());
+
+            ConfigManager.setSelectedKit("Axe");
+            ConfigManager.setTierColor("HT1", "#123456");
+            assertEquals("Axe", ConfigManager.get().selectedKit);
+            assertTrue(ConfigManager.isDraftChanged());
+
+            ConfigManager.setSelectedKit("All");
+            ConfigManager.setTierColor("HT1", "#990000");
+            assertFalse(ConfigManager.isDraftChanged());
+
+            ConfigManager.setSelectedKit("Mace");
+            ConfigManager.discardDraft();
+            assertEquals("All", ConfigManager.get().selectedKit);
+            assertEquals("#990000", ConfigManager.get().tierColors.get("HT1"));
+        } finally {
+            ConfigManager.clearCache();
+        }
+    }
+
+    @Test
     void presetsContainExactTierColors() {
         assertEquals(Map.of("HT1", "#990000", "LT1", "#990000", "HT2", "#FF0000", "LT2", "#FF0000",
                 "HT3", "#FF9900", "LT3", "#FF9900", "HT4", "#FFCC00", "LT4", "#FFCC00",

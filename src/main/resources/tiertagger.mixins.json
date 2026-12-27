@@ -9,7 +9,9 @@
     "LivingEntityRendererMixin",
     "PlayerEntityMixin",
     "PlayerListEntryMixin",
-    "ChatHudMixin"
+    "ChatHudMixin",
+    "MouseHandlerMixin",
+    "MinecraftMixin"
   ],
   "injectors": {
     "defaultRequire": 1
