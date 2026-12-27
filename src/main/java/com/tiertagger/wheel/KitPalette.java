@@ -1,20 +1,12 @@
 package com.tiertagger.wheel;
 
 import com.tiertagger.render.TierDisplayResolver;
-import com.tiertagger.ui.UiMotion;
 import java.util.Map;
 
-/**
- * Colours of suomitierlist.com, so the wheel reads like the site.
- *
- * <p>Every kit has its own colour. As in the site's player profiles, a better tier shows more of it; an
- * untested kit keeps the plain tile of the site's kit tabs.
- */
+/** Colours of suomitierlist.com, so the wheel reads like the site: every kit has its own colour there. */
 final class KitPalette {
-    static final int TILE = 0xFF161B25;
     static final int HUB = 0xFF0F131B;
     static final int TEXT = 0xFFFFFFFF;
-    static final int TEXT_IDLE = 0xFFC5CCD8;
     static final int TEXT_MUTED = 0xFFA0A9B8;
     static final int ICON_SHADOW = 0x73000000;
 
@@ -52,14 +44,9 @@ final class KitPalette {
 
     private KitPalette() {}
 
-    /** Tile colour of a kit at rest. A null tier means the player is untested in it. */
-    static int tile(String kit, String tier) {
-        return UiMotion.lerpColor(TILE, kitColor(kit), strength(tier));
-    }
-
-    /** Full kit colour, brightened the way the site brightens a hovered tile. */
+    /** Kit colour of the aimed slice, brightened the way the site brightens a hovered tile. */
     static int aimedTile(String kit) {
-        int argb = kitColor(kit);
+        int argb = tile(kit);
         return 0xFF000000 | brighten(argb >> 16) << 16 | brighten(argb >> 8) << 8 | brighten(argb);
     }
 
@@ -70,20 +57,9 @@ final class KitPalette {
                 : new Chip(label.fill(), label.fill(), label.ink());
     }
 
-    private static int kitColor(String kit) {
-        return KIT_COLORS.getOrDefault(kit, TILE);
-    }
-
-    private static float strength(String tier) {
-        if (tier == null || tier.isEmpty()) return 0f;
-        boolean retired = isRetired(tier);
-        return switch (tier.charAt(tier.length() - 1)) {
-            case '1' -> retired ? 0.62f : 1f;
-            case '2' -> retired ? 0.45f : 0.72f;
-            case '3' -> retired ? 0.26f : 0.42f;
-            case '4' -> 0.24f;
-            default -> 0.14f;
-        };
+    /** The colour the site gives the open kit tab and a tier 1 tile in a player profile. */
+    static int tile(String kit) {
+        return KIT_COLORS.get(kit);
     }
 
     private static boolean isRetired(String tier) {
