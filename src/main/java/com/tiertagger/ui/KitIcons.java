@@ -42,6 +42,14 @@ public final class KitIcons {
         }
     }
 
+    /** Dark copy of a kit icon to draw first, so the icon stands out on a background of its own colour. */
+    public static void drawShadow(GuiGraphicsExtractor ctx, String kit, int x, int y, int size, int argb) {
+        Identifier texture = TEXTURES.get(kit);
+        if (texture == null) return;
+        ctx.blit(RenderPipelines.GUI_TEXTURED, texture, x, y, 0f, 0f, size, size,
+                TEXTURE_SIZE, TEXTURE_SIZE, TEXTURE_SIZE, TEXTURE_SIZE, argb);
+    }
+
     private static Identifier texture(String name) {
         return Identifier.fromNamespaceAndPath("suomitiertagger", "textures/stt/" + name + ".png");
     }
