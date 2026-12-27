@@ -7,9 +7,9 @@ import com.tiertagger.ui.HudTheme;
 import com.tiertagger.ui.KitIcons;
 import com.tiertagger.ui.UiMotion;
 import com.tiertagger.util.GameProfileCompat;
-import com.tiertagger.util.HexColor;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -30,9 +30,14 @@ public final class KitWheelOverlay {
     private static final double DEAD_ZONE = 28.0;
     private static final double MAX_REACH = 90.0;
     private static final float OPEN_SECONDS = 0.12f;
+    /** Slices let a little of the world through, so the player still notices what moves behind them. */
+    private static final float SLICE_OPACITY = 0.94f;
+    private static final int CHIP_HEIGHT = 11;
 
     private final KitWheelTextures textures = new KitWheelTextures();
     private final float[] glow = new float[KitWheelModel.KITS.size()];
+    /** The player's own tier for each slice, or null where there is none. */
+    private final String[] ownTiers = new String[KitWheelModel.KITS.size()];
     private boolean open;
     private int savedSlice;
     private int aimedSlice = KitWheelModel.NONE;
@@ -62,6 +67,7 @@ public final class KitWheelOverlay {
         openProgress = 0f;
         lastFrameNanos = 0L;
         Arrays.fill(glow, 0f);
+        loadOwnTiers();
         open = true;
     }
 
@@ -120,44 +126,56 @@ public final class KitWheelOverlay {
         pose.scale(scale, scale);
         pose.translate(-cx, -cy);
 
-        textures.drawRing(ctx, cx, cy, eased);
         for (int i = 0; i < glow.length; i++) {
             glow[i] = UiMotion.damp(glow[i], i == aimedSlice ? 1f : 0f, 30f, dt);
-            if (glow[i] > 0.02f) textures.drawHighlight(ctx, i, cx, cy, glow[i] * eased);
+            String kit = KitWheelModel.KITS.get(i);
+            int tile = UiMotion.lerpColor(KitPalette.tile(kit, ownTiers[i]), KitPalette.aimedTile(kit), glow[i]);
+            textures.drawSlice(ctx, i, cx, cy, UiMotion.scaleAlpha(tile, SLICE_OPACITY * eased));
+            if (glow[i] > 0.02f) {
+                textures.drawRim(ctx, i, cx, cy, UiMotion.scaleAlpha(KitPalette.TEXT, glow[i] * eased));
+            }
         }
-        renderSlices(ctx, font, cx, cy, (inner + outer) / 2, outer >= 110 ? 24 : 18, eased);
+        textures.drawHub(ctx, cx, cy, UiMotion.scaleAlpha(KitPalette.HUB, eased));
+        renderSlices(ctx, font, cx, cy, (inner + outer) / 2, outer >= 110, eased);
         renderHub(ctx, font, cx, cy, inner - KitWheelTextures.HUB_GAP, eased);
         pose.popMatrix();
     }
 
-    private void renderSlices(GuiGraphicsExtractor ctx, Font font, int cx, int cy, int radius, int icon, float alpha) {
-        int blockHeight = icon + 3 + 8;
+    private void renderSlices(GuiGraphicsExtractor ctx, Font font, int cx, int cy, int radius, boolean roomy, float alpha) {
+        int icon = roomy ? 24 : 18;
         for (int i = 0; i < KitWheelModel.KITS.size(); i++) {
+            boolean chip = roomy && ownTiers[i] != null;
+            int blockHeight = icon + 11 + (chip ? 4 + CHIP_HEIGHT : 0);
             double angle = KitWheelModel.centreAngle(i);
             int x = cx + (int) Math.round(Math.sin(angle) * radius);
             int y = cy - (int) Math.round(Math.cos(angle) * radius) - blockHeight / 2;
-            int ink = UiMotion.scaleAlpha(UiMotion.lerpColor(HudTheme.ICE, HudTheme.INK, glow[i]), alpha);
+            int rest = ownTiers[i] == null ? KitPalette.TEXT_IDLE : KitPalette.TEXT;
+            int ink = UiMotion.scaleAlpha(UiMotion.lerpColor(rest, KitPalette.TEXT, glow[i]), alpha);
             String kit = KitWheelModel.KITS.get(i);
-            KitIcons.draw(ctx, kit, x - icon / 2, y, icon, ink);
+            int iconY = y - Math.round(2 * glow[i]);
+            KitIcons.drawShadow(ctx, kit, x - icon / 2, iconY + 1, icon, UiMotion.scaleAlpha(KitPalette.ICON_SHADOW, alpha));
+            KitIcons.drawShadow(ctx, kit, x - icon / 2 + 1, iconY + 1, icon, UiMotion.scaleAlpha(KitPalette.ICON_SHADOW, alpha));
+            KitIcons.draw(ctx, kit, x - icon / 2, iconY, icon, ink);
             String label = label(kit);
             int width = font.width(label);
             ctx.text(font, label, x - width / 2, y + icon + 3, ink, false);
             if (i == savedSlice) {
-                int mark = UiMotion.lerpColor(HudTheme.ON, HudTheme.INK, glow[i]);
-                ctx.fill(x - width / 2, y + icon + 13, x - width / 2 + width - 1, y + icon + 14,
-                        UiMotion.scaleAlpha(mark, alpha));
+                ctx.fill(x - width / 2, y + icon + 12, x - width / 2 + width - 1, y + icon + 13,
+                        UiMotion.scaleAlpha(KitPalette.TEXT, alpha));
             }
+            if (chip) drawTierChip(ctx, font, ownTiers[i], x, y + icon + 15, alpha);
         }
     }
 
     private void renderHub(GuiGraphicsExtractor ctx, Font font, int cx, int cy, int radius, float alpha) {
         boolean aiming = aimedSlice != KitWheelModel.NONE;
-        String kit = KitWheelModel.KITS.get(aiming ? aimedSlice : savedSlice);
-        int ice = UiMotion.scaleAlpha(HudTheme.ICE, alpha);
+        int slice = aiming ? aimedSlice : savedSlice;
+        String kit = KitWheelModel.KITS.get(slice);
+        int ink = UiMotion.scaleAlpha(KitPalette.TEXT, alpha);
         int icon = radius >= 50 ? 28 : 18;
         int y = cy - (icon + 32) / 2;
-        KitIcons.draw(ctx, kit, cx - icon / 2, y, icon, ice);
-        ctx.text(font, label(kit), cx - font.width(label(kit)) / 2, y + icon + 5, ice, false);
+        KitIcons.draw(ctx, kit, cx - icon / 2, y, icon, ink);
+        ctx.text(font, label(kit), cx - font.width(label(kit)) / 2, y + icon + 5, ink, false);
         int footY = y + icon + 18;
 
         if (ConfigManager.isDisabled()) {
@@ -165,15 +183,12 @@ public final class KitWheelOverlay {
                     UiMotion.scaleAlpha(HudTheme.WARNING, alpha));
         } else if (!aiming) {
             centredLines(ctx, font, I18n.get("tt.wheel.hint"), cx, footY, radius,
-                    UiMotion.scaleAlpha(HudTheme.MUTED, alpha));
+                    UiMotion.scaleAlpha(KitPalette.TEXT_MUTED, alpha));
+        } else if (ownTiers[slice] == null) {
+            centredLines(ctx, font, I18n.get("tt.wheel.no_tier"), cx, footY, radius,
+                    UiMotion.scaleAlpha(KitPalette.TEXT_MUTED, alpha));
         } else {
-            TierDisplayResolver.TierDisplay own = ownTier(kit);
-            if (own == null) {
-                centredLines(ctx, font, I18n.get("tt.wheel.no_tier"), cx, footY, radius,
-                        UiMotion.scaleAlpha(HudTheme.MUTED, alpha));
-            } else {
-                drawTierChip(ctx, font, own.tier(), cx, footY - 2, alpha);
-            }
+            drawTierChip(ctx, font, ownTiers[slice], cx, footY - 1, alpha);
         }
     }
 
@@ -184,24 +199,33 @@ public final class KitWheelOverlay {
         }
     }
 
-    /** Tier on a solid block, because the darkest tier colours are unreadable as text on the hub. */
+    /** Same label as in the site's overall list: filled for a current tier, outlined for a retired one. */
     private static void drawTierChip(GuiGraphicsExtractor ctx, Font font, String tier, int cx, int y, float alpha) {
-        int rgb = ConfigManager.colorFor(TierDisplayResolver.baseTier(tier));
-        int width = font.width(tier) + 9;
+        KitPalette.Chip chip = KitPalette.chip(tier);
+        int width = font.width(tier) + 7;
         int x = cx - width / 2;
-        ctx.fill(x, y, x + width, y + 13, UiMotion.scaleAlpha(0xFF000000 | rgb, alpha));
-        ctx.text(font, tier, x + 5, y + 3, UiMotion.scaleAlpha(HexColor.inkOn(rgb), alpha), false);
+        ctx.fill(x, y, x + width, y + CHIP_HEIGHT, UiMotion.scaleAlpha(chip.border(), alpha));
+        if (chip.fill() != chip.border()) {
+            ctx.fill(x + 1, y + 1, x + width - 1, y + CHIP_HEIGHT - 1, UiMotion.scaleAlpha(chip.fill(), alpha));
+        }
+        ctx.text(font, tier, x + 4, y + 2, UiMotion.scaleAlpha(chip.ink(), alpha), false);
     }
 
-    private static TierDisplayResolver.TierDisplay ownTier(String kit) {
+    private void loadOwnTiers() {
+        Arrays.fill(ownTiers, null);
         Minecraft client = Minecraft.getInstance();
-        if (client.player == null) return null;
+        if (client.player == null) return;
         String name = GameProfileCompat.getName(client.player.getGameProfile());
-        if (name == null || name.isBlank()) return null;
+        if (name == null || name.isBlank()) return;
         RankService ranks = RankService.getInstance();
-        return TierDisplayResolver.resolve(kit, ranks.getAllKitTiersForName(name),
-                ranks.getAllRetiredKitTiersForName(name), ranks.getPeakKitTiersForName(name),
-                ConfigManager.isShowPeakInNametag());
+        Map<String, String> current = ranks.getAllKitTiersForName(name);
+        Map<String, String> retired = ranks.getAllRetiredKitTiersForName(name);
+        Map<String, String> peaks = ranks.getPeakKitTiersForName(name);
+        for (int i = 0; i < ownTiers.length; i++) {
+            TierDisplayResolver.TierDisplay own = TierDisplayResolver.resolve(
+                    KitWheelModel.KITS.get(i), current, retired, peaks, ConfigManager.isShowPeakInNametag());
+            if (own != null) ownTiers[i] = own.tier();
+        }
     }
 
     private static String label(String kit) {

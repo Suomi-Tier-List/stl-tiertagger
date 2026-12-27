@@ -4,8 +4,6 @@ package com.tiertagger.ui;
 public final class HudTheme {
     public static final int INK          = 0xFF09141A;
     public static final int PANEL        = 0xF209141A;
-    public static final int SLICE        = 0xDB09141A;
-    public static final int HUB          = 0xF509141A;
     public static final int FIELD        = 0xFF0E2027;
     public static final int LINE         = 0xFF1D333A;
     public static final int LINE_STRONG  = 0xFF3E5B63;
