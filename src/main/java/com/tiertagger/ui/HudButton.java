@@ -1,7 +1,5 @@
-package com.tiertagger.drawer;
+package com.tiertagger.ui;
 
-import com.tiertagger.ui.HudTheme;
-import com.tiertagger.ui.UiMotion;
 import java.util.function.BooleanSupplier;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -12,12 +10,12 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import org.jetbrains.annotations.Nullable;
 
-/** Clickable drawer control. The look comes from a painter; focus, sound and narration come from vanilla. */
-final class DrawerButton extends AbstractButton {
+/** Clickable control for every screen of the mod. The look comes from a painter; focus, sound and narration come from vanilla. */
+public final class HudButton extends AbstractButton {
     @FunctionalInterface
-    interface Painter {
+    public interface Painter {
         /** @param on how far the control has moved towards its "on" state, 0 to 1 */
-        void paint(GuiGraphicsExtractor ctx, DrawerButton button, float on);
+        void paint(GuiGraphicsExtractor ctx, HudButton button, float on);
     }
 
     private final Painter painter;
@@ -27,8 +25,8 @@ final class DrawerButton extends AbstractButton {
     private long lastFrameNanos;
     private boolean narrateState = true;
 
-    DrawerButton(int x, int y, int width, int height, Component message,
-                 @Nullable BooleanSupplier state, Painter painter, Runnable action) {
+    public HudButton(int x, int y, int width, int height, Component message,
+                     @Nullable BooleanSupplier state, Painter painter, Runnable action) {
         super(x, y, width, height, message);
         this.painter = painter;
         this.action = action;
@@ -37,12 +35,12 @@ final class DrawerButton extends AbstractButton {
     }
 
     /** For buttons whose state only changes their look, such as Save while there is nothing to save. */
-    DrawerButton withoutStateNarration() {
+    public HudButton withoutStateNarration() {
         narrateState = false;
         return this;
     }
 
-    boolean isOn() {
+    public boolean isOn() {
         return state != null && state.getAsBoolean();
     }
 
