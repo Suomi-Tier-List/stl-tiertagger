@@ -31,8 +31,12 @@ public final class HudPaint {
         ctx.fill(x, y, x + w, y + h, HudTheme.PANEL);
         ctx.outline(x - 1, y - 1, w + 2, h + 2, HudTheme.LINE);
         ctx.fill(x, y + HEADER_HEIGHT - 1, x + w, y + HEADER_HEIGHT, HudTheme.LINE);
-        ctx.blit(GuiPipeline.TEXTURED, LOGO, x + 8, y + 6, 0f, 0f, 18, 18, 256, 256, 256, 256);
+        logo(ctx, x + 8, y + 6);
         ctx.text(font, title, x + 32, y + 11, HudTheme.ICE, false);
+    }
+
+    public static void logo(GuiGraphicsExtractor ctx, int x, int y) {
+        ctx.blit(GuiPipeline.TEXTURED, LOGO, x, y, 0f, 0f, 18, 18, 256, 256, 256, 256);
     }
 
     /** Status box: a coloured bar and icon with the message next to it. Returns its height. */
