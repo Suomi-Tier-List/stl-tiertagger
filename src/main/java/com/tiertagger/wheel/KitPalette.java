@@ -4,7 +4,7 @@ import com.tiertagger.render.TierDisplayResolver;
 import java.util.Map;
 
 /** Colours of suomitierlist.com, so the wheel reads like the site: every kit has its own colour there. */
-final class KitPalette {
+public final class KitPalette {
     static final int HUB = 0xFF0F131B;
     static final int TEXT = 0xFFFFFFFF;
     static final int TEXT_MUTED = 0xFFA0A9B8;
@@ -58,7 +58,7 @@ final class KitPalette {
     }
 
     /** The colour the site gives the open kit tab and a tier 1 tile in a player profile. */
-    static int tile(String kit) {
+    public static int tile(String kit) {
         return KIT_COLORS.get(kit);
     }
 
