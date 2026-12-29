@@ -28,6 +28,13 @@ public final class KitWheelModel {
         return STEP;
     }
 
+    /** Distance from a point to the slice's edge, ignoring the gap between slices. Negative outside the slice. */
+    static double depthInSlice(int slice, double x, double y, double inner, double outer) {
+        double r = Math.hypot(x, y);
+        double offCentre = Math.abs(Math.IEEEremainder(Math.atan2(x, -y) - centreAngle(slice), Math.PI * 2.0));
+        return Math.min(r * Math.sin(STEP / 2 - offCentre), Math.min(outer - r, r - inner));
+    }
+
     public static int indexOf(String kit) {
         for (int i = 0; i < KITS.size(); i++) {
             if (KITS.get(i).equalsIgnoreCase(kit)) return i;
