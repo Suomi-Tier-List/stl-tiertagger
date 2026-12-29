@@ -30,7 +30,6 @@ public final class KitWheelOverlay {
     private static final double DEAD_ZONE = 28.0;
     private static final double MAX_REACH = 90.0;
     private static final float OPEN_SECONDS = 0.12f;
-    private static final int CHIP_PADDING = 7;
 
     private final KitWheelTextures textures = new KitWheelTextures();
     private final float[] glow = new float[KitWheelModel.KITS.size()];
@@ -157,7 +156,7 @@ public final class KitWheelOverlay {
     private void layOutSlices(Font font, int inner, int outer) {
         for (int i = 0; i < spots.length; i++) {
             spots[i] = KitWheelLayout.place(i, inner, outer, iconSize(outer), font.width(label(KitWheelModel.KITS.get(i))),
-                    hasChip(i, outer) ? font.width(ownTiers[i]) + CHIP_PADDING : 0);
+                    hasChip(i, outer) ? TierChip.width(font, ownTiers[i]) : 0);
         }
         laidOutRadius = outer;
     }
@@ -181,7 +180,7 @@ public final class KitWheelOverlay {
                         UiMotion.scaleAlpha(KitPalette.TEXT, alpha));
             }
             if (hasChip(i, outer)) {
-                drawTierChip(ctx, font, ownTiers[i], x, y + icon + KitWheelLayout.CHIP_TOP, alpha);
+                TierChip.draw(ctx, font, ownTiers[i], x - TierChip.width(font, ownTiers[i]) / 2, y + icon + KitWheelLayout.CHIP_TOP, alpha);
             }
         }
     }
@@ -207,7 +206,7 @@ public final class KitWheelOverlay {
             centredLines(ctx, font, I18n.get("tt.wheel.no_tier"), cx, footY, radius,
                     UiMotion.scaleAlpha(KitPalette.TEXT_MUTED, alpha));
         } else {
-            drawTierChip(ctx, font, ownTiers[slice], cx, footY - 1, alpha);
+            TierChip.draw(ctx, font, ownTiers[slice], cx - TierChip.width(font, ownTiers[slice]) / 2, footY - 1, alpha);
         }
     }
 
@@ -216,19 +215,6 @@ public final class KitWheelOverlay {
         for (int i = 0; i < Math.min(2, lines.size()); i++) {
             ctx.text(font, lines.get(i), cx - font.width(lines.get(i)) / 2, y + i * 10, argb, false);
         }
-    }
-
-    /** Same label as in the site's overall list: filled for a current tier, outlined for a retired one. */
-    private static void drawTierChip(GuiGraphicsExtractor ctx, Font font, String tier, int cx, int y, float alpha) {
-        KitPalette.Chip chip = KitPalette.chip(tier);
-        int width = font.width(tier) + CHIP_PADDING;
-        int x = cx - width / 2;
-        ctx.fill(x, y, x + width, y + KitWheelLayout.CHIP_HEIGHT, UiMotion.scaleAlpha(chip.border(), alpha));
-        if (chip.fill() != chip.border()) {
-            ctx.fill(x + 1, y + 1, x + width - 1, y + KitWheelLayout.CHIP_HEIGHT - 1,
-                    UiMotion.scaleAlpha(chip.fill(), alpha));
-        }
-        ctx.text(font, tier, x + 4, y + 2, UiMotion.scaleAlpha(chip.ink(), alpha), false);
     }
 
     private void loadOwnTiers() {

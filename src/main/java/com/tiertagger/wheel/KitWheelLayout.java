@@ -5,7 +5,7 @@ package com.tiertagger.wheel;
  * pushes a corner over the slice's slanted edge. Instead it moves to the nearest spot where everything fits.
  */
 final class KitWheelLayout {
-    static final int CHIP_HEIGHT = 11;
+    static final int CHIP_HEIGHT = TierChip.HEIGHT;
     static final int LABEL_TOP = 3;
     static final int CHIP_TOP = 15;
 
