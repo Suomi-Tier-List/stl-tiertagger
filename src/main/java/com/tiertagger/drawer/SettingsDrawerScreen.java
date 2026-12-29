@@ -8,6 +8,8 @@ import com.tiertagger.config.TierColorPreset;
 import com.tiertagger.net.RankService;
 import com.tiertagger.render.TierDisplayResolver;
 import com.tiertagger.render.TierTextFormatter;
+import com.tiertagger.ui.HudButton;
+import com.tiertagger.ui.HudPaint;
 import com.tiertagger.ui.HudTheme;
 import com.tiertagger.ui.KitIcons;
 import com.tiertagger.ui.UiMotion;
@@ -23,6 +25,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.IntSupplier;
 import java.util.function.Supplier;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
@@ -47,14 +50,13 @@ public final class SettingsDrawerScreen extends Screen {
 
     private record Placed(AbstractWidget widget, int y) {}
 
-    private record Label(Supplier<Component> text, int x, int y, int color) {}
+    private record Label(Supplier<Component> text, int x, int y, IntSupplier color) {}
 
     private static final int DRAWER_WIDTH = 202;
     private static final int PAD = 10;
     private static final int HEADER_HEIGHT = 70;
     private static final int FOOTER_HEIGHT = 50;
     private static final int ROW = 18;
-    private static final int MAX_REFRESH_MINUTES = 1440;
     private static final float OPEN_SECONDS = 0.16f;
     private static final float MESSAGE_SECONDS = 2.5f;
     private static final List<String> TIER_CODES = List.of(
@@ -67,11 +69,9 @@ public final class SettingsDrawerScreen extends Screen {
     private String editedColor = "HT1";
     private String searchText = "";
     private EditBox searchBox;
-    private EditBox refreshBox;
     private EditBox hexBox;
     private ColorField colorField;
     private int contentHeight;
-    private int savedRefreshMinutes;
     private boolean confirmClose;
     private boolean rebuildQueued;
     private boolean revealSection;
@@ -92,16 +92,12 @@ public final class SettingsDrawerScreen extends Screen {
 
     @Override
     protected void init() {
-        if (!ConfigManager.isDrafting()) {
-            ConfigManager.beginDraft();
-            savedRefreshMinutes = ConfigManager.get().refreshMinutes;
-        }
+        ConfigManager.beginDraft();
         content.clear();
         labels.clear();
         fields.clear();
         releaseColorField();
         hexBox = null;
-        refreshBox = null;
 
         buildHeader();
         buildFooter();
@@ -136,8 +132,8 @@ public final class SettingsDrawerScreen extends Screen {
     }
 
     private void buildHeader() {
-        addWidget(new DrawerButton(width - PAD - 16, 5, 20, 18, tr("tt.action.close"), null,
-                (ctx, b, on) -> drawCross(ctx, b.getX() + 6, b.getY() + 5,
+        addWidget(new HudButton(width - PAD - 16, 5, 20, 18, tr("tt.action.close"), null,
+                (ctx, b, on) -> HudPaint.cross(ctx, b.getX() + 6, b.getY() + 5,
                         b.isHighlighted() ? HudTheme.ICE : HudTheme.MUTED), this::onClose));
 
         searchBox = field(innerLeft() + 5, 30, innerWidth() - 10, tr("tt.drawer.search"));
@@ -152,21 +148,21 @@ public final class SettingsDrawerScreen extends Screen {
         int half = (innerWidth() - 6) / 2;
         int y = height - 25;
         if (confirmClose) {
-            addWidget(new DrawerButton(innerLeft(), y, half, ROW, tr("tt.action.discard"), null,
-                    this::paintSecondary, this::discardAndClose));
-            addWidget(new DrawerButton(innerLeft() + half + 6, y, half, ROW, tr("tt.action.save_close"), null,
-                    this::paintPrimary, () -> {
-                        save();
-                        closeNow();
+            addWidget(new HudButton(innerLeft(), y, half, ROW, tr("tt.action.discard"), null,
+                    HudPaint::secondary, this::discardAndClose));
+            addWidget(new HudButton(innerLeft() + half + 6, y, half, ROW, tr("tt.action.save_close"), null,
+                    HudPaint::primary, () -> {
+                        confirmClose = false;
+                        if (save()) closeNow();
+                        else rebuildQueued = true;
                     }));
             return;
         }
-        addWidget(new DrawerButton(innerLeft(), y, half, ROW, tr("tt.action.revert"),
+        addWidget(new HudButton(innerLeft(), y, half, ROW, tr("tt.action.revert"),
                 ConfigManager::isDraftChanged, this::paintUndo, this::revert).withoutStateNarration());
-        addWidget(new DrawerButton(innerLeft() + half + 6, y, half, ROW, tr("tt.action.save"),
+        addWidget(new HudButton(innerLeft() + half + 6, y, half, ROW, tr("tt.action.save"),
                 ConfigManager::isDraftChanged, this::paintSave, () -> {
-                    save();
-                    say("tt.toast.saved", false);
+                    if (save()) say("tt.toast.saved", false);
                 }).withoutStateNarration());
     }
 
@@ -189,8 +185,7 @@ public final class SettingsDrawerScreen extends Screen {
         if (openSection == Section.LAYOUT) y = buildLayout(y);
         y = section(y, Section.COLORS, "tt.tab.colors", SettingsDrawerScreen::presetLabel);
         if (openSection == Section.COLORS) y = buildColors(y);
-        y = section(y, Section.UPDATES, "tt.drawer.updates",
-                () -> ConfigManager.get().refreshMinutes + " min");
+        y = section(y, Section.UPDATES, "tt.drawer.updates", SettingsDrawerScreen::syncLabel);
         if (openSection == Section.UPDATES) y = buildUpdates(y);
         contentHeight = y + 6;
     }
@@ -199,7 +194,7 @@ public final class SettingsDrawerScreen extends Screen {
         int cell = (innerWidth() - 4) / 2;
         for (int i = 0; i < KitWheelModel.KITS.size(); i++) {
             String kit = KitWheelModel.KITS.get(i);
-            place(new DrawerButton(innerLeft() + (i % 2) * (cell + 4), 0, cell, 20, Component.literal(kitLabel(kit)),
+            place(new HudButton(innerLeft() + (i % 2) * (cell + 4), 0, cell, 20, Component.literal(kitLabel(kit)),
                     () -> selectedKit().equals(kit), (ctx, b, on) -> {
                         paintChoice(ctx, b, on);
                         int ink = UiMotion.lerpColor(HudTheme.ICE, HudTheme.INK, on);
@@ -229,7 +224,7 @@ public final class SettingsDrawerScreen extends Screen {
         int cell = (innerWidth() - 4 * (presets.length - 1)) / presets.length;
         for (int i = 0; i < presets.length; i++) {
             TierColorPreset preset = presets[i];
-            place(new DrawerButton(innerLeft() + i * (cell + 4), 0, cell, 24, Component.literal(preset.label()),
+            place(new HudButton(innerLeft() + i * (cell + 4), 0, cell, 24, Component.literal(preset.label()),
                     () -> matches(preset), (ctx, b, on) -> paintPreset(ctx, b, on, preset), () -> {
                         apply(() -> {
                             Map<String, String> next = new LinkedHashMap<>(ConfigManager.get().tierColors);
@@ -274,23 +269,23 @@ public final class SettingsDrawerScreen extends Screen {
         });
         place(hexBox, y + 5);
         int resetX = innerLeft() + 68;
-        place(new DrawerButton(resetX, 0, innerLeft() + innerWidth() - resetX, ROW, tr("tt.colors.reset_one"), null,
-                this::paintSecondary, () -> {
+        place(new HudButton(resetX, 0, innerLeft() + innerWidth() - resetX, ROW, tr("tt.colors.reset_one"), null,
+                HudPaint::secondary, () -> {
                     setEditedColor(PaletteCode.defaultFor(editedColor));
                     rebuildQueued = true;
                 }), y);
         y += 22;
 
         int third = (innerWidth() - 8) / 3;
-        place(new DrawerButton(innerLeft(), 0, third, ROW, tr("tt.colors.copy_code"), null,
-                this::paintSecondary, () -> {
+        place(new HudButton(innerLeft(), 0, third, ROW, tr("tt.colors.copy_code"), null,
+                HudPaint::secondary, () -> {
                     minecraft.keyboardHandler.setClipboard(PaletteCode.encode(ConfigManager.get().tierColors));
                     say("tt.colors.copied", false);
                 }), y);
-        place(new DrawerButton(innerLeft() + third + 4, 0, third, ROW, tr("tt.colors.import_code"), null,
-                this::paintSecondary, this::importPalette), y);
-        place(new DrawerButton(innerLeft() + (third + 4) * 2, 0, third, ROW, tr("tt.drawer.reset_all"), null,
-                this::paintSecondary, () -> {
+        place(new HudButton(innerLeft() + third + 4, 0, third, ROW, tr("tt.colors.import_code"), null,
+                HudPaint::secondary, this::importPalette), y);
+        place(new HudButton(innerLeft() + (third + 4) * 2, 0, third, ROW, tr("tt.drawer.reset_all"), null,
+                HudPaint::secondary, () -> {
                     apply(() -> {
                         Map<String, String> defaults = new LinkedHashMap<>();
                         PaletteCode.CANONICAL_KEYS.forEach(key -> defaults.put(key, PaletteCode.defaultFor(key)));
@@ -302,40 +297,13 @@ public final class SettingsDrawerScreen extends Screen {
     }
 
     private int buildUpdates(int y) {
-        label("tt.advanced.refresh_minutes", innerLeft(), y + 1, HudTheme.MUTED);
-        y += 12;
-        int[] steps = {-5, -1, 1, 5};
-        int fieldWidth = innerWidth() - 4 * 30;
-        for (int i = 0; i < steps.length; i++) {
-            int step = steps[i];
-            int x = innerLeft() + i * 30 + (i >= 2 ? fieldWidth : 0);
-            place(new DrawerButton(x + (i >= 2 ? 4 : 0), 0, 26, ROW,
-                    Component.literal(step > 0 ? "+" + step : String.valueOf(step)), null,
-                    this::paintSecondary, () -> refreshBox.setValue(String.valueOf(
-                            Math.clamp(ConfigManager.get().refreshMinutes + step, 1, MAX_REFRESH_MINUTES)))), y);
-        }
-        refreshBox = field(innerLeft() + 65, 0, fieldWidth - 10, tr("tt.advanced.refresh_minutes"));
-        refreshBox.setMaxLength(4);
-        refreshBox.setValue(String.valueOf(ConfigManager.get().refreshMinutes));
-        refreshBox.setResponder(value -> {
-            Integer minutes = parseMinutes(value);
-            if (minutes != null) ConfigManager.setRefreshMinutes(minutes);
-        });
-        place(refreshBox, y + 5);
-        y += 22;
-
         y = toggle(y, "tt.advanced.auto_update", ConfigManager::isAutoUpdateEnabled,
                 ConfigManager::setAutoUpdateEnabled) + 4;
-        labels.add(new Label(SettingsDrawerScreen::syncStatus, innerLeft(), y, HudTheme.MUTED));
-        y += 13;
-        y = wideButton(y, "tt.advanced.refresh_now", () -> {
-            RankService.getInstance().refreshNow();
-            say("tt.toast.refreshing", false);
-        });
-        y = wideButton(y, "tt.action.clear_cache", () -> {
-            TierTaggerClient.clearNametagCache();
-            say("tt.toast.cache_cleared", false);
-        });
+        labels.add(new Label(() -> syncFailed() ? tr("tt.advanced.sync_failed") : syncStatus(),
+                innerLeft(), y, () -> syncFailed() ? HudTheme.DANGER : HudTheme.MUTED));
+        labels.add(new Label(SettingsDrawerScreen::dataAge, innerLeft(), y + 11, () -> HudTheme.MUTED));
+        y += 25;
+        y = wideButton(y, "tt.advanced.refresh_now", this::refreshRanks);
         y = wideButton(y, "tt.advanced.reset", () -> {
             apply(ConfigManager::resetToDefaults);
             say("tt.drawer.reset_done", false);
@@ -353,7 +321,7 @@ public final class SettingsDrawerScreen extends Screen {
 
     private void label(String key, int x, int y, int color) {
         Component text = tr(key);
-        labels.add(new Label(() -> text, x, y, color));
+        labels.add(new Label(() -> text, x, y, () -> color));
     }
 
     private EditBox field(int x, int y, int width, Component name) {
@@ -366,15 +334,15 @@ public final class SettingsDrawerScreen extends Screen {
     }
 
     private int toggle(int y, String key, BooleanSupplier state, Consumer<Boolean> setter) {
-        DrawerButton row = new DrawerButton(innerLeft() - 4, 0, innerWidth() + 8, ROW, tr(key), state,
+        HudButton row = new HudButton(innerLeft() - 4, 0, innerWidth() + 8, ROW, tr(key), state,
                 (ctx, b, on) -> {
                     if (b.isHovered()) ctx.fill(b.getX(), b.getY(), b.getRight(), b.getBottom(), HudTheme.HOVER);
                     ctx.text(font, b.getMessage(), b.getX() + 4, b.getY() + 5, HudTheme.ICE, false);
                     int x = b.getRight() - 26;
                     int top = b.getY() + 4;
-                    ctx.fill(x, top, x + 22, top + 10, UiMotion.lerpColor(HudTheme.LINE, HudTheme.ON, on));
+                    ctx.fill(x, top, x + 22, top + 10, UiMotion.lerpColor(HudTheme.LINE, HudTheme.CRIMSON, on));
                     int knob = x + 1 + Math.round(on * 12);
-                    ctx.fill(knob, top + 1, knob + 8, top + 9, UiMotion.lerpColor(HudTheme.OFF, HudTheme.INK, on));
+                    ctx.fill(knob, top + 1, knob + 8, top + 9, UiMotion.lerpColor(HudTheme.OFF, HudTheme.ICE, on));
                 }, () -> apply(() -> setter.accept(!state.getAsBoolean())));
         row.setTooltip(Tooltip.create(tr(key + ".help")));
         row.setTooltipDelay(Duration.ofMillis(600));
@@ -387,7 +355,7 @@ public final class SettingsDrawerScreen extends Screen {
             scrollTarget = y;
             revealSection = false;
         }
-        place(new DrawerButton(left(), 0, innerWidth() + PAD * 2, 22, tr(key), () -> openSection == section,
+        place(new HudButton(left(), 0, innerWidth() + PAD * 2, 22, tr(key), () -> openSection == section,
                 (ctx, b, on) -> {
                     ctx.fill(b.getX(), b.getY(), b.getRight(), b.getY() + 1, HudTheme.LINE);
                     if (b.isHovered()) ctx.fill(b.getX(), b.getY() + 1, b.getRight(), b.getBottom(), HudTheme.HOVER);
@@ -413,10 +381,10 @@ public final class SettingsDrawerScreen extends Screen {
             int w = i == keys.size() - 1
                     ? innerLeft() + innerWidth() - x
                     : font.width(I18n.get(keys.get(i))) + slack / keys.size();
-            place(new DrawerButton(x, 0, w, ROW, tr(keys.get(i)), () -> selected.get() == index,
+            place(new HudButton(x, 0, w, ROW, tr(keys.get(i)), () -> selected.get() == index,
                     (ctx, b, on) -> {
                         paintChoice(ctx, b, on);
-                        centred(ctx, b, UiMotion.lerpColor(HudTheme.ICE, HudTheme.INK, on));
+                        HudPaint.label(ctx, b, UiMotion.lerpColor(HudTheme.ICE, HudTheme.INK, on));
                     }, () -> apply(() -> onSelect.accept(index))), y);
             x += w + 2;
         }
@@ -424,18 +392,18 @@ public final class SettingsDrawerScreen extends Screen {
     }
 
     private int wideButton(int y, String key, Runnable action) {
-        place(new DrawerButton(innerLeft(), 0, innerWidth(), ROW, tr(key), null, this::paintSecondary, action), y);
+        place(new HudButton(innerLeft(), 0, innerWidth(), ROW, tr(key), null, HudPaint::secondary, action), y);
         return y + ROW + 4;
     }
 
     private void colorChip(int x, int y, int w, String code, Component name) {
-        place(new DrawerButton(x, 0, w, 16, name, () -> editedColor.equals(code), (ctx, b, on) -> {
+        place(new HudButton(x, 0, w, 16, name, () -> editedColor.equals(code), (ctx, b, on) -> {
             int rgb = ConfigManager.colorFor(code);
             ctx.fill(b.getX() + 1, b.getY() + 1, b.getRight() - 1, b.getBottom() - 1, 0xFF000000 | rgb);
             if (b.isOn() || b.isHovered()) {
                 ctx.outline(b.getX(), b.getY(), b.getWidth(), b.getHeight(), b.isOn() ? HudTheme.ICE : HudTheme.OFF);
             }
-            centred(ctx, b, HexColor.inkOn(rgb));
+            HudPaint.label(ctx, b, HexColor.inkOn(rgb));
         }, () -> {
             editedColor = code;
             rebuildQueued = true;
@@ -471,7 +439,7 @@ public final class SettingsDrawerScreen extends Screen {
 
         ctx.enableScissor(left(), viewTop(), width, viewBottom());
         for (Label label : labels) {
-            ctx.text(font, label.text().get(), label.x(), screenY(label.y()), label.color(), false);
+            ctx.text(font, label.text().get(), label.x(), screenY(label.y()), label.color().getAsInt(), false);
         }
         for (Placed placed : content) {
             AbstractWidget widget = placed.widget();
@@ -551,11 +519,8 @@ public final class SettingsDrawerScreen extends Screen {
     private void paintField(GuiGraphicsExtractor ctx, EditBox box) {
         int x = box.getX() - 5;
         int y = box.getY() - 5;
-        boolean invalid = box == hexBox && HexColor.normalize(box.getValue()) == null
-                || box == refreshBox && parseMinutes(box.getValue()) == null;
-        ctx.fill(x, y, x + box.getWidth() + 10, y + ROW, HudTheme.FIELD);
-        ctx.outline(x, y, box.getWidth() + 10, ROW,
-                invalid ? HudTheme.DANGER : box.isFocused() ? HudTheme.ICE : HudTheme.LINE);
+        boolean invalid = box == hexBox && HexColor.normalize(box.getValue()) == null;
+        HudPaint.field(ctx, x, y, box.getWidth() + 10, ROW, box.isFocused(), invalid);
     }
 
     private void paintScrollbar(GuiGraphicsExtractor ctx) {
@@ -566,33 +531,24 @@ public final class SettingsDrawerScreen extends Screen {
         ctx.fill(width - 3, y, width - 1, y + thumb, HudTheme.LINE_STRONG);
     }
 
-    private void paintPrimary(GuiGraphicsExtractor ctx, DrawerButton b, float on) {
-        ctx.fill(b.getX(), b.getY(), b.getRight(), b.getBottom(), b.isHovered() ? 0xFFFFFFFF : HudTheme.ICE);
-        centred(ctx, b, HudTheme.INK);
-    }
-
-    private void paintSecondary(GuiGraphicsExtractor ctx, DrawerButton b, float on) {
-        ctx.fill(b.getX(), b.getY(), b.getRight(), b.getBottom(), b.isHovered() ? HudTheme.LINE_STRONG : HudTheme.LINE);
-        centred(ctx, b, HudTheme.ICE);
-    }
-
     /** Undo and Save stay quiet until there is something to undo or save. */
-    private void paintUndo(GuiGraphicsExtractor ctx, DrawerButton b, float on) {
+    private void paintUndo(GuiGraphicsExtractor ctx, HudButton b, float on) {
         ctx.fill(b.getX(), b.getY(), b.getRight(), b.getBottom(), b.isHovered() ? HudTheme.LINE_STRONG : HudTheme.LINE);
-        centred(ctx, b, UiMotion.lerpColor(HudTheme.OFF, HudTheme.ICE, on));
+        HudPaint.label(ctx, b, UiMotion.lerpColor(HudTheme.OFF, HudTheme.ICE, on));
     }
 
-    private void paintSave(GuiGraphicsExtractor ctx, DrawerButton b, float on) {
-        ctx.fill(b.getX(), b.getY(), b.getRight(), b.getBottom(), UiMotion.lerpColor(HudTheme.LINE, HudTheme.ICE, on));
-        centred(ctx, b, UiMotion.lerpColor(HudTheme.OFF, HudTheme.INK, on));
+    private void paintSave(GuiGraphicsExtractor ctx, HudButton b, float on) {
+        int ready = b.isHovered() ? HudTheme.CRIMSON_HOVER : HudTheme.CRIMSON;
+        ctx.fill(b.getX(), b.getY(), b.getRight(), b.getBottom(), UiMotion.lerpColor(HudTheme.LINE, ready, on));
+        HudPaint.label(ctx, b, UiMotion.lerpColor(HudTheme.OFF, HudTheme.ICE, on));
     }
 
-    private static void paintChoice(GuiGraphicsExtractor ctx, DrawerButton b, float on) {
+    private static void paintChoice(GuiGraphicsExtractor ctx, HudButton b, float on) {
         int idle = b.isHovered() ? HudTheme.LINE_STRONG : HudTheme.FIELD;
         ctx.fill(b.getX(), b.getY(), b.getRight(), b.getBottom(), UiMotion.lerpColor(idle, HudTheme.ICE, on));
     }
 
-    private void paintPreset(GuiGraphicsExtractor ctx, DrawerButton b, float on, TierColorPreset preset) {
+    private void paintPreset(GuiGraphicsExtractor ctx, HudButton b, float on, TierColorPreset preset) {
         paintChoice(ctx, b, on);
         int ink = UiMotion.lerpColor(HudTheme.ICE, HudTheme.INK, on);
         ctx.text(font, b.getMessage(), b.getX() + (b.getWidth() - font.width(b.getMessage())) / 2, b.getY() + 4, ink, false);
@@ -602,23 +558,6 @@ public final class SettingsDrawerScreen extends Screen {
             int rgb = Integer.parseInt(preset.colors().get("HT" + tier).substring(1), 16);
             ctx.fill(x, b.getY() + 15, x + swatch, b.getY() + 20, 0xFF000000 | rgb);
             x += swatch;
-        }
-    }
-
-    /** Centres the label and shortens it if a translation does not fit. */
-    private void centred(GuiGraphicsExtractor ctx, DrawerButton b, int color) {
-        String text = b.getMessage().getString();
-        if (font.width(text) > b.getWidth() - 4) {
-            text = font.plainSubstrByWidth(text, b.getWidth() - 4 - font.width("...")) + "...";
-        }
-        ctx.text(font, text, b.getX() + (b.getWidth() - font.width(text) + 1) / 2,
-                b.getY() + (b.getHeight() - 8) / 2, color, false);
-    }
-
-    private static void drawCross(GuiGraphicsExtractor ctx, int x, int y, int color) {
-        for (int i = 0; i < 8; i++) {
-            ctx.fill(x + i, y + i, x + i + 1, y + i + 1, color);
-            ctx.fill(x + 7 - i, y + i, x + 8 - i, y + i + 1, color);
         }
     }
 
@@ -727,7 +666,7 @@ public final class SettingsDrawerScreen extends Screen {
         rebuildWidgets();
         if (focused == null) return;
         for (GuiEventListener child : children()) {
-            if (child instanceof DrawerButton button && button.getMessage().getString().equals(focused)) {
+            if (child instanceof HudButton button && button.getMessage().getString().equals(focused)) {
                 setFocused(button);
                 return;
             }
@@ -757,12 +696,19 @@ public final class SettingsDrawerScreen extends Screen {
         rebuildQueued = true;
     }
 
-    private void save() {
-        ConfigManager.commitDraft();
+    private boolean save() {
+        if (!ConfigManager.commitDraft()) {
+            say("tt.toast.save_failed", true);
+            return false;
+        }
         ConfigManager.beginDraft();
-        int minutes = ConfigManager.get().refreshMinutes;
-        if (minutes != savedRefreshMinutes) RankService.getInstance().reschedule();
-        savedRefreshMinutes = minutes;
+        return true;
+    }
+
+    private void refreshRanks() {
+        say("tt.toast.refreshing", false);
+        RankService.getInstance().refreshNow().thenAccept(success -> minecraft.execute(() ->
+                say(success ? "tt.toast.refreshed" : "tt.toast.refresh_failed", !success)));
     }
 
     private void revert() {
@@ -777,7 +723,6 @@ public final class SettingsDrawerScreen extends Screen {
     private void search() {
         String name = searchBox.getValue().trim();
         if (name.isEmpty()) return;
-        say("tt.drawer.searching", false);
         TierTaggerClient.displayPlayerTiers(name, this);
     }
 
@@ -857,21 +802,25 @@ public final class SettingsDrawerScreen extends Screen {
         return I18n.get("tt.drawer.custom_colors");
     }
 
-    private static @Nullable Integer parseMinutes(String raw) {
-        try {
-            int minutes = Integer.parseInt(raw.trim());
-            return minutes >= 1 && minutes <= MAX_REFRESH_MINUTES ? minutes : null;
-        } catch (NumberFormatException e) {
-            return null;
-        }
+    private static boolean syncFailed() {
+        RankService.SyncStatus status = RankService.getInstance().getSyncStatus();
+        return !status.refreshInProgress() && !status.failedEndpoints().isEmpty();
+    }
+
+    private static String syncLabel() {
+        return syncFailed() ? I18n.get("tt.drawer.sync_error") : "";
     }
 
     private static Component syncStatus() {
         RankService.SyncStatus status = RankService.getInstance().getSyncStatus();
-        if (status.refreshInProgress()) return tr("tt.advanced.sync_active");
-        if (status.dataAgeMillis() < 0) return Component.translatable("tt.advanced.sync_summary", status.loadedPlayerCount());
-        return Component.translatable("tt.advanced.sync_summary_age", status.loadedPlayerCount(),
-                TierTaggerClient.formatDuration(status.dataAgeMillis()));
+        return status.refreshInProgress() ? tr("tt.advanced.sync_active")
+                : Component.translatable("tt.advanced.sync_summary", status.loadedPlayerCount());
+    }
+
+    private static Component dataAge() {
+        long age = RankService.getInstance().getSyncStatus().dataAgeMillis();
+        return age < 0 ? tr("tt.advanced.sync_never")
+                : Component.translatable("tt.advanced.sync_age", TierTaggerClient.formatDuration(age));
     }
 
     private static Component tr(String key) {

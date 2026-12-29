@@ -1,218 +1,74 @@
 package com.tiertagger.update;
 
-import com.mojang.blaze3d.platform.InputConstants;
-import com.tiertagger.ui.StudioTheme;
-import com.tiertagger.ui.UiMotion;
+import com.tiertagger.ui.HudButton;
+import com.tiertagger.ui.HudPaint;
+import com.tiertagger.ui.HudTheme;
 import java.nio.file.Path;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.GuiPipeline;
-import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.input.KeyEvent;
-import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
 
 /** Dismissible next-launch summary for the external update helper. */
 public final class UpdateStatusScreen extends Screen {
-    private static final int HEADER_HEIGHT = 40;
-    private static final int FOOTER_HEIGHT = 38;
-    private static final Identifier LOGO_TEXTURE = Identifier.fromNamespaceAndPath("suomitiertagger", "icon.png");
+    private static final int HEIGHT = 140;
+    private static final int PAD = 10;
 
     private final Screen parent;
     private final Path modsDirectory;
     private final UpdateFinisher.PreviousUpdateStatus status;
 
-    private Button dismissButton;
-    private float dismissHover;
-    private long lastFrameNanos;
-    private float openProgress;
-    private boolean keyboardNavigation;
-
-    public UpdateStatusScreen(
-            Screen parent,
-            Path modsDirectory,
-            UpdateFinisher.PreviousUpdateStatus status
-    ) {
+    public UpdateStatusScreen(Screen parent, Path modsDirectory, UpdateFinisher.PreviousUpdateStatus status) {
         super(Component.translatable("tt.update.status.title"));
         this.parent = parent;
         this.modsDirectory = modsDirectory;
         this.status = status;
     }
 
-    private int cardW() { return Math.min(this.width - 24, 352); }
-    private int cardH() { return Math.min(this.height - 24, 166); }
-    private int cardX() { return (this.width - cardW()) / 2; }
-    private int cardY() { return (this.height - cardH()) / 2; }
+    private int panelWidth() { return Math.min(width - 16, 340); }
+    private int panelX() { return (width - panelWidth()) / 2; }
+    private int panelY() { return (height - HEIGHT) / 2; }
 
     @Override
     protected void init() {
-        clearWidgets();
-        if (lastFrameNanos == 0L) {
-            lastFrameNanos = System.nanoTime();
-        }
-        int footerTop = cardY() + cardH() - FOOTER_HEIGHT;
-        int btnY = footerTop + (FOOTER_HEIGHT - 20) / 2;
-        int btnW = Math.min(132, cardW() - 28);
-        dismissButton = Button.builder(
-                        Component.translatable("tt.update.status.dismiss"),
-                        button -> onClose())
-                .bounds(this.width / 2 - btnW / 2, btnY, btnW, 20)
-                .build();
-        dismissButton.setAlpha(0.0F);
-        this.addRenderableWidget(dismissButton);
+        addRenderableWidget(new HudButton(panelX() + panelWidth() - PAD - 110, panelY() + HEIGHT - 26, 110, 20,
+                Component.translatable("tt.update.status.dismiss"), null, HudPaint::primary, this::onClose));
     }
 
     @Override
-    public boolean mouseClicked(MouseButtonEvent click, boolean consumed) {
-        keyboardNavigation = false;
-        return super.mouseClicked(click, consumed);
+    public void extractBackground(GuiGraphicsExtractor ctx) {
+        // In a world the scrim below is enough, on the title screen the panorama belongs behind it.
+        if (minecraft.level == null) super.extractBackground(ctx);
     }
 
     @Override
-    public boolean keyPressed(KeyEvent event) {
-        int keyCode = event.key();
-        if (keyCode == InputConstants.KEY_TAB
-                || keyCode == InputConstants.KEY_UP
-                || keyCode == InputConstants.KEY_DOWN
-                || keyCode == InputConstants.KEY_LEFT
-                || keyCode == InputConstants.KEY_RIGHT) {
-            keyboardNavigation = true;
-        }
-        return super.keyPressed(event);
-    }
+    public void extractRenderState(GuiGraphicsExtractor ctx) {
+        HudPaint.scrim(ctx, width, height);
+        HudPaint.dialog(ctx, font, panelX(), panelY(), panelWidth(), HEIGHT, title);
+        int footer = panelY() + HEIGHT - HudPaint.FOOTER_HEIGHT;
+        ctx.fill(panelX(), footer, panelX() + panelWidth(), footer + 1, HudTheme.LINE);
 
-    @Override
-    public void extractBackground(GuiGraphicsExtractor context) {
-        // StudioTheme scrim replaces vanilla background.
-    }
-
-    @Override
-    public void extractRenderState(GuiGraphicsExtractor context) {
-        long now = System.nanoTime();
-        float dt = UiMotion.deltaSeconds(lastFrameNanos, now);
-        lastFrameNanos = now;
-        openProgress = Math.min(1.0f, openProgress + dt / 0.18f);
-        float easedOpen = UiMotion.easeOutCubic(openProgress);
-
-        StudioTheme.drawScrim(context, this.width, this.height);
-
-        int x = cardX();
-        int y = cardY();
-        int w = cardW();
-        int h = cardH();
-        int footerTop = y + h - FOOTER_HEIGHT;
-
-        StudioTheme.drawElevatedShadow(context, x, y, w, h, 4, 3);
-        StudioTheme.drawRoundedPanel(context, x, y, w, h, 4,
-                UiMotion.scaleAlpha(StudioTheme.SHELL_BG, Math.max(0.85f, easedOpen)),
-                StudioTheme.SHELL_BORDER);
-        StudioTheme.drawTopRoundedRect(context, x + 1, y + 1, w - 2, HEADER_HEIGHT - 1, 3,
-                UiMotion.scaleAlpha(StudioTheme.HEADER_BG, easedOpen));
-        StudioTheme.drawHairlineH(context, x + 4, y + 1, w - 8,
-                UiMotion.scaleAlpha(StudioTheme.SHELL_HIGHLIGHT, easedOpen));
-        StudioTheme.drawHairlineH(context, x + 1, y + HEADER_HEIGHT, w - 2, StudioTheme.HAIRLINE);
-
-        StudioTheme.drawBottomRoundedRect(context, x + 1, footerTop + 1, w - 2, FOOTER_HEIGHT - 1, 3,
-                UiMotion.scaleAlpha(StudioTheme.FOOTER_BG, easedOpen));
-        StudioTheme.drawHairlineH(context, x + 1, footerTop, w - 2, StudioTheme.HAIRLINE);
-
-        int logoX = x + 12;
-        int logoY = y + (HEADER_HEIGHT - 18) / 2;
-        context.blit(GuiPipeline.TEXTURED, LOGO_TEXTURE,
-                logoX, logoY, 0f, 0f, 18, 18, 256, 256, 256, 256);
-        context.text(this.font, Component.translatable("tt.update.status.title"),
-                logoX + 26, y + (HEADER_HEIGHT - this.font.lineHeight) / 2 + 1,
-                StudioTheme.TEXT_PRIMARY, false);
-
-        int bodyX = x + 14;
-        int bodyW = w - 28;
-        int bannerY = y + HEADER_HEIGHT + 12;
-
-        int fill;
-        int border;
-        int iconColor;
-        switch (status.state()) {
-            case SUCCESS -> {
-                fill = StudioTheme.SUCCESS_SURFACE;
-                border = StudioTheme.SUCCESS_BORDER;
-                iconColor = StudioTheme.TEXT_SUCCESS;
-            }
-            case FAILED -> {
-                fill = StudioTheme.DANGER_SURFACE;
-                border = StudioTheme.DANGER_BORDER;
-                iconColor = StudioTheme.TEXT_DANGER;
-            }
-            case PENDING -> {
-                fill = StudioTheme.WARNING_SURFACE;
-                border = StudioTheme.WARNING_BORDER;
-                iconColor = StudioTheme.WARNING;
-            }
-            default -> {
-                fill = StudioTheme.SURFACE_SUBTLE;
-                border = StudioTheme.HAIRLINE;
-                iconColor = StudioTheme.TEXT_MUTED;
-            }
-        }
-
-        int msgMaxW = Math.max(40, bodyW - 30);
-        var msgLines = this.font.split(Component.translatable(messageKey()), msgMaxW);
-        int msgTextH = Math.max(1, msgLines.size()) * (this.font.lineHeight + 2);
-        int bannerH = Math.min(44, Math.max(26, msgTextH + 12));
-        StudioTheme.drawRoundedPanel(context, bodyX, bannerY, bodyW, bannerH, 4, fill, border);
-        int iconCx = bodyX + 12;
-        int iconCy = bannerY + bannerH / 2;
-        if (status.state() == UpdateFinisher.PreviousUpdateState.SUCCESS) {
-            StudioTheme.drawCheckIcon(context, iconCx, iconCy, iconColor);
-        } else {
-            StudioTheme.drawAlertIcon(context, iconCx, iconCy, iconColor);
-        }
-        int my = bannerY + Math.max(5, (bannerH - msgTextH) / 2 + 1);
-        for (var line : msgLines) {
-            if (my + this.font.lineHeight > bannerY + bannerH - 2) {
-                break;
-            }
-            context.text(this.font, line, bodyX + 22, my, StudioTheme.TEXT_PRIMARY, false);
-            my += this.font.lineHeight + 2;
-        }
-
-        int diagY = bannerY + bannerH + 8;
-        Component diagnostic = Component.translatable(
-                "tt.update.status.diagnostics", status.diagnosticFile().getFileName().toString());
-        var diagLines = this.font.split(diagnostic, Math.max(40, bodyW - 16));
-        int diagH = Math.max(20, Math.min(28, diagLines.size() * (this.font.lineHeight + 2) + 8));
-        if (diagY + diagH <= footerTop - 6) {
-            StudioTheme.drawRoundedPanel(context, bodyX, diagY, bodyW, diagH, 3,
-                    StudioTheme.SURFACE_SUBTLE, StudioTheme.HAIRLINE);
-            int dy = diagY + Math.max(4, (diagH - diagLines.size() * (this.font.lineHeight + 2)) / 2 + 1);
-            for (var line : diagLines) {
-                if (dy + this.font.lineHeight > diagY + diagH - 2) {
-                    break;
-                }
-                context.text(this.font, line, bodyX + 8, dy, StudioTheme.TEXT_MUTED, false);
-                dy += this.font.lineHeight + 2;
-            }
-        }
-
-        super.extractRenderState(context);
-        if (dismissButton != null) {
-            boolean hovered = dismissButton.isHovered() && dismissButton.active;
-            dismissHover = UiMotion.damp(dismissHover, hovered ? 1.0f : 0.0f, 18.0f, dt);
-            StudioTheme.drawStudioButton(context, this.font, dismissButton, true, false, dismissHover, keyboardNavigation);
-        }
-    }
-
-    private String messageKey() {
-        return switch (status.state()) {
+        String key = switch (status.state()) {
             case SUCCESS -> "tt.update.status.success";
             case FAILED -> "tt.update.status.failed";
             case PENDING -> "tt.update.status.pending";
         };
+        int color = switch (status.state()) {
+            case SUCCESS -> HudTheme.ON;
+            case FAILED -> HudTheme.DANGER;
+            case PENDING -> HudTheme.WARNING;
+        };
+        int x = panelX() + PAD;
+        int y = panelY() + HudPaint.HEADER_HEIGHT + PAD;
+        y += HudPaint.banner(ctx, font, x, y, panelWidth() - PAD * 2, Component.translatable(key), color,
+                status.state() == UpdateFinisher.PreviousUpdateState.SUCCESS) + 8;
+        HudPaint.paragraph(ctx, font, Component.translatable("tt.update.status.diagnostics",
+                status.diagnosticFile().getFileName().toString()), x, y, panelWidth() - PAD * 2, HudTheme.OFF, false);
+        super.extractRenderState(ctx);
     }
 
     @Override
     public void onClose() {
         UpdateFinisher.dismissPreviousStatus(modsDirectory);
-        this.minecraft.gui.setScreen(parent);
+        minecraft.gui.setScreen(parent);
     }
 }

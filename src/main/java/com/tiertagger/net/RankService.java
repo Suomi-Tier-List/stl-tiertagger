@@ -2,7 +2,6 @@ package com.tiertagger.net;
 
 import com.google.gson.*;
 import com.tiertagger.TierTaggerClient;
-import com.tiertagger.config.ConfigManager;
 import com.tiertagger.util.TierUtils;
 import net.fabricmc.loader.api.FabricLoader;
 
@@ -20,18 +19,18 @@ import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 
 /**
  * Fetches rank data for players currently visible to the client from the public Suomi Tier List API.
  */
 public final class RankService {
-    private static final long DEFAULT_REFRESH_MILLIS = Duration.ofMinutes(5).toMillis();
     private static final String API_BASE = "https://data.suomitierlist.com/leaderboard/";
-    private static final String MANIFEST_ENDPOINT = API_BASE + "manifest";
-    private static final String RANK_PROFILES_ENDPOINT = API_BASE + "rank-profiles";
     private static final int PLAYER_QUERY_BATCH_SIZE = 100;
     private static final long PROFILE_CACHE_MILLIS = Duration.ofHours(24).toMillis();
     private static final long MANIFEST_INTERVAL_MILLIS = Duration.ofMinutes(1).toMillis();
+    private static final long REFRESH_INTERVAL_MILLIS = MANIFEST_INTERVAL_MILLIS;
     // Schema 6 adds the server-calculated Overall position/points and its
     // leaderboard version to each cached rank profile.
     private static final int CACHE_SCHEMA_VERSION = 6;
@@ -49,7 +48,10 @@ public final class RankService {
             TierUtils.KIT_SPEAR
     );
 
-    private static final RankService INSTANCE = new RankService();
+    private static final RankService INSTANCE = new RankService(
+            API_BASE,
+            () -> FabricLoader.getInstance().getConfigDir().resolve("tiertagger-rank-profiles.json"),
+            TierTaggerClient::clearNametagCache);
     public static RankService getInstance() { return INSTANCE; }
 
     private final HttpClient http = HttpClient.newBuilder()
@@ -62,12 +64,12 @@ public final class RankService {
     });
 
     private volatile DataSnapshot snapshot = DataSnapshot.empty();
-    private volatile long refreshMillis = DEFAULT_REFRESH_MILLIS;
-    private volatile boolean started = false;
-    private final Object scheduleLock = new Object();
+    private final String manifestEndpoint;
+    private final String rankProfilesEndpoint;
+    private final Supplier<Path> cacheFile;
+    private final Runnable onTiersChanged;
+    private final AtomicBoolean started = new AtomicBoolean(false);
     private final AtomicBoolean refreshInProgress = new AtomicBoolean(false);
-    private volatile ScheduledFuture<?> scheduledRefresh;
-    private volatile long scheduleGeneration = 0;
     private volatile long lastSuccessfulUpdateMillis = 0;
     private volatile long nextRefreshMillis = 0;
     private volatile List<String> failedEndpoints = List.of();
@@ -81,65 +83,80 @@ public final class RankService {
     private volatile long manifestVersion = -1;
     private volatile long leaderboardVersion = -1;
     private volatile String manifestEtag;
-    private volatile long lastManifestCheckMillis = 0;
+    private long lastManifestCheckMillis = 0;
+    private boolean manifestCheckFailed = false;
+    /** When the server last answered a request properly. Confined to the executor like the cache. */
+    private long lastContactMillis = 0;
+    private final AtomicReference<CompletableFuture<Boolean>> forcedRefresh = new AtomicReference<>();
     private final AtomicBoolean activePlayerRefreshScheduled = new AtomicBoolean(false);
 
-    private RankService() {}
-
-    private void loadFromConfig() {
-        var cfg = ConfigManager.get();
-        this.refreshMillis = Duration.ofMinutes(cfg.refreshMinutes).toMillis();
+    RankService(String apiBase, Supplier<Path> cacheFile, Runnable onTiersChanged) {
+        this.manifestEndpoint = apiBase + "manifest";
+        this.rankProfilesEndpoint = apiBase + "rank-profiles";
+        this.cacheFile = cacheFile;
+        this.onTiersChanged = onTiersChanged;
     }
 
     public void start() {
-        loadFromConfig();
-        synchronized (scheduleLock) {
-            if (!started) {
-                started = true;
-                scheduleLocked();
-            }
-        }
+        if (!started.compareAndSet(false, true)) return;
         // Loading the on-disk cache must happen before the first world scan, but an
         // empty refresh can otherwise occupy this single worker for the request
         // timeout and make the first join look stalled.
         exec.execute(this::loadPersistentCache);
-    }
-
-    public void refreshNow() {
-        exec.execute(this::refresh);
+        nextRefreshMillis = System.currentTimeMillis() + REFRESH_INTERVAL_MILLIS;
+        exec.scheduleWithFixedDelay(this::runScheduledRefresh,
+                REFRESH_INTERVAL_MILLIS, REFRESH_INTERVAL_MILLIS, TimeUnit.MILLISECONDS);
     }
 
     /**
-     * Ensures one player has current API data. Fresh positive cache entries are
-     * reused; missing, negative, expired, and version-stale entries are fetched.
-     * This lets {@code /stt <player>} look up players outside the current world.
+     * Downloads every visible player again, whatever the cache says. Calls made while one is still
+     * running share its result, so repeated clicks do not pile up requests.
+     *
+     * @return whether everything was fetched
      */
-    public CompletableFuture<Boolean> refreshPlayerNow(String playerName) {
-        List<String> names = normalizeActivePlayerNames(List.of(playerName == null ? "" : playerName));
-        if (names.isEmpty()) return CompletableFuture.completedFuture(false);
-
+    public CompletableFuture<Boolean> refreshNow() {
         CompletableFuture<Boolean> result = new CompletableFuture<>();
+        CompletableFuture<Boolean> running = forcedRefresh.compareAndExchange(null, result);
+        if (running != null) return running;
         exec.execute(() -> {
-            List<String> failures = new ArrayList<>();
+            boolean success = false;
             try {
-                try {
-                    refreshManifestIfDue();
-                } catch (IOException | InterruptedException | RuntimeException e) {
-                    recordFailure(failures, MANIFEST_ENDPOINT, e);
+                success = refresh(true);
+            } finally {
+                forcedRefresh.set(null);
+                result.complete(success);
+            }
+        });
+        return result;
+    }
+
+    public enum LookupOutcome { OK, INVALID_NAME, FAILED }
+
+    /**
+     * Ensures one player has current API data, including players outside the current world. A current
+     * cached profile is reused. After {@link LookupOutcome#FAILED} an older cached profile may still exist.
+     */
+    public CompletableFuture<LookupOutcome> refreshPlayerNow(String playerName) {
+        List<String> names = normalizeActivePlayerNames(List.of(playerName == null ? "" : playerName));
+        if (names.isEmpty()) return CompletableFuture.completedFuture(LookupOutcome.INVALID_NAME);
+
+        CompletableFuture<LookupOutcome> result = new CompletableFuture<>();
+        exec.execute(() -> {
+            LookupOutcome outcome = LookupOutcome.FAILED;
+            try {
+                List<String> failures = new ArrayList<>();
+                // After a failed check, a lookup is worth a new attempt at once.
+                checkManifest(manifestCheckFailed, failures);
+                CachedProfile cached = profileCache.get(names.get(0).toLowerCase(Locale.ROOT));
+                if (profileNeedsRefresh(cached, System.currentTimeMillis(), manifestVersion, leaderboardVersion)) {
+                    // The profile itself is what counts here, not whether the version check worked.
+                    failures.clear();
+                    fetchProfiles(names, failures, false);
+                    rebuildSnapshotFromProfileCache();
                 }
-                String key = names.get(0).toLowerCase(Locale.ROOT);
-                CachedProfile cached = profileCache.get(key);
-                boolean needsFreshProfile = cached == null
-                        || cached.tiers() == null
-                        || profileNeedsRefresh(cached, System.currentTimeMillis(), manifestVersion, leaderboardVersion);
-                if (needsFreshProfile) fetchProfiles(names, failures, false);
-                failedEndpoints = failures.stream().distinct().toList();
-                rebuildSnapshotFromProfileCache();
-                result.complete(failures.isEmpty());
-            } catch (RuntimeException e) {
-                recordFailure(failures, RANK_PROFILES_ENDPOINT, e);
-                failedEndpoints = failures.stream().distinct().toList();
-                result.complete(false);
+                if (failures.isEmpty()) outcome = LookupOutcome.OK;
+            } finally {
+                result.complete(outcome);
             }
         });
         return result;
@@ -159,41 +176,16 @@ public final class RankService {
         if (!activePlayerRefreshScheduled.compareAndSet(false, true)) return;
         exec.schedule(() -> {
             activePlayerRefreshScheduled.set(false);
-            refresh();
+            refresh(false);
         }, 250, TimeUnit.MILLISECONDS);
     }
 
-    public void reschedule() {
-        loadFromConfig();
-        synchronized (scheduleLock) {
-            if (!started) return;
-            if (scheduledRefresh != null) scheduledRefresh.cancel(false);
-            scheduleLocked();
-        }
-    }
-
-    private void scheduleLocked() {
-        long generation = nextScheduleGeneration(scheduleGeneration);
-        scheduleGeneration = generation;
-        long interval = Math.min(refreshMillis, MANIFEST_INTERVAL_MILLIS);
-        nextRefreshMillis = System.currentTimeMillis() + interval;
-        scheduledRefresh = exec.scheduleWithFixedDelay(
-                () -> runScheduledRefresh(generation, interval),
-                interval,
-                interval,
-                TimeUnit.MILLISECONDS
-        );
-    }
-
-    private void runScheduledRefresh(long generation, long interval) {
-        if (!isCurrentSchedule(generation, scheduleGeneration)) return;
+    private void runScheduledRefresh() {
         nextRefreshMillis = 0;
         try {
-            refresh();
+            refresh(false);
         } finally {
-            if (isCurrentSchedule(generation, scheduleGeneration)) {
-                nextRefreshMillis = System.currentTimeMillis() + interval;
-            }
+            nextRefreshMillis = System.currentTimeMillis() + REFRESH_INTERVAL_MILLIS;
         }
     }
 
@@ -246,29 +238,27 @@ public final class RankService {
         return m == null ? Map.of() : m;
     }
 
-    private void refresh() {
-        if (!refreshInProgress.compareAndSet(false, true)) return;
+    private boolean refresh(boolean force) {
         List<String> players = activePlayerNames;
+        if (players.isEmpty() && !force) return true;
+        refreshInProgress.set(true);
         List<String> failures = new ArrayList<>();
         try {
-            if (players.isEmpty()) return;
-            try {
-                refreshManifestIfDue();
-            } catch (IOException | InterruptedException | RuntimeException e) {
-                recordFailure(failures, MANIFEST_ENDPOINT, e);
-            }
             // A temporary manifest failure must not prevent uncached players from loading.
             // Each batch is also isolated so one failure cannot omit every later player.
-            fetchProfiles(players, failures, false);
+            checkManifest(force, failures);
+            fetchProfiles(players, failures, force);
             failedEndpoints = failures.stream().distinct().toList();
+            if (failures.isEmpty()) lastSuccessfulUpdateMillis = lastContactMillis;
             rebuildSnapshotFromProfileCache();
+            return failures.isEmpty();
         } finally {
             refreshInProgress.set(false);
         }
     }
 
     private ManifestVersions fetchManifestVersions() throws IOException, InterruptedException {
-        HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(MANIFEST_ENDPOINT))
+        HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(manifestEndpoint))
                 .header("Accept", "application/json")
                 .timeout(Duration.ofSeconds(20))
                 .GET();
@@ -287,20 +277,31 @@ public final class RankService {
         );
     }
 
-    private void refreshManifestIfDue() throws IOException, InterruptedException {
+    private void checkManifest(boolean force, List<String> failures) {
         long now = System.currentTimeMillis();
-        if (lastManifestCheckMillis > 0 && now - lastManifestCheckMillis < MANIFEST_INTERVAL_MILLIS) return;
+        if (!force && now - lastManifestCheckMillis < MANIFEST_INTERVAL_MILLIS) {
+            // Skipping the check says nothing about the server, so an earlier failure still stands.
+            if (manifestCheckFailed) failures.add(endpointLabel(manifestEndpoint));
+            return;
+        }
         // Limit player-list churn to one manifest request per minute. The manifest
         // itself is cached for 60 seconds by the service, so checking more often
         // cannot provide newer information.
         lastManifestCheckMillis = now;
-        ManifestVersions refreshed = fetchManifestVersions();
-        if (manifestVersion != refreshed.playerRanksVersion()
-                || leaderboardVersion != refreshed.leaderboardVersion()) {
-            persistentCacheDirty = true;
+        try {
+            ManifestVersions refreshed = fetchManifestVersions();
+            if (manifestVersion != refreshed.playerRanksVersion()
+                    || leaderboardVersion != refreshed.leaderboardVersion()) {
+                persistentCacheDirty = true;
+            }
+            manifestVersion = refreshed.playerRanksVersion();
+            leaderboardVersion = refreshed.leaderboardVersion();
+            manifestCheckFailed = false;
+            lastContactMillis = now;
+        } catch (IOException | InterruptedException | RuntimeException e) {
+            manifestCheckFailed = true;
+            recordFailure(failures, manifestEndpoint, e);
         }
-        manifestVersion = refreshed.playerRanksVersion();
-        leaderboardVersion = refreshed.leaderboardVersion();
     }
 
     private void fetchProfiles(List<String> visible, List<String> failures, boolean forceFresh) {
@@ -322,11 +323,12 @@ public final class RankService {
         for (int index = 0; index < batches.size(); index++) {
             try {
                 applyProfileBatch(batches.get(index), requests.get(index).get(), now);
+                lastContactMillis = now;
             } catch (InterruptedException e) {
-                recordFailure(failures, RANK_PROFILES_ENDPOINT, e);
+                recordFailure(failures, rankProfilesEndpoint, e);
                 break;
             } catch (IOException | ExecutionException | RuntimeException e) {
-                recordFailure(failures, RANK_PROFILES_ENDPOINT, e);
+                recordFailure(failures, rankProfilesEndpoint, e);
             }
         }
     }
@@ -337,7 +339,7 @@ public final class RankService {
         JsonArray requested = new JsonArray();
         names.forEach(requested::add);
         payload.add("names", requested);
-        HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(RANK_PROFILES_ENDPOINT))
+        HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(rankProfilesEndpoint))
                 .header("Accept", "application/json").header("Content-Type", "application/json")
                 .timeout(Duration.ofSeconds(20)).POST(HttpRequest.BodyPublishers.ofString(payload.toString(), StandardCharsets.UTF_8));
         String etag = forceFresh ? null : batchEtags.get(requestKey);
@@ -405,7 +407,7 @@ public final class RankService {
             long currentVersion,
             long currentLeaderboardVersion
     ) {
-        if (cached == null) return true;
+        if (cached == null || cached.tiers() == null) return true;
         return profileNeedsRefresh(
                 cached.fetchedAtMillis(), cached.version(), cached.leaderboardVersion(),
                 now, currentVersion, currentLeaderboardVersion
@@ -454,7 +456,7 @@ public final class RankService {
     }
 
     private void loadPersistentCache() {
-        Path path = FabricLoader.getInstance().getConfigDir().resolve("tiertagger-rank-profiles.json");
+        Path path = cacheFile.get();
         try {
             if (!Files.isRegularFile(path) || Files.size(path) > MAX_CACHE_BYTES) return;
             ProfileCacheFile file = CACHE_GSON.fromJson(Files.readString(path, StandardCharsets.UTF_8), ProfileCacheFile.class);
@@ -463,13 +465,15 @@ public final class RankService {
             manifestVersion = file.manifestVersion();
             leaderboardVersion = file.leaderboardVersion();
             persistentCacheDirty = false;
+            lastSuccessfulUpdateMillis = file.profiles().values().stream()
+                    .mapToLong(CachedProfile::fetchedAtMillis).max().orElse(0);
             rebuildSnapshotFromProfileCache();
         } catch (IOException | RuntimeException ignored) { }
     }
 
     private void persistProfileCache() {
         if (!persistentCacheDirty) return;
-        Path path = FabricLoader.getInstance().getConfigDir().resolve("tiertagger-rank-profiles.json");
+        Path path = cacheFile.get();
         try {
             Path parent = path.toAbsolutePath().getParent();
             if (parent != null) Files.createDirectories(parent);
@@ -558,8 +562,7 @@ public final class RankService {
         RefreshDecision decision = refreshDecision(true, !next.equals(previous));
         if (!decision.commitSnapshot()) return;
         snapshot = next;
-        lastSuccessfulUpdateMillis = System.currentTimeMillis();
-        if (decision.invalidateDisplayCache()) TierTaggerClient.clearNametagCache();
+        if (decision.invalidateDisplayCache()) onTiersChanged.run();
     }
 
 
@@ -581,14 +584,6 @@ public final class RankService {
 
     static RefreshDecision refreshDecision(boolean allEndpointsSucceeded, boolean snapshotChanged) {
         return new RefreshDecision(allEndpointsSucceeded, allEndpointsSucceeded && snapshotChanged);
-    }
-
-    static long nextScheduleGeneration(long currentGeneration) {
-        return currentGeneration + 1;
-    }
-
-    static boolean isCurrentSchedule(long scheduledGeneration, long currentGeneration) {
-        return scheduledGeneration == currentGeneration;
     }
 
     private static String endpointLabel(String endpoint) {

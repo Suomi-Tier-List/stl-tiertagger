@@ -150,11 +150,9 @@ public class TierTaggerClient implements ClientModInitializer {
                     )
                     .then(ClientCommands.literal("refresh")
                         .executes(ctx -> {
-                            RankService.getInstance().refreshNow();
-                            clearNametagCache();
-                            if (MC != null && MC.player != null)
-                                MC.player.sendSystemMessage(
-                                        net.minecraft.network.chat.Component.translatable("tt.message.refreshing"));
+                            sendMessage("tt.message.refreshing");
+                            RankService.getInstance().refreshNow().thenAccept(success -> MC.execute(() ->
+                                    sendMessage(success ? "tt.message.refreshed" : "tt.message.refresh_failed")));
                             return 1;
                         })
                     )
@@ -310,6 +308,10 @@ public class TierTaggerClient implements ClientModInitializer {
                 net.minecraft.network.chat.Component.translatable(status.refreshInProgress() ? "tt.state.yes" : "tt.state.no")));
     }
 
+    private static void sendMessage(String key) {
+        if (MC.player != null) MC.player.sendSystemMessage(net.minecraft.network.chat.Component.translatable(key));
+    }
+
     private static void addStatusLine(net.minecraft.network.chat.Component text) {
         MC.player.sendSystemMessage(text);
     }
@@ -326,23 +328,13 @@ public class TierTaggerClient implements ClientModInitializer {
         return net.minecraft.client.resources.language.I18n.get("tt.duration.seconds", remainingSeconds);
     }
 
-    /** @param parent screen to return to afterwards, or null to go back to the game */
+    /**
+     * Opens the lookup screen at once and lets it show the loading, so nothing pops up later on its own.
+     *
+     * @param parent screen to return to afterwards, or null to go back to the game
+     */
     public static void displayPlayerTiers(String playerName, @Nullable Screen parent) {
-        if (MC == null) return;
-        String resolvedName = resolveSttPlayerName(playerName);
-        // The service reuses a current cached profile and fetches only a missing
-        // or stale one, including for players outside the current world.
-        RankService.getInstance().refreshPlayerNow(resolvedName).whenComplete((success, error) -> {
-            if (MC != null) {
-                MC.execute(() -> {
-                    // The player closed the drawer while the lookup was loading.
-                    if (parent != null && MC.gui.screen() != parent) return;
-                    SttPlayerLookupScreen.ResultData result = SttPlayerLookupScreen.buildResult(MC, resolvedName);
-                    SttPlayerLookupScreen lookupScreen = new SttPlayerLookupScreen(result, parent);
-                    queuedScreen = lookupScreen;
-                });
-            }
-        });
+        queuedScreen = new SttPlayerLookupScreen(resolveSttPlayerName(playerName), parent);
     }
 
     private void showPreviousUpdateStatus(Minecraft client) {
