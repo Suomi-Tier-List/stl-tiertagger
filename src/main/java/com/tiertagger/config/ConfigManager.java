@@ -3,15 +3,17 @@ package com.tiertagger.config;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonIOException;
 import com.google.gson.annotations.SerializedName;
 import net.fabricmc.loader.api.FabricLoader;
 
 import java.io.IOException;
-import java.io.Reader;
 import java.io.Writer;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -23,7 +25,7 @@ public final class ConfigManager {
 
     private static final String FILE_NAME = "tiertagger.json";
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
-    private static final int CURRENT_CONFIG_VERSION = 10;
+    private static final int CURRENT_CONFIG_VERSION = 11;
     private static ConfigData cached;
     /** Last saved state while unsaved changes are being previewed, otherwise null. */
     private static ConfigData draftBase;
@@ -32,18 +34,14 @@ public final class ConfigManager {
 
     public static synchronized ConfigData get() {
         if (cached != null) return cached;
-        Path cfgDir = FabricLoader.getInstance().getConfigDir();
-        Path cfgFile = cfgDir.resolve(FILE_NAME);
+        Path cfgFile = configFile();
         if (Files.exists(cfgFile)) {
-            try (Reader r = Files.newBufferedReader(cfgFile, StandardCharsets.UTF_8)) {
-                ConfigData d = GSON.fromJson(r, ConfigData.class);
+            try {
+                // Read to the end first: Windows can refuse to replace a file that is still open.
+                ConfigData d = GSON.fromJson(Files.readString(cfgFile, StandardCharsets.UTF_8), ConfigData.class);
                 ConfigData normalized = withDefaults(d);
                 boolean changed = needsWriteBack(d, normalized);
-                if (changed) {
-                    try (Writer w = Files.newBufferedWriter(cfgFile, StandardCharsets.UTF_8)) {
-                        GSON.toJson(normalized, w);
-                    }
-                }
+                if (changed) write(cfgFile, normalized);
                 cached = normalized;
                 return cached;
             } catch (IOException e) {
@@ -55,12 +53,7 @@ public final class ConfigManager {
         }
         // Write defaults if missing or failed to read/parse
         ConfigData def = defaults();
-        try {
-            Files.createDirectories(cfgDir);
-            try (Writer w = Files.newBufferedWriter(cfgFile, StandardCharsets.UTF_8)) {
-                GSON.toJson(def, w);
-            }
-        } catch (IOException ignored) {}
+        write(cfgFile, def);
         cached = def;
         return cached;
     }
@@ -81,10 +74,17 @@ public final class ConfigManager {
         return draftBase != null && !GSON.toJsonTree(draftBase).equals(GSON.toJsonTree(get()));
     }
 
-    public static synchronized void commitDraft() {
-        if (draftBase == null) return;
+    /** @return false if the file could not be written; the draft then stays open so saving can be retried */
+    public static synchronized boolean commitDraft() {
+        if (draftBase == null) return true;
+        if (!write(configFile(), get())) return false;
         draftBase = null;
-        persist(get());
+        return true;
+    }
+
+    /** Ends the draft but keeps its values for this session, for when they cannot be written to disk. */
+    public static synchronized void keepDraftUnsaved() {
+        draftBase = null;
     }
 
     public static synchronized void discardDraft() {
@@ -140,10 +140,6 @@ public final class ConfigManager {
 
     public static synchronized boolean isShowSelf() {
         return !Boolean.FALSE.equals(get().showSelf);
-    }
-
-    public static synchronized void setRefreshMinutes(int minutes) {
-        ConfigData d = get(); d.refreshMinutes = minutes; persist(d);
     }
 
     public static synchronized void setSlotAPosition(SlotPosition pos) {
@@ -238,21 +234,37 @@ public final class ConfigManager {
         persist(cached);
     }
 
+    static boolean write(Path cfgFile, ConfigData data) {
+        Path tempFile = cfgFile.resolveSibling(cfgFile.getFileName() + ".tmp");
+        try {
+            Files.createDirectories(cfgFile.getParent());
+            try (Writer writer = Files.newBufferedWriter(tempFile, StandardCharsets.UTF_8)) {
+                GSON.toJson(data, writer);
+            }
+            try {
+                Files.move(tempFile, cfgFile, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException ignored) {
+                Files.move(tempFile, cfgFile, StandardCopyOption.REPLACE_EXISTING);
+            }
+            return true;
+        } catch (IOException | JsonIOException e) {
+            System.err.println("[SuomiTierTagger] Failed to save config: " + e);
+            try { Files.deleteIfExists(tempFile); } catch (IOException ignored) {}
+            return false;
+        }
+    }
+
+    private static Path configFile() {
+        return FabricLoader.getInstance().getConfigDir().resolve(FILE_NAME);
+    }
+
     public static synchronized void clearCache() {
         cached = null;
         draftBase = null;
     }
 
     private static void persist(ConfigData d) {
-        if (draftBase != null) return;
-        try {
-            Path cfgDir = FabricLoader.getInstance().getConfigDir();
-            Path cfgFile = cfgDir.resolve(FILE_NAME);
-            Files.createDirectories(cfgDir);
-            try (Writer w = Files.newBufferedWriter(cfgFile, StandardCharsets.UTF_8)) {
-                GSON.toJson(d, w);
-            }
-        } catch (IOException ignored) {}
+        if (draftBase == null) write(configFile(), d);
     }
 
     public static synchronized void setTierColors(Map<String, String> colors) {
@@ -299,7 +311,6 @@ public final class ConfigManager {
 
     static boolean needsWriteBack(ConfigData before, ConfigData after) {
         if (before == null) return true;
-        if (before.refreshMinutes != after.refreshMinutes) return true;
         if (!Objects.equals(before.showSelf, after.showSelf)) return true;
         if (!Objects.equals(before.tierColors, after.tierColors)) return true;
         if (!Objects.equals(before.selectedKit, after.selectedKit)) return true;
@@ -320,7 +331,6 @@ public final class ConfigManager {
         if (in == null) return defaults();
         ConfigData def = defaults();
         ConfigData d = new ConfigData();
-        d.refreshMinutes = in.refreshMinutes <= 0 ? def.refreshMinutes : in.refreshMinutes;
         d.showSelf = in.showSelf == null ? def.showSelf : in.showSelf;
         // Force color update for version 3 (new RGB color scheme)
         boolean forceColorUpdate = in.configVersion == null || in.configVersion < 3;
@@ -350,7 +360,6 @@ public final class ConfigManager {
 
     private static ConfigData defaults() {
         ConfigData d = new ConfigData();
-        d.refreshMinutes = 5;
         d.showSelf = true;
         d.selectedKit = "All";
         d.configVersion = CURRENT_CONFIG_VERSION;
@@ -396,8 +405,6 @@ public final class ConfigManager {
     }
 
     public static final class ConfigData {
-        @SerializedName("refreshMinutes")
-        public int refreshMinutes;
         @SerializedName("showSelf")
         public Boolean showSelf;
         @SerializedName("tierColors")

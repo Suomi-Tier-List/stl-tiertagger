@@ -24,9 +24,13 @@ public abstract class PlayerEntityMixin {
         if (ConfigManager.isDisabled() || !ConfigManager.isShowWorldNametags()) return original;
         if (original == null) return null;
 
+        // In singleplayer and LAN games this also runs for the server's players. Changing those names would
+        // send tiers in chat and death messages to everyone, including guests without the mod.
+        Player self = (Player) (Object) this;
+        if (!self.level().isClientSide()) return original;
+
         ConfigManager.ConfigData config = ConfigManager.get();
         Minecraft client = Minecraft.getInstance();
-        Player self = (Player) (Object) this;
         if (client != null && client.player != null
                 && self.getUUID().equals(client.player.getUUID())
                 && Boolean.FALSE.equals(config.showSelf)) {

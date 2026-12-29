@@ -30,12 +30,15 @@ public final class KitWheelOverlay {
     private static final double DEAD_ZONE = 28.0;
     private static final double MAX_REACH = 90.0;
     private static final float OPEN_SECONDS = 0.12f;
-    private static final int CHIP_HEIGHT = 11;
+    private static final int CHIP_PADDING = 7;
 
     private final KitWheelTextures textures = new KitWheelTextures();
     private final float[] glow = new float[KitWheelModel.KITS.size()];
     /** The player's own tier for each slice, or null where there is none. */
     private final String[] ownTiers = new String[KitWheelModel.KITS.size()];
+    /** Where each slice's content goes, worked out when the wheel opens or changes size. */
+    private final KitWheelLayout.Spot[] spots = new KitWheelLayout.Spot[KitWheelModel.KITS.size()];
+    private int laidOutRadius;
     private boolean open;
     private int savedSlice;
     private int aimedSlice = KitWheelModel.NONE;
@@ -66,6 +69,7 @@ public final class KitWheelOverlay {
         lastFrameNanos = 0L;
         Arrays.fill(glow, 0f);
         loadOwnTiers();
+        laidOutRadius = 0;
         open = true;
     }
 
@@ -75,8 +79,10 @@ public final class KitWheelOverlay {
         open = false;
         if (aimedSlice == KitWheelModel.NONE || aimedSlice == savedSlice) {
             ConfigManager.discardDraft();
-        } else {
-            ConfigManager.commitDraft();
+        } else if (!ConfigManager.commitDraft()) {
+            ConfigManager.keepDraftUnsaved();
+            Minecraft client = Minecraft.getInstance();
+            if (client.player != null) client.player.sendSystemMessage(Component.translatable("tt.message.save_failed"));
         }
     }
 
@@ -116,6 +122,7 @@ public final class KitWheelOverlay {
         int cx = ctx.guiWidth() / 2;
         int cy = ctx.guiHeight() / 2;
         textures.resize(outer, inner);
+        if (laidOutRadius != outer) layOutSlices(font, inner, outer);
 
         var pose = ctx.pose();
         pose.pushMatrix();
@@ -134,33 +141,48 @@ public final class KitWheelOverlay {
             }
         }
         textures.drawHub(ctx, cx, cy, UiMotion.scaleAlpha(KitPalette.HUB, eased));
-        renderSlices(ctx, font, cx, cy, (inner + outer) / 2, outer >= 110, eased);
+        renderSlices(ctx, font, cx, cy, outer, eased);
         renderHub(ctx, font, cx, cy, inner - KitWheelTextures.HUB_GAP, eased);
         pose.popMatrix();
     }
 
-    private void renderSlices(GuiGraphicsExtractor ctx, Font font, int cx, int cy, int radius, boolean roomy, float alpha) {
-        int icon = roomy ? 24 : 18;
+    static int iconSize(int outer) {
+        return outer >= 124 ? 24 : 18;
+    }
+
+    private boolean hasChip(int slice, int outer) {
+        return outer >= 110 && ownTiers[slice] != null;
+    }
+
+    private void layOutSlices(Font font, int inner, int outer) {
+        for (int i = 0; i < spots.length; i++) {
+            spots[i] = KitWheelLayout.place(i, inner, outer, iconSize(outer), font.width(label(KitWheelModel.KITS.get(i))),
+                    hasChip(i, outer) ? font.width(ownTiers[i]) + CHIP_PADDING : 0);
+        }
+        laidOutRadius = outer;
+    }
+
+    private void renderSlices(GuiGraphicsExtractor ctx, Font font, int cx, int cy, int outer, float alpha) {
+        int icon = iconSize(outer);
         int ink = UiMotion.scaleAlpha(KitPalette.TEXT, alpha);
         for (int i = 0; i < KitWheelModel.KITS.size(); i++) {
-            boolean chip = roomy && ownTiers[i] != null;
-            int blockHeight = icon + 11 + (chip ? 4 + CHIP_HEIGHT : 0);
-            double angle = KitWheelModel.centreAngle(i);
-            int x = cx + (int) Math.round(Math.sin(angle) * radius);
-            int y = cy - (int) Math.round(Math.cos(angle) * radius) - blockHeight / 2;
+            int x = cx + spots[i].x();
+            int y = cy + spots[i].y();
             String kit = KitWheelModel.KITS.get(i);
-            int iconY = y - Math.round(2 * glow[i]);
+            int iconY = y - Math.round(KitWheelLayout.ICON_LIFT * glow[i]);
             KitIcons.drawShadow(ctx, kit, x - icon / 2, iconY + 1, icon, UiMotion.scaleAlpha(KitPalette.ICON_SHADOW, alpha));
             KitIcons.drawShadow(ctx, kit, x - icon / 2 + 1, iconY + 1, icon, UiMotion.scaleAlpha(KitPalette.ICON_SHADOW, alpha));
             KitIcons.draw(ctx, kit, x - icon / 2, iconY, icon, ink);
             String label = label(kit);
             int width = font.width(label);
-            ctx.text(font, label, x - width / 2, y + icon + 3, ink, false);
+            ctx.text(font, label, x - width / 2, y + icon + KitWheelLayout.LABEL_TOP, ink, false);
             if (i == savedSlice) {
                 ctx.fill(x - width / 2, y + icon + 12, x - width / 2 + width - 1, y + icon + 13,
                         UiMotion.scaleAlpha(KitPalette.TEXT, alpha));
             }
-            if (chip) drawTierChip(ctx, font, ownTiers[i], x, y + icon + 15, alpha);
+            if (hasChip(i, outer)) {
+                drawTierChip(ctx, font, ownTiers[i], x, y + icon + KitWheelLayout.CHIP_TOP, alpha);
+            }
         }
     }
 
@@ -199,11 +221,12 @@ public final class KitWheelOverlay {
     /** Same label as in the site's overall list: filled for a current tier, outlined for a retired one. */
     private static void drawTierChip(GuiGraphicsExtractor ctx, Font font, String tier, int cx, int y, float alpha) {
         KitPalette.Chip chip = KitPalette.chip(tier);
-        int width = font.width(tier) + 7;
+        int width = font.width(tier) + CHIP_PADDING;
         int x = cx - width / 2;
-        ctx.fill(x, y, x + width, y + CHIP_HEIGHT, UiMotion.scaleAlpha(chip.border(), alpha));
+        ctx.fill(x, y, x + width, y + KitWheelLayout.CHIP_HEIGHT, UiMotion.scaleAlpha(chip.border(), alpha));
         if (chip.fill() != chip.border()) {
-            ctx.fill(x + 1, y + 1, x + width - 1, y + CHIP_HEIGHT - 1, UiMotion.scaleAlpha(chip.fill(), alpha));
+            ctx.fill(x + 1, y + 1, x + width - 1, y + KitWheelLayout.CHIP_HEIGHT - 1,
+                    UiMotion.scaleAlpha(chip.fill(), alpha));
         }
         ctx.text(font, tier, x + 4, y + 2, UiMotion.scaleAlpha(chip.ink(), alpha), false);
     }

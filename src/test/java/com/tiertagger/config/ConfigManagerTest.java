@@ -2,6 +2,9 @@ package com.tiertagger.config;
 
 import com.google.gson.Gson;
 import java.util.Map;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -9,6 +12,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ConfigManagerTest {
+    @TempDir
+    Path tempDir;
+
     private static final Gson GSON = new Gson();
 
     @Test
@@ -130,5 +136,29 @@ class ConfigManagerTest {
         assertFalse(normalizedJson.contains("drawDistanceBlocks"));
         assertFalse(normalizedJson.contains("yOffset"));
         assertFalse(normalizedJson.contains("scale"));
+    }
+
+    @Test
+    void writeReplacesOldFileAndReportsFailure() throws Exception {
+        Path file = tempDir.resolve("tiertagger.json");
+        Files.writeString(file, "old");
+        assertTrue(ConfigManager.write(file, ConfigManager.withDefaults(null)));
+        assertTrue(Files.readString(file).contains("\"configVersion\""));
+
+        // A directory in the way makes the target impossible to replace.
+        Path blocked = Files.createDirectories(tempDir.resolve("blocked.json").resolve("child")).getParent();
+        assertFalse(ConfigManager.write(blocked, ConfigManager.withDefaults(null)));
+        assertFalse(Files.exists(tempDir.resolve("blocked.json.tmp")));
+    }
+
+    @Test
+    void dropsRemovedRefreshIntervalFromOldConfig() {
+        ConfigManager.ConfigData old = GSON.fromJson(
+                "{\"configVersion\":10,\"refreshMinutes\":30,\"showTabTiers\":false}", ConfigManager.ConfigData.class);
+        ConfigManager.ConfigData migrated = ConfigManager.withDefaults(old);
+
+        assertTrue(ConfigManager.needsWriteBack(old, migrated));
+        assertFalse(GSON.toJson(migrated).contains("refreshMinutes"));
+        assertFalse(migrated.showTabTiers);
     }
 }

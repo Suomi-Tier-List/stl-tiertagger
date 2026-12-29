@@ -12,6 +12,7 @@ bin/
 
 # Run directory (Minecraft instance created by Loom)
 run/
+logs/
 run-test/
 run-test
 run-updater-status/
