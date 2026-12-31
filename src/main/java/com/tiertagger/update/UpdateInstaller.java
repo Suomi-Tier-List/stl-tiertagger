@@ -23,6 +23,9 @@ import java.util.HexFormat;
 import java.util.OptionalLong;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
+import java.util.Locale;
+import java.util.concurrent.TimeUnit;
+import java.util.regex.Pattern;
 
 final class UpdateInstaller {
     private static final String MOD_ID = "suomitiertagger";
@@ -110,11 +113,10 @@ final class UpdateInstaller {
         Path helperJar = helperDirectory.resolve("update-helper.jar");
         boolean launched = false;
         try {
-            // Running helper from current mod JAR would keep that JAR locked.
             Files.copy(currentJar, helperJar);
 
             String executableName = System.getProperty("os.name", "")
-                    .toLowerCase(java.util.Locale.ROOT).contains("win") ? "java.exe" : "java";
+                    .toLowerCase(Locale.ROOT).contains("win") ? "java.exe" : "java";
             Path javaExecutable = Path.of(System.getProperty("java.home"), "bin", executableName)
                     .toAbsolutePath().normalize();
             if (!Files.isRegularFile(javaExecutable)) {
@@ -143,7 +145,7 @@ final class UpdateInstaller {
                     .redirectErrorStream(true)
                     .start();
             try {
-                if (helperProcess.waitFor(250L, java.util.concurrent.TimeUnit.MILLISECONDS)) {
+                if (helperProcess.waitFor(250L, TimeUnit.MILLISECONDS)) {
                     throw new IOException("Update helper exited before Minecraft shutdown");
                 }
             } catch (InterruptedException e) {
@@ -224,7 +226,7 @@ final class UpdateInstaller {
         if (!requirement.isJsonPrimitive()) return false;
         String value = requirement.getAsString().trim();
         return value.equals("*") || value.matches(
-                ".*(?<![0-9.])" + java.util.regex.Pattern.quote(version) + "(?![0-9.]).*");
+                ".*(?<![0-9.])" + Pattern.quote(version) + "(?![0-9.]).*");
     }
 
     static boolean hasValidHash(String algorithm, String hash) {
@@ -238,7 +240,7 @@ final class UpdateInstaller {
         if (!hasValidHash(algorithm, hash)) {
             throw new IOException("Update metadata has no valid supported checksum");
         }
-        return hash.trim().toLowerCase(java.util.Locale.ROOT);
+        return hash.trim().toLowerCase(Locale.ROOT);
     }
 
     private static String versionForFile(String version, String minecraftVersion) throws IOException {

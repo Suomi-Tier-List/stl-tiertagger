@@ -5,8 +5,8 @@ import com.tiertagger.util.TierUtils;
 import org.junit.jupiter.api.Test;
 
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
+import java.time.Duration;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -67,7 +67,7 @@ class RankServiceTest {
 
     @Test
     void refreshesExpiredProfilesEvenWhenManifestIsUnavailable() {
-        long now = java.time.Duration.ofHours(25).toMillis();
+        long now = Duration.ofHours(25).toMillis();
 
         assertTrue(RankService.profileNeedsRefresh(0L, 41L, now, -1L));
     }
