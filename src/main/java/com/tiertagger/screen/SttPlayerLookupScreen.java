@@ -40,6 +40,10 @@ public final class SttPlayerLookupScreen extends Screen {
     /** Interface size the layout is made for. With more room than this everything is drawn larger. */
     private static final int BASE_WIDTH = 480;
     private static final int BASE_HEIGHT = 270;
+    /** Share of the window the content fills. */
+    private static final double FILL = 0.85;
+    /** Screen pixels per font pixel that stay readable. */
+    private static final int MIN_FONT_PIXELS = 2;
     /** On a very wide window the content stays together in the middle instead of drifting to the edges. */
     private static final int MAX_STAGE_WIDTH = 640;
     private static final int MAX_STAGE_HEIGHT = 360;
@@ -108,11 +112,12 @@ public final class SttPlayerLookupScreen extends Screen {
 
     // ---- layout ----
 
-    /** How much the player, name and tiles are enlarged. Always whole screen pixels, so the letters stay even. */
+    /** How much the player, name and tiles are scaled. Always whole screen pixels, so the letters stay even. */
     private float zoom() {
         int guiScale = Math.max(1, minecraft.getWindow().getGuiScale());
         double room = Math.min(width / (double) BASE_WIDTH, height / (double) BASE_HEIGHT);
-        return Math.max(1f, (float) Math.floor(room * guiScale) / guiScale);
+        int pixels = Math.max(Math.min(guiScale, MIN_FONT_PIXELS), (int) (room * FILL * guiScale));
+        return pixels / (float) guiScale;
     }
 
     // Everything from here to tileHeight() is measured before zooming.
@@ -120,8 +125,14 @@ public final class SttPlayerLookupScreen extends Screen {
     private int zoomedWidth() { return (int) (width / zoom()); }
     private int zoomedHeight() { return (int) (height / zoom()); }
     private boolean roomy() { return zoomedWidth() >= ROOMY_WIDTH; }
-    private int stageWidth() { return Math.min(zoomedWidth(), MAX_STAGE_WIDTH); }
-    private int stageHeight() { return Math.min(zoomedHeight(), MAX_STAGE_HEIGHT); }
+    private int stageWidth() { return stageSize(zoomedWidth(), BASE_WIDTH, MAX_STAGE_WIDTH); }
+    private int stageHeight() { return stageSize(zoomedHeight(), BASE_HEIGHT, MAX_STAGE_HEIGHT); }
+
+    /** Leaves a margin around the content, except in a small window where the tiles need all the room. */
+    private static int stageSize(int room, int base, int max) {
+        return Math.min(room, Math.clamp((int) (room * FILL), base, max));
+    }
+
     private int stageX() { return (zoomedWidth() - stageWidth()) / 2; }
     private int stageY() { return (zoomedHeight() - stageHeight()) / 2; }
     private int stageBottom() { return stageY() + stageHeight() - (roomy() ? 14 : 8); }
@@ -303,24 +314,23 @@ public final class SttPlayerLookupScreen extends Screen {
         }
     }
 
-    /** Kit colour for a current tier, only its outline for a retired one and a plain plate for no tier. */
+    /** Kit colour for any tier, a plain plate for none. Only the tier chip tells a retired tier apart. */
     private void paintTile(GuiGraphicsExtractor ctx, String kit, @Nullable String tier, @Nullable String peak, int x, int y) {
         int w = tileWidth();
         int h = tileHeight();
-        boolean current = tier != null && !tier.startsWith("R");
-        ctx.fill(x, y, x + w, y + h, current ? TILE_ALPHA | KitPalette.tile(kit) & 0xFFFFFF : PLATE);
-        if (tier != null && !current) ctx.outline(x, y, w, h, KitPalette.tile(kit));
+        boolean ranked = tier != null;
+        ctx.fill(x, y, x + w, y + h, ranked ? TILE_ALPHA | KitPalette.tile(kit) & 0xFFFFFF : PLATE);
 
         int icon = w >= ROOMY_TILE ? 22 : 16;
         int iconY = y + (h - icon) / 2;
-        if (current) KitIcons.drawShadow(ctx, kit, x + 5, iconY + 1, icon, SHADOW);
-        KitIcons.draw(ctx, kit, x + 4, iconY, icon, tier == null ? 0x59FFFFFF : current ? 0xFFFFFFFF : 0xA6FFFFFF);
+        if (ranked) KitIcons.drawShadow(ctx, kit, x + 5, iconY + 1, icon, SHADOW);
+        KitIcons.draw(ctx, kit, x + 4, iconY, icon, ranked ? 0xFFFFFFFF : 0x59FFFFFF);
 
         int textX = x + icon + 7;
         boolean peakBelow = peak != null && tier != null && h >= 40;
         int textY = y + (h - (peakBelow ? 34 : 22) + 1) / 2;
-        ctx.text(font, kit, textX, textY, current ? HudTheme.ICE : HudTheme.MUTED, false);
-        if (tier == null) {
+        ctx.text(font, kit, textX, textY, ranked ? HudTheme.ICE : HudTheme.MUTED, false);
+        if (!ranked) {
             ctx.text(font, "-", textX, textY + 13, HudTheme.MUTED, false);
             return;
         }
