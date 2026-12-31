@@ -6,7 +6,6 @@ import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
 
-/** Selects the single kit/tier pair shown by nametag, tab-list, and chat renderers. */
 public final class TierDisplayResolver {
     private TierDisplayResolver() {}
 

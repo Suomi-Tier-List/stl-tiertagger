@@ -25,7 +25,6 @@ public abstract class LivingEntityRendererMixin {
             return cameraEntity;
         }
 
-        // Preserve vanilla checks and bypass only `entity != cameraEntity` for the local player.
         return null;
     }
 }

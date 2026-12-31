@@ -4,16 +4,11 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.concurrent.TimeUnit;
 
-/**
- * Exercises the production helper launch and post-process JAR swap in an
- * isolated mods directory. Nothing under a real Minecraft directory is used.
- */
 public final class UpdaterHandoffHarness {
     private UpdaterHandoffHarness() {}
 
@@ -34,8 +29,6 @@ public final class UpdaterHandoffHarness {
         Files.copy(builtJar, current);
         Files.copy(builtJar, pending);
 
-        // The network/checksum path has focused tests; confirm this fixture is
-        // still a valid Fabric update before exercising the shutdown handoff.
         UpdateInstaller.validateJarMetadata(pending, "6.8.0", "26.1");
 
         Process child = new ProcessBuilder(
