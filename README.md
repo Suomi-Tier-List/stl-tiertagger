@@ -22,7 +22,8 @@ Install [Fabric Loader](https://fabricmc.net/use/) and [Fabric API](https://modr
 
 | Action | How |
 |---|---|
-| Open settings | `K` (change it under Controls) |
+| Open settings | Tap `K` (change it under Controls) |
+| Choose the shown kit | Hold `K`, point at a kit and release |
 | Look up a player | `/stt <player>` |
 | Refresh tier data | `/stt refresh` |
 | Show sync status | `/stt status` |

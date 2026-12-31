@@ -1,8 +1,8 @@
 package com.tiertagger;
 
 import com.mojang.brigadier.arguments.StringArgumentType;
-import com.tiertagger.config.AdvancedConfigScreen;
 import com.tiertagger.config.ConfigManager;
+import com.tiertagger.drawer.SettingsDrawerScreen;
 import com.tiertagger.net.RankService;
 import com.tiertagger.screen.SttPlayerLookupScreen;
 import com.tiertagger.update.UpdateAvailableScreen;
@@ -10,31 +10,36 @@ import com.tiertagger.update.UpdateChecker;
 import com.tiertagger.update.UpdateFinisher;
 import com.tiertagger.update.UpdateStatusScreen;
 import com.tiertagger.util.GameProfileCompat;
-import net.minecraft.util.Identifier;
-import com.tiertagger.util.ScreenMouseEventsCompat;
+import com.tiertagger.wheel.HoldKeyTracker;
+import com.tiertagger.wheel.KitWheelOverlay;
 import net.fabricmc.api.ClientModInitializer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import net.fabricmc.loader.api.FabricLoader;
-import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.gui.screen.TitleScreen;
+import net.minecraft.client.input.KeyInput;
+import net.minecraft.client.network.PlayerListEntry;
+import net.minecraft.client.option.KeyBinding;
+import net.minecraft.client.resource.language.I18n;
+import net.minecraft.client.util.ScreenshotRecorder;
+import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.text.Text;
+import net.minecraft.util.Identifier;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.network.PlayerListEntry;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.client.option.KeyBinding;
-import net.minecraft.client.util.InputUtil;
-import net.minecraft.command.CommandSource;
 import org.lwjgl.glfw.GLFW;
 
 import org.jetbrains.annotations.Nullable;
 
-import java.time.Instant;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
@@ -43,9 +48,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.Collections;
 import java.util.LinkedHashMap;
-import net.minecraft.client.gui.screen.TitleScreen;
-import net.minecraft.client.resource.language.I18n;
-import net.minecraft.text.Text;
+import java.util.concurrent.TimeUnit;
 
 public class TierTaggerClient implements ClientModInitializer {
     private static final Logger LOGGER = LoggerFactory.getLogger("SuomiTierTagger");
@@ -71,9 +74,13 @@ public class TierTaggerClient implements ClientModInitializer {
         nametagCache.put(key, value);
     }
 
-    private KeyBinding openMenuKey;
-    private Screen queuedScreen;
+    /** Presses shorter than this open the settings drawer, longer ones open the kit wheel. */
+    private static final long WHEEL_HOLD_MILLIS = 180L;
+    private static final HoldKeyTracker MENU_KEY_TRACKER = new HoldKeyTracker(WHEEL_HOLD_MILLIS);
+    private static KeyBinding openMenuKey;
+    private static Screen queuedScreen;
     private UpdateFinisher.PreviousUpdateStatus previousUpdateStatus;
+    private long updaterStatusScreenshotAfterNanos = Long.MAX_VALUE;
     private int playerListSyncTicks;
 
     @Override
@@ -97,14 +104,17 @@ public class TierTaggerClient implements ClientModInitializer {
 
         openMenuKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
                 "key.suomitiertagger.open_menu",
-                InputUtil.Type.KEYSYM,
                 GLFW.GLFW_KEY_K,
-                new KeyBinding.Category(Identifier.of("suomitiertagger", "suomitiertagger"))
+                KeyBinding.Category.create(Identifier.of("suomitiertagger", "suomitiertagger"))
         ));
 
-        ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
-            ScreenMouseEventsCompat.attach(screen);
-            if (screen instanceof TitleScreen && previousUpdateStatus != null) {
+        HudElementRegistry.addLast(
+                Identifier.of("suomitiertagger", "kit_wheel"),
+                (context, tickCounter) -> KitWheelOverlay.getInstance().render(context));
+
+        ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
+            if (screen instanceof TitleScreen
+                    && previousUpdateStatus != null) {
                 client.execute(() -> showPreviousUpdateStatus(client));
             }
         });
@@ -123,51 +133,59 @@ public class TierTaggerClient implements ClientModInitializer {
                     .then(ClientCommandManager.argument("player", StringArgumentType.greedyString())
                             .suggests((ctx, builder) -> {
                                 if (MC != null && MC.getNetworkHandler() != null) {
-                                            return CommandSource.suggestMatching(
-                                                    MC.getNetworkHandler().getPlayerList().stream()
-                                                            .map(info -> GameProfileCompat.getName(info.getProfile()))
-                                                            .filter(name -> name != null && !name.isBlank()),
-                                            builder
-                                    );
+                                    MC.getNetworkHandler().getPlayerList().stream()
+                                            .map(info -> GameProfileCompat.getName(info.getProfile()))
+                                            .filter(name -> name != null && !name.isBlank())
+                                            .forEach(builder::suggest);
                                 }
                                 return builder.buildFuture();
                             })
                             .executes(ctx -> {
                                 String playerName = StringArgumentType.getString(ctx, "player");
-                                displayPlayerTiers(playerName);
+                                displayPlayerTiers(playerName, null);
                                 return 1;
                             })
                     )
+                    .then(ClientCommandManager.literal("config")
+                        .executes(ctx -> {
+                            queuedScreen = new SettingsDrawerScreen();
+                            return 1;
+                        })
+                    )
+                    .then(ClientCommandManager.literal("settings")
+                        .executes(ctx -> {
+                            queuedScreen = new SettingsDrawerScreen();
+                            return 1;
+                        })
+                    )
                     .then(ClientCommandManager.literal("refresh")
                         .executes(ctx -> {
-                            RankService.getInstance().refreshNow();
-                            clearNametagCache();
-                            if (MC != null && MC.inGameHud != null)
-                                MC.inGameHud.getChatHud().addMessage(
-                                        Text.translatable("tt.message.refreshing"));
+                            sendMessage("tt.message.refreshing");
+                            RankService.getInstance().refreshNow().thenAccept(success -> MC.execute(() ->
+                                    sendMessage(success ? "tt.message.refreshed" : "tt.message.refresh_failed")));
                             return 1;
                         })
                     )
                     .then(ClientCommandManager.literal("status")
                         .executes(ctx -> {
                             showSyncStatus(RankService.getInstance().getSyncStatus());
-                            if (MC != null && MC.inGameHud != null) {
+                            if (MC != null && MC.player != null) {
                                 ConfigManager.SlotPosition a = ConfigManager.getSlotAPosition();
-                                MC.inGameHud.getChatHud().addMessage(Text.translatable(
+                                MC.player.sendMessage(Text.translatable(
                                         "tt.status.settings",
                                         a.name(),
                                         Text.translatable(ConfigManager.isSeparatorAdaptive()
                                                 ? "tt.separator.adaptive" : "tt.separator.static"),
                                         Text.translatable(ConfigManager.isShowPeakInNametag()
                                                 ? "tt.state.on" : "tt.state.off")
-                                ));
+                                ), false);
                             }
                             return 1;
                         })
                     )
                     .executes(ctx -> {
-                        if (MC != null && MC.inGameHud != null) {
-                            MC.inGameHud.getChatHud().addMessage(Text.translatable("tt.command.usage"));
+                        if (MC != null && MC.player != null) {
+                            MC.player.sendMessage(Text.translatable("tt.command.usage"), false);
                         }
                         return 1;
                     })
@@ -180,15 +198,20 @@ public class TierTaggerClient implements ClientModInitializer {
                 playerListSyncTicks = 0;
                 syncOnlinePlayers();
             }
-            while (openMenuKey != null && openMenuKey.wasPressed()) {
-                if (MC.currentScreen == null) {
-                    MC.setScreen(new AdvancedConfigScreen(null));
-                }
-            }
-
             if (queuedScreen != null) {
                 client.setScreen(queuedScreen);
                 queuedScreen = null;
+            }
+            dropAbandonedDraft(client.currentScreen);
+
+            if (System.nanoTime() >= updaterStatusScreenshotAfterNanos
+                    && client.currentScreen instanceof UpdateStatusScreen
+                    && FabricLoader.getInstance().isDevelopmentEnvironment()
+                    && Boolean.getBoolean("suomitiertagger.captureUpdaterStatus")) {
+                updaterStatusScreenshotAfterNanos = Long.MAX_VALUE;
+                ScreenshotRecorder.saveScreenshot(client.runDirectory, client.getFramebuffer(), message ->
+                        LOGGER.info("Updater status screenshot: {}", message.getString()));
+                LOGGER.info("Captured updater status test screenshot");
             }
 
             if (client != null
@@ -204,6 +227,36 @@ public class TierTaggerClient implements ClientModInitializer {
                 client.setScreen(new UpdateAvailableScreen(client.currentScreen, info));
             }
         });
+    }
+
+    /** Called once per frame from the mouse handler. */
+    public static void pollMenuKey() {
+        if (openMenuKey == null) return;
+        boolean clicked = false;
+        while (openMenuKey.wasPressed()) clicked = true;
+        boolean blocked = MC.currentScreen != null || MC.player == null;
+        KitWheelOverlay wheel = KitWheelOverlay.getInstance();
+        switch (MENU_KEY_TRACKER.update(openMenuKey.isPressed(), clicked, blocked, System.nanoTime() / 1_000_000L)) {
+            case TAP -> queuedScreen = new SettingsDrawerScreen();
+            case HOLD_START -> {
+                if (!MC.options.hudHidden) wheel.open();
+            }
+            case HOLD_END -> wheel.release();
+            case HOLD_CANCEL -> wheel.cancel();
+            case NONE -> { }
+        }
+    }
+
+    /** Unsaved settings must not outlive the screens that can still save them. */
+    private static void dropAbandonedDraft(@Nullable Screen screen) {
+        if (!ConfigManager.isDrafting() || KitWheelOverlay.getInstance().isOpen()
+                || screen instanceof SettingsDrawerScreen || screen instanceof SttPlayerLookupScreen) return;
+        ConfigManager.discardDraft();
+        clearNametagCache();
+    }
+
+    public static boolean isMenuKey(KeyInput event) {
+        return openMenuKey != null && openMenuKey.matchesKey(event);
     }
 
     private static void syncOnlinePlayers() {
@@ -226,7 +279,7 @@ public class TierTaggerClient implements ClientModInitializer {
     }
 
     private static void showSyncStatus(RankService.SyncStatus status) {
-        if (MC == null || MC.inGameHud == null) return;
+        if (MC == null || MC.player == null) return;
         long now = System.currentTimeMillis();
         addStatusLine(Text.translatable("tt.status.title"));
         addStatusLine(Text.translatable("tt.status.last_success", status.lastSuccessfulUpdateMillis() == 0
@@ -249,11 +302,15 @@ public class TierTaggerClient implements ClientModInitializer {
                 Text.translatable(status.refreshInProgress() ? "tt.state.yes" : "tt.state.no")));
     }
 
-    private static void addStatusLine(Text text) {
-        MC.inGameHud.getChatHud().addMessage(text);
+    private static void sendMessage(String key) {
+        if (MC.player != null) MC.player.sendMessage(Text.translatable(key), false);
     }
 
-    private static String formatDuration(long millis) {
+    private static void addStatusLine(Text text) {
+        MC.player.sendMessage(text, false);
+    }
+
+    public static String formatDuration(long millis) {
         long seconds = Math.max(0, millis / 1_000);
         long days = seconds / 86_400;
         long hours = (seconds % 86_400) / 3_600;
@@ -265,17 +322,13 @@ public class TierTaggerClient implements ClientModInitializer {
         return I18n.translate("tt.duration.seconds", remainingSeconds);
     }
 
-    private void displayPlayerTiers(String playerName) {
-        if (MC == null) return;
-        String resolvedName = resolveSttPlayerName(playerName);
-        RankService.getInstance().refreshPlayerNow(resolvedName).whenComplete((success, error) -> {
-            if (MC != null) {
-                MC.execute(() -> {
-                    SttPlayerLookupScreen.ResultData result = SttPlayerLookupScreen.buildResult(MC, resolvedName);
-                    queuedScreen = new SttPlayerLookupScreen(result);
-                });
-            }
-        });
+    /**
+     * Opens the lookup screen at once and lets it show the loading, so nothing pops up later on its own.
+     *
+     * @param parent screen to return to afterwards, or null to go back to the game
+     */
+    public static void displayPlayerTiers(String playerName, @Nullable Screen parent) {
+        queuedScreen = new SttPlayerLookupScreen(resolveSttPlayerName(playerName), parent);
     }
 
     private void showPreviousUpdateStatus(MinecraftClient client) {
@@ -285,6 +338,11 @@ public class TierTaggerClient implements ClientModInitializer {
         client.setScreen(new UpdateStatusScreen(
                 client.currentScreen, FabricLoader.getInstance().getGameDir().resolve("mods"), status));
         LOGGER.info("Showing previous updater status screen: {}", status.state());
+        if (FabricLoader.getInstance().isDevelopmentEnvironment()
+                && Boolean.getBoolean("suomitiertagger.captureUpdaterStatus")) {
+            updaterStatusScreenshotAfterNanos = System.nanoTime()
+                    + TimeUnit.SECONDS.toNanos(5L);
+        }
     }
 
 

@@ -1,14 +1,14 @@
 package com.tiertagger.render;
 
+import com.tiertagger.util.KitType;
 import com.tiertagger.config.ConfigManager;
+import java.util.function.ToIntFunction;
 import net.minecraft.text.MutableText;
 import net.minecraft.text.Style;
+import net.minecraft.text.StyleSpriteSource;
 import net.minecraft.text.Text;
 import net.minecraft.text.TextColor;
 import net.minecraft.util.Identifier;
-
-import java.util.function.ToIntFunction;
-import net.minecraft.text.StyleSpriteSource;
 
 public final class TierTextFormatter {
     private static final Identifier MEDIUM_ICON_FONT = Identifier.of("minecraft", "tiertagger-icons-md");
@@ -51,19 +51,7 @@ public final class TierTextFormatter {
     }
 
     public static String iconForKit(String kit) {
-        if (kit == null) return null;
-        return switch (kit) {
-            case "Axe" -> "\uE701";
-            case "Mace" -> "\uE702";
-            case "NethPot" -> "\uE703";
-            case "DiaPot" -> "\uE704";
-            case "SMP" -> "\uE705";
-            case "Sword" -> "\uE706";
-            case "UHC" -> "\uE707";
-            case "Crystal" -> "\uE708";
-            case "Spear" -> "\uE709";
-            default -> null;
-        };
+        return KitType.iconForKit(kit);
     }
 
     private static void appendIcon(MutableText target, String kit, Identifier font, boolean trailingSpace) {

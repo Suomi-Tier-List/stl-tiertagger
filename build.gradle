@@ -4,35 +4,9 @@ id 'fabric-loom' version '1.13.6'
     id 'maven-publish'
 }
 
-def versionAtLeast = { String actual, String minimum ->
-    List<Integer> actualParts = actual.tokenize('.').collect { it as Integer }
-    List<Integer> minimumParts = minimum.tokenize('.').collect { it as Integer }
-    int count = Math.max(actualParts.size(), minimumParts.size())
-
-    for (int i = 0; i < count; i++) {
-        int actualPart = i < actualParts.size() ? actualParts[i] : 0
-        int minimumPart = i < minimumParts.size() ? minimumParts[i] : 0
-        if (actualPart != minimumPart) {
-            return actualPart > minimumPart
-        }
-    }
-
-    return true
-}
-
 def mcTag = project.findProperty('mc_tag') ?: project.minecraft_version
-def modernFlavor = versionAtLeast(project.minecraft_version.toString(), '1.21.11') ? 'modern_latest' : 'modern_legacy'
 version = "${project.mod_version}+mc${mcTag}"
 group = project.maven_group
-
-sourceSets {
-    main {
-        java {
-            srcDir "src/versioned/modern/java"
-            srcDir "src/versioned/${modernFlavor}/java"
-        }
-    }
-}
 
 repositories {
     maven {

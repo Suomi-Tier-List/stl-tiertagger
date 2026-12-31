@@ -7,14 +7,14 @@ import com.tiertagger.render.TierDisplayResolver;
 import com.tiertagger.render.TierTextFormatter;
 import com.tiertagger.util.GameProfileCompat;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.text.MutableText;
-import net.minecraft.text.Text;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
 import java.util.Locale;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.text.MutableText;
+import net.minecraft.text.Text;
 
 @Mixin(PlayerEntity.class)
 public abstract class PlayerEntityMixin {
@@ -24,9 +24,13 @@ public abstract class PlayerEntityMixin {
         if (ConfigManager.isDisabled() || !ConfigManager.isShowWorldNametags()) return original;
         if (original == null) return null;
 
+        // In singleplayer and LAN games this also runs for the server's players. Changing those names would
+        // send tiers in chat and death messages to everyone, including guests without the mod.
+        PlayerEntity self = (PlayerEntity) (Object) this;
+        if (!self.getEntityWorld().isClient()) return original;
+
         ConfigManager.ConfigData config = ConfigManager.get();
         MinecraftClient client = MinecraftClient.getInstance();
-        PlayerEntity self = (PlayerEntity) (Object) this;
         if (client != null && client.player != null
                 && self.getUuid().equals(client.player.getUuid())
                 && Boolean.FALSE.equals(config.showSelf)) {

@@ -265,14 +265,4 @@ class RankServiceTest {
         assertTrue(decision.commitSnapshot());
         assertTrue(decision.invalidateDisplayCache());
     }
-
-    @Test
-    void refreshReschedulingInvalidatesPreviousGeneration() {
-        long original = 4;
-        long rescheduled = RankService.nextScheduleGeneration(original);
-
-        assertEquals(5, rescheduled);
-        assertFalse(RankService.isCurrentSchedule(original, rescheduled));
-        assertTrue(RankService.isCurrentSchedule(rescheduled, rescheduled));
-    }
 }

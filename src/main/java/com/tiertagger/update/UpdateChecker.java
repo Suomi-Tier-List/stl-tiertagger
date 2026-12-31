@@ -5,7 +5,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import net.fabricmc.loader.api.FabricLoader;
-
+import net.minecraft.client.MinecraftClient;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
@@ -195,7 +195,8 @@ public final class UpdateChecker {
                     .map(c -> c.getMetadata().getVersion().getFriendlyString())
                     .map(UpdateChecker::normalizeMcVersion).orElse(null);
             if (metadataVersion != null) return metadataVersion;
-            return null;
+            MinecraftClient minecraft = MinecraftClient.getInstance();
+            return minecraft == null ? null : normalizeMcVersion(minecraft.getGameVersion());
         } catch (Throwable ignored) {
             return null;
         }
