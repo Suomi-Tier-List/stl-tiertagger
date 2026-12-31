@@ -2,7 +2,6 @@ package com.tiertagger.update;
 
 import java.nio.file.Path;
 
-/** Short-lived stand-in for Minecraft: starts the real helper, then exits. */
 public final class UpdaterLaunchDriver {
     private UpdaterLaunchDriver() {}
 

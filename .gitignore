@@ -9,6 +9,9 @@ bin/
 .idea/
 *.iml
 .vscode/
+.classpath
+.project
+.settings/
 
 # Run directory (Minecraft instance created by Loom)
 run/

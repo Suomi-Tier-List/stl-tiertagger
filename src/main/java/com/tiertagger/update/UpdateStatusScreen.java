@@ -8,7 +8,6 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
-/** Dismissible next-launch summary for the external update helper. */
 public final class UpdateStatusScreen extends Screen {
     private static final int HEIGHT = 140;
     private static final int PAD = 10;
