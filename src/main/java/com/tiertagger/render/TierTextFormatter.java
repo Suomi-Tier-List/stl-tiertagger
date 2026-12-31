@@ -7,8 +7,8 @@ import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
 import net.minecraft.network.chat.TextColor;
 import net.minecraft.resources.Identifier;
+import net.minecraft.network.chat.FontDescription;
 
-/** Builds tier text consistently for all display surfaces. */
 public final class TierTextFormatter {
     private static final Identifier MEDIUM_ICON_FONT = Identifier.fromNamespaceAndPath("minecraft", "tiertagger-icons-md");
     private static final Identifier SMALL_ICON_FONT = Identifier.fromNamespaceAndPath("minecraft", "tiertagger-icons-sm");
@@ -69,7 +69,7 @@ public final class TierTextFormatter {
         String icon = iconForKit(kit);
         if (icon == null) return;
         target.append(Component.literal(icon).setStyle(
-                Style.EMPTY.withFont(new net.minecraft.network.chat.FontDescription.Resource(font))));
+                Style.EMPTY.withFont(new FontDescription.Resource(font))));
         if (trailingSpace) target.append(Component.literal(" "));
     }
 

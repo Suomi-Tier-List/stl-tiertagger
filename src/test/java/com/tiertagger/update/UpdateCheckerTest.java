@@ -42,4 +42,29 @@ class UpdateCheckerTest {
         assertNull(UpdateChecker.getInstance()
                 .parseAndCompare(json, "6.6.2+mc26.2", "26.2", "26.2"));
     }
+
+    @Test
+    void ignoresCurrentVersionOnAnotherSupportedMinecraftVersion() {
+        String json = """
+                [{"version_number":"6.9.0+mc26.4","version_type":"release","files":[
+                  {"filename":"mod.jar","primary":true,"url":"https://cdn/mod.jar","hashes":{"sha512":"%s"}}]}]
+                """.formatted(SHA512);
+
+        assertNull(UpdateChecker.getInstance()
+                .parseAndCompare(json, "6.9.0+mc26.4", "26.4.1", "26.4"));
+    }
+
+    @Test
+    void offersSameModVersionBuiltForTheRunningMinecraftVersion() {
+        String json = """
+                [{"version_number":"6.9.0+mc26.4.1","version_type":"release","files":[
+                  {"filename":"mod.jar","primary":true,"url":"https://cdn/mod.jar","hashes":{"sha512":"%s"}}]}]
+                """.formatted(SHA512);
+
+        UpdateChecker.UpdateInfo info = UpdateChecker.getInstance()
+                .parseAndCompare(json, "6.9.0+mc26.4", "26.4.1", "26.4");
+
+        assertNotNull(info);
+        assertEquals("6.9.0+mc26.4.1", info.latestVersion);
+    }
 }
